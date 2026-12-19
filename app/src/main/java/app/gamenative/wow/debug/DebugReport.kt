@@ -76,6 +76,7 @@ object DebugReport {
             configSection + "\n" + LaunchHistory.report(context) + "\n" + GraphicsRecovery.exitReport(context)
         files["diagnostics.txt"] = rawDiagnostics(context)
         files["logcat.txt"] = logcat()
+        files["signals.log"] = runCatching { SignalLog.report(context) }.getOrElse { "unavailable: $it" }
         putFile("app.log", File(DebugLog.dir(context), "app.log"))
         putFile("app.log.1", File(DebugLog.dir(context), "app.log.1"))
         putFile("telemetry.log", SessionTelemetry.file(context))

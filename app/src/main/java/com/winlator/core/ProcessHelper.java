@@ -55,13 +55,17 @@ public abstract class ProcessHelper {
     }
 
     public static void terminateAllWineProcesses() {
-        for (String process : listRunningWineProcesses()) {
+        List<String> processes = listRunningWineProcesses();
+        app.gamenative.wow.debug.SignalLog.logCaller("sends SIGTERM to " + processes);
+        for (String process : processes) {
             terminateProcess(Integer.parseInt(process));
         }
     }
 
     public static void killAllWineProcesses() {
-        for (String process : listRunningWineProcesses()) {
+        List<String> processes = listRunningWineProcesses();
+        app.gamenative.wow.debug.SignalLog.logCaller("sends SIGKILL to " + processes);
+        for (String process : processes) {
             killProcess(Integer.parseInt(process));
         }
     }

@@ -59,6 +59,7 @@ import java.util.List;
 import app.gamenative.BuildConfig;
 import app.gamenative.PluviaApp;
 import app.gamenative.events.AndroidEvent;
+import app.gamenative.wow.debug.SignalLog;
 
 public class BionicProgramLauncherComponent extends GuestProgramLauncherComponent {
     private String guestExecutable;
@@ -76,6 +77,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     private final ContentProfile wineProfile;
     private Container container;
     private File workingDir;
+    private File signalLog;
 
     public void setWineInfo(WineInfo wineInfo) {
         this.wineInfo = wineInfo;
@@ -114,11 +116,20 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         this.wineProfile = wineProfile;
     }
 
+    // First in the list, so it sees a program's sigaction() before libredirect does.
+    private String withSignalRecorder(String preload, EnvVars envVars) {
+        File recorder = new File(environment.getContext().getApplicationInfo().nativeLibraryDir, SignalLog.LIBRARY);
+        if (signalLog == null || !recorder.exists()) return preload;
+        envVars.put(SignalLog.ENV, signalLog.getPath());
+        return recorder.getPath() + ":" + preload;
+    }
+
     private Runnable preUnpack;
     public void setPreUnpack(Runnable r) { this.preUnpack = r; }
     @Override
     public void start() {
         synchronized (lock) {
+            signalLog = SignalLog.start(environment.getContext());
             stop();
             if (wineInfo.isArm64EC())
                 extractEmulatorsDlls();
@@ -127,6 +138,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             if (preUnpack != null) preUnpack.run();
             pid = execGuestProgram();
             Log.d("BionicProgramLauncherComponent", "Process " + pid + " started");
+            SignalLog.log("the launched program is pid " + pid);
             app.gamenative.wow.debug.LaunchProbe.watch(environment.getContext(), pid);
             PluviaApp.setKeepAlive(true);
         }
@@ -135,6 +147,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     @Override
     public void stop() {
         synchronized (lock) {
+            SignalLog.logCaller("stop() with the launched program at pid " + pid + (pid == -1 ? " (nothing to stop)" : ": SIGKILL to all, then wineserver -k"));
             if (pid != -1) {
                 Process.killProcess(pid);
                 Log.d("BionicProgramLauncherComponent", "Stopped process " + pid);
@@ -349,7 +362,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         }
         if (replacePath != null) ld_preload += ":" + replacePath;
 
-        envVars.put("LD_PRELOAD", ld_preload);
+        envVars.put("LD_PRELOAD", withSignalRecorder(ld_preload, envVars));
         // WoW container: stable own host name for the DNS shim (gethostname), see MachineIdentity.
         String wowHostname = MachineIdentityApply.shimHostname(context, container);
         if (wowHostname != null) envVars.put(MachineIdentity.ENV_HOSTNAME, wowHostname);
@@ -440,6 +453,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
         return ProcessHelper.exec(command, envVars.toStringArray(), workingDir != null ? workingDir : rootDir, (status) -> {
             synchronized (lock) {
+                SignalLog.exited(pid, status);
                 pid = -1;
             }
             Log.i("BionicProgramLauncherComponent", "Guest program exited with status " + status);
@@ -596,7 +610,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
         if (replacePath != null) ld_preload += ":" + replacePath;
 
-        envVars.put("LD_PRELOAD", ld_preload);
+        envVars.put("LD_PRELOAD", withSignalRecorder(ld_preload, envVars));
 
         String emulator = container.getEmulator();
         if (this.envVars != null) envVars.putAll(this.envVars);
@@ -618,6 +632,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         }
 
         Log.d("BionicProgramLauncherComponent", "Shell command is " + finalCommand);
+        SignalLog.logCaller("runs \"" + command + "\"");
         return ProcessHelper.execWithOutput(finalCommand, envVars.toStringArray(),
                 workingDir != null ? workingDir : imageFs.getRootDir(), includeStderr, timeoutSeconds);
     }
