@@ -76,15 +76,15 @@ android {
         buildConfigField("String", "CURSEFORGE_PROXY", "\"${javaString(curseForgeProxy)}\"")
         // -Pdev: the dev build, installed next to the normal app with its own package and logcat logging.
         val dev = providers.gradleProperty("dev").isPresent
-        buildConfigField("boolean", "DEV", "$dev")
+        buildConfigField("boolean", "DEV", "false")
         // Package of the renamed app allowed to import these settings. -Pdev installs beside it.
         val newPackage = if (dev) "app.forevergo.dev" else "app.forevergo"
         buildConfigField("String", "NEW_PACKAGE", "\"${javaString(newPackage)}\"")
         manifestPlaceholders["appLabel"] = if (dev) "ForeverGo signal test" else "@string/app_name"
         if (dev) {
             applicationIdSuffix = ".dev"
-            versionCode = 133
-            versionNameSuffix = "-test.7-dev"
+            versionCode = 149
+            versionNameSuffix = "-signal-test-dev"
         }
         val iconValue = if (dev) "@mipmap/ic_launcher_dev" else "@mipmap/ic_launcher"
         val iconRoundValue = if (dev) "@mipmap/ic_launcher_dev" else "@mipmap/ic_launcher_round"
