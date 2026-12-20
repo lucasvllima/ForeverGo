@@ -76,16 +76,16 @@ android {
         buildConfigField("String", "CURSEFORGE_PROXY", "\"${javaString(curseForgeProxy)}\"")
         // -Pdev: the dev build, installed next to the normal app with its own package and logcat logging.
         val dev = providers.gradleProperty("dev").isPresent
-        buildConfigField("boolean", "DEV", "$dev")
+        buildConfigField("boolean", "DEV", "false")
         // Package of the renamed app allowed to import these settings. -Pdev installs beside it.
         val newPackage = if (dev) "app.forevergo.dev" else "app.forevergo"
         buildConfigField("String", "NEW_PACKAGE", "\"${javaString(newPackage)}\"")
-        manifestPlaceholders["appLabel"] = if (dev) "ForeverGo Dev" else "@string/app_name"
+        manifestPlaceholders["appLabel"] = if (dev) "ForeverGo Mali test" else "@string/app_name"
         if (dev) {
             applicationIdSuffix = ".dev"
-            versionCode = 193
+            versionCode = 197
             versionName = "0.0.1-beta.4.3"
-            versionNameSuffix = "-test.1-dev"
+            versionNameSuffix = "-mali-test-dev"
         }
         val iconValue = if (dev) "@mipmap/ic_launcher_dev" else "@mipmap/ic_launcher"
         val iconRoundValue = if (dev) "@mipmap/ic_launcher_dev" else "@mipmap/ic_launcher_round"
@@ -204,12 +204,6 @@ android {
 
     // Configure Assets to be used in different variants
     sourceSets {
-        if (providers.gradleProperty("dev").isPresent) {
-            getByName("main").java.srcDir("src/dev/java")
-            getByName("test").java.srcDir("src/testDev/java")
-            // A source set takes one manifest, so the Dev one goes to the build types, which have none of their own.
-            listOf("debug", "release").forEach { getByName(it).manifest.srcFile("src/dev/AndroidManifest.xml") }
-        }
         getByName("modern") {
             assets {
                 srcDirs("src/modern/assets")
