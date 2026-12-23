@@ -22,12 +22,12 @@ local function ready()
 	return true
 end
 
--- Switched-off buttons stay off, but never the gear. One the player made larger stays larger where there is room for it.
+-- Switched-off buttons stay off. One the player made larger stays larger where there is room for it.
 local function copyTargets(grid, set, m, keep)
 	for element, id in pairs(ELEMENTS) do
 		local place = ns.Place(element) or {}
 		local n = Grid.Span(place.scale or 1)
-		if id ~= "main" and id ~= "menu" and place.visible == false then
+		if id ~= "main" and place.visible == false then
 			grid.hidden[id], set[id] = true, nil
 		elseif id ~= "main" and set[id] and n > UNIT then
 			local box = Grid.Resized(set, id, n, n, m, keep)
@@ -89,24 +89,25 @@ function Grid.TellLost(lost)
 	if lost > 1 then ns.Print(("%d buttons had no room on the grid. In Edit Mode, tap an empty place to add them."):format(lost)) end
 end
 
--- Version 2: two pages of 24 ("Rows") or four of 12 ("Small"), without gear and bags. Places and spells stay as they are; gear and bags
--- take the free places nearest to where the wheel has them. nil for any other grid.
-function Grid.Upgrade(grid)
-	if type(grid) ~= "table" or grid.v ~= 2 or type(grid.items) ~= "table" then return nil end
+-- Version 2: two pages of 24 ("Rows") or four of 12 ("Small"), without bags. A new grid with its places and spells as they are, and bags on
+-- a free place (Grid.Fill). nil for any other grid. The old one stays as it is until the new one is complete: half of it on the screen
+-- would be what Grid.Live remembers.
+function Grid.Upgrade(old)
+	if type(old) ~= "table" or old.v ~= 2 or type(old.items) ~= "table" then return nil end
 
-	local small, s = grid.layout == "Small", type(grid.sets) == "table" and grid.sets or {}
+	local grid = {}
+	for name, value in pairs(old) do
+		if type(value) == "table" then
+			grid[name] = {}
+			for k, v in pairs(value) do grid[name][k] = v end
+		else
+			grid[name] = value
+		end
+	end
+	local small, s = old.layout == "Small", type(grid.sets) == "table" and grid.sets or {}
 	if small then s[5], s[23], s[26], s[6], s[3] = s[6], s[5], s[3], nil, nil end
 	grid.v, grid.layout, grid.sets, grid.pages = Grid.VERSION, nil, s, small and 4 or 2
 	Grid.Fill(grid)
-	local m, k = Grid.Here(grid.cell)
-	local set, keep = Grid.Reserved(grid), Grid.Keep()
-	Grid.Settle(set, m, keep)
-	for _, id in ipairs({ "menu", "bags" }) do
-		local want = Grid.WheelBox(id, m, k)
-		local box = Grid.Nearest(set, want, m, nil, keep, id == "menu" and Grid.LEAST or UNIT)
-		grid.items[id] = Grid.Pin(box or want, m)
-		if id == "bags" and (not box or ns.Place(id).visible == false) then grid.hidden[id] = true else set[id] = grid.items[id] end
-	end
 
 	return grid
 end

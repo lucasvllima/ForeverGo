@@ -13,6 +13,34 @@ local world = { combat = false, target = false, pet = false, vehicle = false, bo
 local LOCKED = { Show = true, Hide = true, SetShown = true, SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true, SetWidth = true, SetHeight = true,
 	SetScale = true, SetAttribute = true, EnableMouse = true, SetHitRectInsets = true, SetParent = true, SetFrameStrata = true, SetFrameLevel = true, RegisterForClicks = true, SetFrameRef = true,
 	SetPassThroughButtons = true, WrapScript = true, Execute = true }
+-- What the client's own methods refuse: a nil or another type where they want numbers or a text, and any argument that is there but nil
+-- in a list of buttons. "n": a number, "s": a text, "*": anything, but it has to be there. The rest is free.
+local ARGS = { SetSize = "nn", SetWidth = "n", SetHeight = "n", SetScale = "n", SetAlpha = "n", SetFrameLevel = "n", SetFrameStrata = "s", SetHitRectInsets = "nnnn", SetID = "n",
+	SetAttribute = "s*", GetAttribute = "s", SetAtlas = "s", SetColorTexture = "nnn", SetTextColor = "nnn", SetVertexColor = "nnn", SetTexCoord = "nnnn", SetVerticalScroll = "n", SetFrameRef = "s*",
+	SetThickness = "n", SetOffset = "nn", SetPoint = "s", SetScript = "s", HookScript = "s*", SetParent = "*", SetMaxLines = "n", SetShown = "*", EnableMouse = "*", SetEnabled = "*",
+	SetPropagateKeyboardInput = "*", EnableKeyboard = "*", SetDuration = "n", SetFromAlpha = "n", SetToAlpha = "n", AddMaskTexture = "*" }
+local LISTS = { RegisterForDrag = true, RegisterForClicks = true }
+local BUTTONS = { LeftButton = true, RightButton = true, MiddleButton = true }
+local function strict(k, ...)
+	local kinds, n = ARGS[k] or "", select("#", ...)
+	assert(n >= #kinds, "Usage: " .. k)
+	for i = 1, #kinds do
+		local want, v = kinds:sub(i, i), (select(i, ...))
+		assert(want == "*" or want == "n" and type(v) == "number" and v == v or want == "s" and type(v) == "string", ("bad argument #%d to '%s'"):format(i, k))
+	end
+	for i = 1, LISTS[k] and n or 0 do
+		local v = select(i, ...)
+		assert(type(v) == "string" and (BUTTONS[v] or k == "RegisterForClicks" and (v:match("^%a+Up$") or v:match("^%a+Down$"))), ("bad argument #%d to '?' (Usage: self:%s(buttons))"):format(i, k))
+	end
+	-- A place: (point, x, y) or (point, frame, point, x, y); offsets that are given are numbers.
+	if k == "SetPoint" and n > 1 then
+		local second = (select(2, ...))
+		local from = type(second) == "number" and 2 or 4
+		assert(second ~= nil or n == 5, "SetPoint: relative to nil")
+		for i = from, n do assert(type((select(i, ...))) == "number", ("bad argument #%d to 'SetPoint'"):format(i)) end
+	end
+end
+
 local restricted = false
 local frames, named, drivers, envs = {}, {}, {}, {}
 world.frames, world.named, world.drivers = frames, named, drivers
@@ -27,6 +55,10 @@ local meta = { __index = function(t, k)
 	if not method then
 		if type(k) ~= "string" or not VERBS[k:match("^%u%l+") or ""] then return nil end
 		method = function() end
+	end
+	if ARGS[k] or LISTS[k] then
+		local plain = method
+		method = function(self, ...) strict(k, ...) return plain(self, ...) end
 	end
 	if not LOCKED[k] then return method end
 
@@ -170,6 +202,10 @@ function M:HookScript(s, fn)
 	self.scripts[s] = old and function(...) old(...) fn(...) end or fn
 end
 function M:RegisterForClicks(...) self.clicks = { ... } end
+function M:RegisterForDrag(...)
+	self.drags = {}
+	for _, button in ipairs({ ... }) do self.drags[button] = true end
+end
 function M:CreateTexture() return region("Texture", self) end
 function M:CreateMaskTexture() return region("MaskTexture", self) end
 function M:CreateFontString() return region("FontString", self) end
@@ -285,6 +321,7 @@ function world.update() for f, list in pairs(drivers) do for state, rule in pair
 
 function RegisterStateDriver(f, state, rule)
 	assert(not world.combat, "state driver in combat")
+	assert(type(f) == "table" and type(state) == "string" and type(rule) == "string", "bad argument to RegisterStateDriver")
 	drivers[f] = drivers[f] or {}
 	drivers[f][state] = rule
 	drive(f, state, rule)
@@ -402,7 +439,7 @@ function world.dragTo(f, x, y, stay)
 	world.down = true
 	handle(f, "OnMouseDown", "LeftButton")
 	world.mouse = { from[1] + 12, from[2] + 3 }
-	handle(f, "OnDragStart", "LeftButton")
+	if rawget(f, "drags") and f.drags.LeftButton then handle(f, "OnDragStart", "LeftButton") end
 	for i = 1, 3 do
 		world.mouse = { from[1] + (x - from[1]) * i / 3, from[2] + (y - from[2]) * i / 3 }
 		world.tick(0.02)
@@ -493,9 +530,10 @@ local KEYS = {
 	{ rect = { 0.23, 0.8, 0.27, 0.87 }, key = "CHAT", point = "BOTTOMLEFT", x = 192, y = 45, scale = 1, size = 30 },
 	{ rect = { 0.23, 0.9, 0.26, 0.97 }, key = "MIC", point = "BOTTOMLEFT", x = 192, y = 10, scale = 1, size = 26 },
 }
-world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "GoActions", "Actions", "Spellbook", "EditBar", "EditMode", "GridEdit", "GridChoose" }
+world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "GoActions", "Actions", "Spellbook", "EditBar", "EditMode", "GridEdit", "GridChoose", "Hud" }
 
--- spec: char and db (saved variables), forms, screen = { w, h, density, cutout }, files, setup = function(ns) before login.
+-- spec: char and db (saved variables), forms, screen = { w, h, density, cutout }, files, setup = function(ns) before login, broken (a file
+-- that fails stops only itself, as in the game).
 function world.boot(spec)
 	spec = spec or {}
 	for i = #frames, 1, -1 do frames[i] = nil end
@@ -523,7 +561,7 @@ function world.boot(spec)
 			local chunk = loadfile(TOUCH .. file .. ".lua")
 			if chunk then
 				local ok, err = xpcall(chunk, debug.traceback, "ForeverGo_Touch", {})
-				if not ok then io.stderr:write(err, "\n") os.exit(1) end
+				if not ok and not spec.broken then io.stderr:write(err, "\n") os.exit(1) end
 			else error(file) end
 		end
 		return true

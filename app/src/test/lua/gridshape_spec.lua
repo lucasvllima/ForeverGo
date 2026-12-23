@@ -47,7 +47,7 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 			check(ns, f, want(id), id)
 			n = n + 1
 		end
-		assert(n == 24 + 7, "buttons: " .. n)
+		assert(n == 24 + 6, "buttons: " .. n)
 	end
 	-- 1. Round at first, then all square, then one of them round.
 	all(function() return false end)

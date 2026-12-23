@@ -92,7 +92,7 @@ assert(C.cells[1].label.text == "Target friend" and C.cells[2].label.text == "In
 pick(2)
 assert(Grid.Live().set.main and Grid.Live().set.main[5] == 6 and GE.Selected() == "main" and ns.Wheel.main:IsShown())
 noOverlap()
-x, y = cell(6, 3)
+x, y = cell(24, 6)
 tap(x, y)
 assert(not C.window():IsShown() and GE.Selected() == nil, "the first tap beside a selected button deselects")
 tap(x, y)

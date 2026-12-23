@@ -220,7 +220,8 @@ function ns.Place(id)
 	local def = byId[id]
 	if not def then return nil end
 
-	local saved = ns.char and ns.char.layout[id]
+	-- def.locked: always at its default place.
+	local saved = not def.locked and ns.char and ns.char.layout[id]
 	return copy(type(saved) == "table" and saved or def.default)
 end
 
@@ -233,7 +234,7 @@ local function samePlace(a, b)
 end
 
 function ns.SetPlace(id, place)
-	if not byId[id] or not ns.char then return end
+	if not byId[id] or byId[id].locked or not ns.char then return end
 
 	if not samePlace(ns.char.layout[id], place) then ns.Dirty(true) end
 	ns.char.layout[id] = copy(place)

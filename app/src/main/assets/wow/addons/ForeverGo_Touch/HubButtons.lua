@@ -8,7 +8,7 @@ if not (ns and ns.app) then return end
 local Buttons = ns.Buttons
 local HINT = "Tap a button to change it."
 local DOES = {
-	menu = "Opens the menu", stance = "Your stances and forms", pet = "Your pet's actions",
+	stance = "Your stances and forms", pet = "Your pet's actions",
 	["key:JUMP"] = "Jump", ["key:MIC"] = "Voice chat",
 }
 
@@ -75,7 +75,6 @@ local function card(ui, def)
 		})
 		ui.Toggle("button:visible", "Visible", {
 			get = function() return ns.Place(id).visible ~= false end, set = function(v) setPlace(id, "visible", v) end,
-			disabled = id == "menu" and function() return "The way to this menu" end or nil,
 		})
 	end
 

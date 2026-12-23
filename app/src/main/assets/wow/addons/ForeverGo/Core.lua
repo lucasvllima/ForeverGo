@@ -118,11 +118,18 @@ function ns.Print(msg) print(PREFIX .. tostring(msg)) end
 
 local handlers, eventFrame = {}, CreateFrame("Frame")
 
+-- Each error goes to the chat once per login; the debug log has all of them.
+local told = {}
+
 local function run(fn, ...)
 	local ok, err = pcall(fn, ...)
 	if ok then return end
 
-	ns.Print("error skipped: " .. tostring(err))
+	local text = tostring(err)
+	if not told[text] then
+		told[text] = true
+		ns.Print("error skipped: " .. text)
+	end
 	if ns.debugOn then ns.DebugError(err) end
 end
 

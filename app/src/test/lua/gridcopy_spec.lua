@@ -44,8 +44,9 @@ assert(grid.hidden.clear and grid.hidden.q7 and not grid.hidden.enemy and not gr
 assert(grid.quick[7].id == 17 and grid.items.q7, "and is in Choose")
 assert(#now.lost == 0)
 assert(grid.pages == 2 and Grid.Bar.Entry(Grid.Bar.PageSet(2), 4).id == 504, "as many pages as hold all spells")
--- Gear and bags beside their old places.
-for _, id in ipairs({ "menu", "bags" }) do
+-- Bags beside their old place.
+do
+	local id = "bags"
 	local a, want = Grid.Abs(now.set[id], now.m), Grid.WheelBox(id, now.m, now.k)
 	assert(a.w == 3 and math.abs(a.c - want.c) <= 3 and math.abs(a.r - want.r) <= 3 and Grid.Clear(a, now.m, Grid.Keep()), id)
 end
@@ -108,8 +109,8 @@ assert(ns.Grid.SetMode("grid"))
 local hidden, count = 0, 0
 for i = 1, 24 do
 	assert(ns.char.grid.quick[i].id == i and ns.char.grid.items["q" .. i])
-	if ns.char.grid.hidden["q" .. i] then hidden = hidden + 1 end
 end
+for _ in pairs(ns.char.grid.hidden) do hidden = hidden + 1 end
 for _, line in ipairs(world.prints) do if line:find("no room", 1, true) then count = count + 1 end end
 assert(hidden > 0 and count == 1 and printed(tostring(hidden)), "told once: " .. hidden)
 world.fire("PLAYER_ENTERING_WORLD")
@@ -148,7 +149,7 @@ assert(ns.Grid.On() and ns.char.grid.from == "wheel")
 ns.EditMode.Cancel()
 assert(not ns.char.grid and not ns.char.mode, "Cancel leaves no grid")
 
--- 7. A grid of version 2, both of its layouts: every place and spell as it was, gear and bags on free places, no new copy of the wheel.
+-- 7. A grid of version 2, both of its layouts: every place and spell as it was, bags on a free place, no new copy of the wheel.
 local function old(layout)
 	local now, char = ns.Grid.Here(), wheelChar()
 	local x, y = ns.Link.Center()
@@ -167,7 +168,8 @@ for layout, first in pairs({ Rows = { 100, 500 }, Small = { 100, 600, 500, 300 }
 	grid = ns.char.grid
 	local Bar, live = ns.Grid.Bar, ns.Grid.Live()
 	assert(ns.Grid.On() and grid.v == 3 and grid.pages == #first and grid.gap == 5 and grid.opacity == 70 and grid.hidden.friend and grid.targetOnly.s2 and grid.quick[1].id == 900 and grid.layout == nil)
-	for _, id in ipairs({ "menu", "bags" }) do
+	do
+		local id = "bags"
 		local a = ns.Grid.Abs(live.set[id], live.m)
 		assert(#ns.Grid.Under(live.set, a, live.m, id) == 0 and ns.Grid.Clear(a, live.m, ns.Grid.Keep()) and ns.Grid.Frame(id):IsVisible(), layout .. ": a free place for " .. id)
 		grid.items[id] = nil
@@ -183,10 +185,10 @@ for layout, first in pairs({ Rows = { 100, 500 }, Small = { 100, 600, 500, 300 }
 	assert(Bar.buttons[1].fgEntry.id == 701, "the stance's spells")
 	world.setBonus(0)
 end
--- Bags that are off on the wheel stay off; the gear never.
+-- Bags that are off on the wheel stay off.
 char = old("Rows")
-char.layout.bags, char.layout.menu = { link = "wheel", x = 20, y = -80, scale = 1, visible = false }, { link = "wheel", x = 60, y = -80, scale = 1, visible = false }
+char.layout.bags = { link = "wheel", x = 20, y = -80, scale = 1, visible = false }
 ns = world.boot({ char = char, forms = 3 })
-assert(ns.char.grid.hidden.bags and not ns.char.grid.hidden.menu and ns.Grid.Live().set.menu)
+assert(ns.char.grid.hidden.bags and not ns.Grid.Live().set.bags)
 
 io.write("gridcopy_spec ok\n")

@@ -196,7 +196,7 @@ function ns.Fire(e, ...) fired[#fired + 1] = e for _, fn in ipairs(handlers[e] o
 function ns.Elements() return elements end
 function ns.Place(id)
 	local def = byId[id]
-	local saved = layout[id] or def.default
+	local saved = not def.locked and layout[id] or def.default
 	local out = {} for k, v in pairs(saved) do out[k] = v end
 	return out
 end
@@ -610,9 +610,9 @@ eq(ns.db.keys, nil, "Edit Mode hands places off only on Save")
 ns.EditMode = nil
 jumpKey.app = appJump
 
--- Menu: the settings cog on the black disc; Bags: the gamepad radial bag glyph. Both linked to the cluster.
+-- Menu: the settings cog on the black disc, always bottom right. Bags: the gamepad radial bag glyph, linked to the cluster.
 local menuPlace, menuDef = placed("menu")
-eq(menuPlace.visible, true) eq(menuPlace.link, "wheel", "menu linked") eq(menuPlace.x, 59) eq(menuPlace.y, -79)
+eq(menuPlace.visible, true) eq(menuPlace.link, nil, "the menu is not linked") eq(menuPlace.point, "BOTTOMRIGHT") eq(menuPlace.x, 16) eq(menuPlace.y, 10) eq(menuDef.locked, true)
 assert(menuDef.frame == _G.ForeverywhereTouchMenu, "menu element")
 eq(_G.ForeverywhereTouchMenu.icon.atlas, "questlog-icon-setting", "native cog")
 eq(slotOf(_G.ForeverywhereTouchMenu).empty, true, "cog on the black disc") eq(slotOf(_G.ForeverywhereTouchMenu).inset, 0.2)
@@ -639,15 +639,16 @@ do
 	end
 end
 -- Linked buttons follow the main button.
-local mx, my = centreOf(_G.ForeverywhereTouchMenu)
-near(mx, center[1] + ns.Dp(59)) near(my, center[2] + ns.Dp(79))
+local mx, my = centreOf(_G.ForeverywhereTouchBags)
+near(mx, center[1] + ns.Dp(9)) near(my, center[2] + ns.Dp(77))
 center[2] = center[2] - ns.Dp(30)
-ns.Fire("FWT_LAYOUT", "menu")
-local mx2, my2 = centreOf(_G.ForeverywhereTouchMenu)
-near(mx2, mx) near(my2, my - ns.Dp(30), "menu moved with the wheel")
+ns.Fire("FWT_LAYOUT", "bags")
+local mx2, my2 = centreOf(_G.ForeverywhereTouchBags)
+near(mx2, mx) near(my2, my - ns.Dp(30), "bags moved with the wheel")
 center[2] = center[2] + ns.Dp(30)
-ns.Fire("FWT_LAYOUT", "menu")
-for _, id in ipairs({ "menu", "bags", "stance", "key:JUMP", "key:MIC" }) do
+ns.Fire("FWT_LAYOUT", "bags")
+for _, id in ipairs(ns.Link.ids) do assert(id ~= "menu", "the menu does not follow the wheel") end
+for _, id in ipairs({ "bags", "stance", "key:JUMP", "key:MIC" }) do
 	local listed = false
 	for _, have in ipairs(ns.Link.ids) do listed = listed or have == id end
 	assert(listed, id .. " re-laid with the wheel")
@@ -854,8 +855,7 @@ local function railAt(w, h)
 	local sp = scroll.points[1]
 	eq(sp[1], "TOPRIGHT") eq(sp[2], UIParent) eq(sp[4], -g.R, "column flush to the right safe edge " .. w)
 	assert(math.abs(sp[5] + g.T + dp(6)) < 1e-6, "starts 6 dp under the top safe edge " .. w)
-	local cog = ns.Place("menu")
-	local _, t = ns.Link.Rect(cog, dp(32), dp(32))
+	local t = h - dp(10 + 32)
 	assert(math.abs(-sp[5] + scroll.h - (t - dp(6))) < 1e-6, "ends 6 dp above the cog " .. w)
 	assert(math.abs(child.h - (#list * step - dp(6))) < 1e-6, "child holds every entry " .. w)
 	assert(child.h > scroll.h and api.railStrip.shown == true, "overflow: scrollbar hint shown " .. w)

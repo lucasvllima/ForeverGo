@@ -16,7 +16,7 @@ local GAP_MAX, OPACITY_MIN, OPACITY_STEP, SLOP, LIFT_DIM = 12, 20, 10, 8, 0.4
 local SIZE_MIN, SIZE_MAX, SIZE_STEP = 75, 125, 5
 local FLASH = 0.7
 local LINE, SQUARE = { 1, 1, 1, 0.13 }, { 1, 1, 1, 0.4 }
-local NAMES = { main = "Interact", menu = "Menu", bags = "Bags", enemy = "Target enemy", friend = "Target friend", clear = "Clear target", page = "Pages" }
+local NAMES = { main = "Interact", bags = "Bags", enemy = "Target enemy", friend = "Target friend", clear = "Clear target", page = "Pages" }
 local FULL = "Every spell button is in use. Remove one in Edit Mode first."
 
 local ui
@@ -80,7 +80,8 @@ function GE.Size(by)
 
 		local m, set = Grid.Here(grid.cell), Grid.Reserved(grid)
 		Grid.Rescale(set, from.m, m)
-		Grid.Settle(set, m, Grid.Keep(), true)
+		local keep = Grid.Keep()
+		Grid.Settle(set, m, keep, keep)
 		for id, p in pairs(set) do grid.items[id] = p end
 	end)
 	from.rev, P.from = Grid.Data().rev, from
@@ -177,11 +178,8 @@ local function usedElsewhere(i)
 	return false
 end
 
--- The gear is the way into the menu.
 function GE.CanRemove(id)
 	local i = spellIndex(id)
-	if id == "menu" then return false end
-
 	return not i or Bar.Entry(Bar.Ap(), i) ~= nil or not usedElsewhere(i)
 end
 
@@ -435,8 +433,8 @@ function GE.Lift(id)
 end
 
 -- Hold, then drag, for the buttons that are not spells (those: GridButtons.lua, Spellbook.lua). The hold is the app's right click; a
--- swipe over the button has none. drag: what the button is registered for on the wheel.
-local function movable(id, frame, drag)
+-- swipe over the button has none. On the wheel none of them is registered for a drag.
+local function movable(id, frame)
 	local armed, held
 	frame:HookScript("OnMouseDown", touched)
 	frame:HookScript("OnMouseDown", function(_, mouse) if mouse == "RightButton" then armed = true elseif mouse == "LeftButton" then armed, held = nil, armed end end)
@@ -446,12 +444,10 @@ local function movable(id, frame, drag)
 		held = nil
 	end)
 	ns.Listen("FWT_GRID", function()
-		local on = Grid.On()
-		frame:SetAttribute("onGrid", on or nil)
-		if on then frame:RegisterForDrag("LeftButton", drag) else frame:RegisterForDrag(drag) end
+		if Grid.On() then frame:RegisterForDrag("LeftButton") else frame:RegisterForDrag() end
 	end)
 end
-for _, id in pairs(Grid.ELEMENTS) do movable(id, Grid.Frame(id), id == "menu" and "RightButton" or nil) end
+for _, id in pairs(Grid.ELEMENTS) do movable(id, Grid.Frame(id)) end
 movable("page", Bar.pager)
 
 -- Placing --------------------------------------------------------------------------------------------------------------------------
@@ -703,10 +699,9 @@ local function paintTool()
 	local id, t = P.sel, ui.tool
 	if not id then return not EM.Selected() and B.HideRow() end
 
-	local p, square, parts = Grid.Live().set[id], Grid.Square(id), { t.shape }
-	if id ~= "menu" then parts[2] = t.target end
+	local p, square, parts = Grid.Live().set[id], Grid.Square(id), { t.shape, t.target }
 	if hasSpell(id) or spellIndex(id) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.change end
-	if id ~= "menu" then parts[#parts + 1] = B.row.remove end
+	parts[#parts + 1] = B.row.remove
 	if small(math.min(p[5], p[6])) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.warn end
 	t.shape:Light(square and 2 or 1)
 	t.target:Set(Grid.Data().targetOnly[id])

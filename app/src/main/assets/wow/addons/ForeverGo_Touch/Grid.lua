@@ -1,7 +1,7 @@
 local ns = ForeverGoUI
 if not (ns and ns.app) then return end
 -- The button grid: a second layout next to the spellwheel, chosen per character (ns.char.mode = "grid"; missing = the wheel). Only the
--- wheel's own parts, bags, the menu's gear and the quick buttons are on it; every other control stays where the wheel has it.
+-- wheel's own parts, bags and the quick buttons are on it; every other control stays where the wheel has it.
 -- A place is { side "L" | "R", edge "T" | "B", column, row, width, height, shape? } in cells from that corner, so it survives
 -- another screen shape. No two buttons overlap. The rules below draw nothing.
 --
@@ -121,15 +121,16 @@ function Grid.Nearest(set, want, m, skip, keep, least)
 	end
 end
 
--- Whatever is off the screen or on another button moves to the nearest free place off keep, the gear and those nearest to interact first.
--- A button that only lies on keep stays, unless strict. Changes set and returns the ids without any room, which are taken out of it.
-function Grid.Settle(set, m, keep, strict)
+-- Whatever is off the screen or on another button moves to the nearest free place off keep, those nearest to interact first.
+-- A button that only lies on keep stays; firm lists what none may lie on. Changes set and returns the ids
+-- without any room, which are taken out of it.
+function Grid.Settle(set, m, keep, firm)
 	local main = set.main and Grid.Abs(set.main, m) or { c = m.cols, r = m.rows, w = 0, h = 0 }
 	local ids, far, lost = {}, {}, {}
 	for id, p in pairs(set) do
 		local a = Grid.Abs(p, m)
 		ids[#ids + 1] = id
-		far[id] = id == "main" and -2 or id == "menu" and -1 or (a.c + a.w / 2 - main.c - main.w / 2) ^ 2 + (a.r + a.h / 2 - main.r - main.h / 2) ^ 2
+		far[id] = id == "main" and -1 or (a.c + a.w / 2 - main.c - main.w / 2) ^ 2 + (a.r + a.h / 2 - main.r - main.h / 2) ^ 2
 	end
 	table.sort(ids, function(a, b)
 		if far[a] ~= far[b] then return far[a] < far[b] end
@@ -139,7 +140,7 @@ function Grid.Settle(set, m, keep, strict)
 	local done = {}
 	for _, id in ipairs(ids) do
 		local a = Grid.Abs(set[id], m)
-		if not fits(done, a, m, nil, strict and keep) then
+		if not fits(done, a, m, nil, firm) then
 			a = Grid.Nearest(done, a, m, nil, keep)
 			set[id] = a and Grid.Pin(a, m, set[id][7]) or nil
 			if not a then lost[#lost + 1] = id end
@@ -285,7 +286,7 @@ end
 Grid.Here = here
 
 -- What is on the grid. Item ids are short; the HUD's elements have their own names.
-local ELEMENTS = { wheel = "main", menu = "menu", bags = "bags", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear" }
+local ELEMENTS = { wheel = "main", bags = "bags", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear" }
 Grid.ELEMENTS = ELEMENTS
 function Grid.Has(element) return ELEMENTS[element] ~= nil or element:match("^quick:") ~= nil end
 
@@ -350,12 +351,12 @@ function Grid.WheelBox(element, m, k)
 	return { c = round(((l + side / 2) / k - m.x) / m.cell - n / 2), r = round(((t + side / 2) / k - m.y) / m.cell - n / 2), w = n, h = n }
 end
 
--- The places for this screen: interact, gear and bags where the wheel has them, the rest around interact.
+-- The places for this screen: interact and bags where the wheel has them, the rest around interact.
 function Grid.Arrange(cell)
 	local m, k = here(cell)
 	local x, y = ns.Link.Center()
 
-	return Grid.Build(m, x / k, y / k, Grid.Keep(), { { "menu", Grid.WheelBox("menu", m, k) }, { "bags", Grid.WheelBox("bags", m, k) } })
+	return Grid.Build(m, x / k, y / k, Grid.Keep(), { { "bags", Grid.WheelBox("bags", m, k) } })
 end
 
 -- A button without room counts as removed: Choose has it.
@@ -375,6 +376,28 @@ function Grid.New()
 	return grid, lost
 end
 
+-- The gear, in pixels: no button lies on it, whatever is saved.
+local function gear(k)
+	local side = ns.Dp(SMALL)
+	local l, t = ns.Buttons.placeRect(ns.Place("menu"), side, side)
+
+	return { { l / k, t / k, (l + side) / k, (t + side) / k } }
+end
+
+-- Bags at the free place nearest to where the wheel has them; removed when they are off there.
+local function addBags(grid)
+	local m, k = here(grid.cell)
+	local set, keep = Grid.Reserved(grid), Grid.Keep()
+	Grid.Settle(set, m, keep, gear(k))
+	local want = Grid.WheelBox("bags", m, k)
+	local box = Grid.Nearest(set, want, m, nil, keep, UNIT)
+	grid.items.bags = Grid.Pin(box or want, m)
+	if not box or ns.Place("bags").visible == false then grid.hidden.bags = true end
+end
+
+-- What is on the screen now (Grid.Live).
+local live, liveKey, busy
+
 -- Saved data can miss any of it (a hand edit).
 local function fill(grid)
 	grid = grid or Grid.Data()
@@ -383,9 +406,27 @@ local function fill(grid)
 	for name, value in pairs(Grid.New()) do
 		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Arrange(grid.cell) or value end
 	end
+	-- Dev 223 had the gear on the grid.
+	grid.items.menu, grid.hidden.menu = nil, nil
 end
-Grid.Fill = fill
-ns.Listen("FWT_READY", function() fill() end)
+
+-- With bags, and worked out anew. Only once the controls that stay put have their sizes: Grid.Keep reads them.
+function Grid.Fill(grid)
+	grid = grid or Grid.Data()
+	if not grid then return end
+
+	fill(grid)
+	if not grid.items.bags then addBags(grid) end
+	live = nil
+end
+-- They get their sizes after FWT_READY. Before GridButtons.lua's listener, which applies what changed.
+ns.Listen("PLAYER_ENTERING_WORLD", function() Grid.Fill() end)
+ns.Listen("FWT_READY", function()
+	fill()
+	local draft = ns.char and ns.char.draft
+	local grid = type(draft) == "table" and type(draft.grid) == "table" and draft.grid.grid
+	if type(grid) == "table" and type(grid.items) == "table" then grid.items.menu = nil end
+end)
 
 function Grid.Square(id)
 	local grid = Grid.Data()
@@ -408,7 +449,6 @@ Grid.Reserved = reserved
 
 -- What is on the screen now: { m, k, set = { id = place } }. Worked out from the saved places without changing them, so another
 -- screen and back gives the first arrangement again. A control that stays put and now lies on a button does not move it.
-local live, liveKey, busy
 function Grid.Live()
 	local grid = Grid.Data()
 	if not grid then return nil end
@@ -424,7 +464,7 @@ function Grid.Live()
 	busy = true
 	local keep = Grid.Keep()
 	busy = false
-	local lost = Grid.Settle(set, m, keep)
+	local lost = Grid.Settle(set, m, keep, gear(k))
 	live, liveKey = { m = m, k = k, set = set, lost = lost }, now
 
 	return live

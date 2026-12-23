@@ -407,12 +407,11 @@ function Grid.SetMode(mode)
 	if not ns.char then return false, "not loaded" end
 	if InCombatLockdown() then return false, "Switch after combat." end
 	if mode == "grid" and not Grid.Data() then
-		if not Grid.Upgrade(ns.char.grid) then
-			local grid, info = Grid.FromWheel()
-			if not grid then return false, info end
-			ns.char.grid = grid
-			Grid.TellLost(info)
-		end
+		local grid, info = Grid.Upgrade(ns.char.grid), 0
+		if not grid then grid, info = Grid.FromWheel() end
+		if not grid then return false, info end
+		ns.char.grid = grid
+		Grid.TellLost(info)
 	end
 
 	ns.char.mode = mode == "grid" and "grid" or nil
@@ -433,7 +432,8 @@ ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() end end)
 function Grid.Frame(id)
 	if id == "main" then return Wheel.main end
 	if id == "page" then return pager end
-	if Wheel.targets[id] or ns.Buttons.corner[id] then return Wheel.targets[id] or ns.Buttons.corner[id] end
+	if id == "bags" then return ns.Buttons.bags end
+	if Wheel.targets[id] then return Wheel.targets[id] end
 
 	local kind, i = id:match("^(%a+)(%d+)$")
 	i = tonumber(i)

@@ -1,7 +1,7 @@
 -- Run from the repo root: lua app/src/test/lua/hubbuttons_spec.lua
 -- Hub Buttons page: the buttons listed by cluster (not the wheel itself or HUD boxes), a card per button (size = element scale,
 -- visible, action), quick buttons change action through our touch spellbook as a picker and can be removed, Bags and the targets take a spell
--- or macro, keys point to Layout, the cog cannot be hidden, and the quick-button count, size and spacing rows.
+-- or macro, keys point to Layout, the fixed cog is not listed, and the quick-button count, size and spacing rows.
 dofile("app/src/test/lua/guard.lua")
 local DIR = "app/src/main/assets/wow/addons/ForeverGo/"
 local TOUCH = "app/src/main/assets/wow/addons/ForeverGo_Touch/"
@@ -126,7 +126,7 @@ end
 el("wheel", "Spellwheel")
 el("chat", "Chat")
 el("target:enemy", "Target enemy", { link = "wheel" })
-el("menu", "Menu", { link = "wheel" })
+el("menu", "Menu", { locked = true })
 el("bags", "Bags", { link = "wheel" })
 el("key:JUMP", "Jump")
 el("pet", "Pet")
@@ -152,8 +152,8 @@ end
 
 assert(Hub.Open("buttons"), "opens")
 local function listed(name) local r = row(name) return r and r.kind == "Button" end
-for _, name in ipairs({ "Target enemy", "Menu", "Bags", "Jump", "Quick button 1", "Quick button 2", "Pet" }) do assert(listed(name), name .. " listed") end
-assert(not listed("Spellwheel") and not listed("Chat"), "the wheel has its own page; HUD boxes are not buttons")
+for _, name in ipairs({ "Target enemy", "Bags", "Jump", "Quick button 1", "Quick button 2", "Pet" }) do assert(listed(name), name .. " listed") end
+assert(not listed("Spellwheel") and not listed("Chat") and not listed("Menu"), "the wheel has its own page; HUD boxes are not buttons; the cog is fixed")
 assert(row("Spellwheel cluster") and row("Quick buttons") and row("Pet ring"), "cluster sections and toggles")
 
 -- Bags card: size is the element scale, visible its place flag, the action its own until a spell is picked.
@@ -184,14 +184,8 @@ local function since(from, label)
 	return n
 end
 
--- The cog: cannot be hidden from here, does not take an action.
-local before = #made
-row("Menu"):Click()
-assert(row("Visible").enabled == false and row("Visible").desc.text ~= "", "the cog stays")
-assert(since(before, "Choose spell or macro") == 0 and row("Does").value.text == "Opens the menu", "fixed function")
-
 -- A key: no size or visible here (the app owns its rect).
-before = #made
+local before = #made
 row("Jump"):Click()
 assert(since(before, "Size") == 0 and since(before, "Visible") == 0, "no size or visible")
 assert(row("Does").value.text == "Jump" and row("Does").desc.text:find("Layout"), "key card points to Layout")

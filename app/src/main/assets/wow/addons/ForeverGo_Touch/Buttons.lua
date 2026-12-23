@@ -31,10 +31,10 @@ local MENU_ATLAS, MENU_FILE, MENU_INSET = "questlog-icon-setting", [[Interface\I
 local MENU_DY = -0.005
 local BAGS_ATLAS, BAGS_FILE, BAGS_INSET = "gamepad-radial-icon-bags", [[Interface\Icons\INV_Misc_Bag_08]], 0.14
 -- Linked cluster spots, dp from the main button's centre (x right, y up), each >= 4 dp from its neighbours.
-local LINKED = { menu = { 59, -79 }, bags = { 9, -77 }, MIC = { -64, -82 } }
+local LINKED = { bags = { 9, -77 }, MIC = { -64, -82 } }
 -- (menu rail below) a full-height ButtonFrameTemplate window on the right, rows in 2 columns, Game Menu across the bottom (dp).
 -- Close: Blizzard's close button at 1.5x in a 44 dp target.
-local MENU_DP = 32
+local MENU_DP, MENU_LEVEL = 32, 60
 local PET_UPDATE_EVENTS = { "PET_BAR_UPDATE", "UNIT_PET", "UNIT_FLAGS", "PET_UI_UPDATE", "PET_BAR_UPDATE_USABLE", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "UPDATE_VEHICLE_ACTIONBAR" }
 
 local api = { MAX_QUICK = MAX_QUICK }
@@ -571,7 +571,16 @@ end
 local menu = roundButton("ForeverywhereTouchMenu", function() end, "SecureHandlerClickTemplate")
 paintGlyph(menu, MENU_ATLAS, MENU_FILE, MENU_INSET)
 if menu.icon:GetAtlas() == MENU_ATLAS then menu.iconDy = MENU_DY end
-linkedElement("menu", "Menu", menu, MENU_DP, LINKED.menu)
+-- The way into the settings: always bottom right, over whatever else stands there, and nothing of the grid or a saved place moves it.
+menu:SetFrameLevel(MENU_LEVEL)
+ns.Element({
+	id = "menu", name = "Menu", frame = menu, locked = true, default = { point = "BOTTOMRIGHT", x = 16, y = 10, scale = 1, visible = true },
+	apply = function(place)
+		sizeSlot(menu, ns.Dp(MENU_DP), menu.iconInset)
+		anchor(menu, place)
+		menu:Show()
+	end,
+})
 
 -- What the menu rail opens. Camelot shows SpellbookMicroButton and TalentMicroButton, not PlayerSpellsMicroButton.
 -- SocialsMicroButton is absent and QuickJoin is mainline-only; GuildMicroButton is the social button. The micro menu has no
@@ -601,7 +610,7 @@ bindSecure(bags, _G[ALL_BAGS] and {} or { "MainMenuBarBackpackButton" }, ALL_BAG
 -- The same press as macro text, for Bags.lua.
 api.BAGS_MACRO = _G[ALL_BAGS] and ALL_BAGS_MACRO or "/click MainMenuBarBackpackButton"
 linkedElement("bags", "Bags", bags, SIZE, LINKED.bags)
-api.corner = { menu = menu, bags = bags }
+api.bags = bags
 
 -- Menu rail ----------------------------------------------------------------------------------------------------------------
 -- Design B: no window. The Menu cog opens ONE scrollable column of round controller slots (ns.Slot: gold circle border, drop
@@ -874,20 +883,9 @@ local function layoutRail()
 	if _G.GameMenuFrame then pcall(gameMenu.SetFrameRef, gameMenu, "gamemenu", GameMenuFrame) end
 
 	local g, dp = ns.Grid(), ns.Dp
-	local place = ns.Place("menu")
-	local side = dp(MENU_DP) * (place.scale or 1)
-	local _, cogTop = ns.Link.Rect(place, side, side)
+	local cogTop = select(2, ns.Screen()) - dp(ns.Place("menu").y + MENU_DP)
 	local top, bottom = g.T + dp(RAIL.top), cogTop - dp(RAIL.bottom)
 	local d, step, width = dp(RAIL.size), dp(RAIL.size + RAIL.gap), dp(RAIL.size + RAIL.labelGap + RAIL.label)
-	-- On the grid the cog can be anywhere: the column takes the larger side of it, or the whole height beside it.
-	local cog = gridSpot("menu")
-	if cog then
-		local above, below = cog.t - dp(RAIL.bottom), cog.t + cog.h + dp(RAIL.bottom)
-		bottom = g.h - g.B
-		if cog.l + cog.w > g.w - g.R - width then
-			if above - top < bottom - below then top = below else bottom = above end
-		end
-	end
 	scroll:SetSize(width, bottom - top)
 	scroll:ClearAllPoints()
 	scroll:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -g.R, -top)
@@ -938,7 +936,7 @@ api.rail, api.railParent, api.railEntries, api.railOutside, api.railScrim = rail
 api.railScroll, api.railChild, api.railStrip = scroll, child, strip
 
 local function openRail()
-	if InCombatLockdown() or ns.railOpen then return end
+	if InCombatLockdown() or ns.railOpen or editing then return end
 
 	layoutRail()
 	mirror(true)
@@ -947,8 +945,7 @@ end
 
 -- The cog: the secure snippet closes an open rail (works in combat); an insecure post-click opens a closed one, out of combat.
 -- A hold, the app's right click as on the pet portrait, closes the rail and opens the game menu. The right button is also down
--- during a two-finger turn that starts here: registered for drag, that one sends no click. On the grid a hold can go on as a drag
--- (GridEdit.lua), so out of combat the game menu waits until the finger is up: the app then moves the cursor away (OnLeave).
+-- during a two-finger turn that starts here: registered for drag, that one sends no click.
 local wasOpen, held
 menu:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 menu:RegisterForDrag("RightButton")
@@ -956,23 +953,9 @@ menu:SetFrameRef("rail", rail)
 menu:SetFrameRef("game", gameMenu)
 menu:SetAttribute("_onclick", [[
 	local rail = self:GetFrameRef("rail")
-	local open = rail:IsShown()
-	if open then rail:Hide() end
-	if button ~= "RightButton" then return end
-	if self:GetAttribute("onGrid") and not open and not PlayerInCombat() then
-		self:SetAttribute("held", 1)
-	else
-		self:GetFrameRef("game"):RunAttribute("_onclick")
-	end
+	if rail:IsShown() then rail:Hide() end
+	if button == "RightButton" then self:GetFrameRef("game"):RunAttribute("_onclick") end
 ]])
--- The secure OnLeave wrapper runs only after a wrapped OnEnter.
-SecureHandlerWrapScript(menu, "OnEnter", menu, [[self:SetAttribute("held", nil)]])
-SecureHandlerWrapScript(menu, "OnLeave", menu, [[
-	if not self:GetAttribute("held") then return end
-	self:SetAttribute("held", nil)
-	self:GetFrameRef("game"):RunAttribute("_onclick")
-]])
-menu:HookScript("OnMouseDown", function(_, mouse) if mouse == "LeftButton" and not InCombatLockdown() then menu:SetAttribute("held", nil) end end)
 menu:SetScript("PreClick", function() wasOpen = rail:IsShown() end)
 menu:HookScript("PostClick", function(_, mouse)
 	local stray = held
@@ -1006,7 +989,7 @@ end)
 
 local function queueRail() ns.AfterCombat("menurail:build", layoutRail) end
 queueRail()
-for _, event in ipairs({ "FWT_READY", "FWT_SCREEN", "PLAYER_ENTERING_WORLD", "FWT_GRID" }) do ns.Listen(event, queueRail) end
+for _, event in ipairs({ "FWT_READY", "FWT_SCREEN", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, queueRail) end
 
 -- Android key buttons (Jump, Use, mic) and the stick zone ----------------------------------------------------------------
 -- The app owns their touch rects and sends each key's own place in Settings.lua (TouchLayoutStore: point, x, y dp toward the

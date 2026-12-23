@@ -36,12 +36,8 @@ local function pull(id, x, y, stay)
 end
 
 -- 1. Every kind of button. It lands on the cells under the finger, at once and saved, and one Undo takes it back.
-local KINDS = { "s1", "main", "page", "enemy", "friend", "clear", "q1", "menu", "bags" }
+local KINDS = { "s1", "main", "page", "enemy", "friend", "clear", "q1", "bags" }
 boot()
-local gameMenu = 0
-world.named.ForeverGoGameMenu:SetAttribute("_onclick", "")
-local run = world.named.ForeverGoGameMenu
-rawset(run, "RunAttribute", function() gameMenu = gameMenu + 1 end)
 for _, id in ipairs(KINDS) do
 	local from = place(id)
 	local to, rev = free(18, 8, from.w), Grid.Data().rev
@@ -60,7 +56,6 @@ for _, id in ipairs(KINDS) do
 	now = place(id)
 	assert(now.c == from.c and now.r == from.r, id .. ": Undo")
 end
-assert(gameMenu == 0, "a dragged gear opens no menu")
 
 -- A plain drag, or a hold alone, moves nothing.
 for _, id in ipairs(KINDS) do
@@ -74,7 +69,6 @@ for _, id in ipairs(KINDS) do
 	world.dragTo(f, x + 5, y - 200)
 	assert(Grid.Data().rev == before and not lines(), id .. ": only hold, then drag")
 end
-assert(gameMenu == 1, "the gear's hold alone opens the game menu, when the finger is up")
 
 -- On another button of the same size they change places; where there is no room it goes back.
 local a, b = place("s1"), place("bags")
@@ -249,19 +243,5 @@ local told
 for _, line in ipairs(world.prints) do told = told or line:find("Every spell button is in use", 1, true) end
 assert(told and Grid.Data().rev == rev and world.cursor == nil)
 clean("full")
-
--- 6. The menu's column fits wherever the gear stands.
-for _, spot in ipairs({ { 0, 0 }, { 60, 0 }, { 60, 14 }, { 60, 40 }, { 30, 14 }, { 0, 40 } }) do
-	boot()
-	local to = free(spot[1], spot[2])
-	pull("menu", at(to))
-	world.click(Grid.Frame("menu"))
-	local rail = world.named.ForeverywhereTouchMenuRailScroll
-	local l, t, r, b = world.rect(rail)
-	local W, H = ns.Screen()
-	local ml, mt, mr, mb = world.touch(Grid.Frame("menu"))
-	assert(rail:IsVisible() and l >= 0 and t >= 0 and r <= W and b <= H and b - t > H * 0.4, ("the column with the gear at %d, %d: %.0f to %.0f"):format(to.c, to.r, t, b))
-	assert(mr <= l or ml >= r or mb <= t or mt >= b, "beside the gear")
-end
 
 io.write("gridplay_spec ok\n")

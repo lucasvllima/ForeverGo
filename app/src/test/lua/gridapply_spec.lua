@@ -30,7 +30,7 @@ local function wheelChar()
 end
 
 local FRAME = { main = "ForeverywhereTouchMain", enemy = "ForeverywhereTouchTargetEnemy", friend = "ForeverywhereTouchTargetFriend", clear = "ForeverywhereTouchTargetClear",
-	page = "ForeverywhereTouchGridPage", menu = "ForeverywhereTouchMenu", bags = "ForeverywhereTouchBags" }
+	page = "ForeverywhereTouchGridPage", bags = "ForeverywhereTouchBags" }
 local ns
 local function frameOf(id)
 	if id == "main" then return ns.Wheel.main end
@@ -66,8 +66,8 @@ local function checkPlaces(what)
 	return n
 end
 
--- What is on the grid: interact, targets, page, spells, quick buttons, bags and gear. Everything else has the same place, size and look on both.
-local ON_GRID = { "TouchGrid", "TouchWheel", "TouchMain", "TouchTarget", "TouchQuick", "TouchBags", "TouchMenu" }
+-- What is on the grid: interact, targets, page, spells, quick buttons and bags. Everything else has the same place, size and look on both.
+local ON_GRID = { "TouchGrid", "TouchWheel", "TouchMain", "TouchTarget", "TouchQuick", "TouchBags" }
 local function moves(name)
 	for _, part in ipairs(ON_GRID) do if name:find(part, 1, true) then return true end end
 	return false
@@ -99,7 +99,7 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 			world.update()
 			assert(checkPlaces(class .. " ") >= 24 + 4)
 			compare(others, world.snapshot(moves), class .. " not on the grid")
-			for id in pairs(ns.Grid.Live().set) do assert(id == "main" or id == "enemy" or id == "friend" or id == "clear" or id == "page" or id == "menu" or id == "bags" or id:match("^[sq]%d+$"), id .. " on the grid") end
+			for id in pairs(ns.Grid.Live().set) do assert(id == "main" or id == "enemy" or id == "friend" or id == "clear" or id == "page" or id == "bags" or id:match("^[sq]%d+$"), id .. " on the grid") end
 			assert(not world.named.ForeverywhereTouchWheelInner or not world.named.ForeverywhereTouchWheelInner:IsShown())
 			for i, button in ipairs(ns.Wheel.buttons) do assert(not button:IsVisible(), "wheel slot " .. i .. " is gone") end
 			assert(ns.Grid.SetMode("wheel") and not ns.Grid.On())
@@ -144,8 +144,8 @@ checkPlaces("gap ")
 assert(not frameOf("s5"):IsVisible() and not frameOf("friend"):IsVisible() and not frameOf("s20"):IsVisible(), "removed buttons are hidden")
 local function shownAlpha(f) local a = 1 while f do a = a * (f.alpha or 1) f = rawget(f, "parent") end return a end
 Grid.Bar.SetEntry(Grid.Bar.Ap(), 1, spell(9))
-for _, id in ipairs({ "s1", "main", "enemy", "page", "q1", "menu", "bags" }) do near(shownAlpha(frameOf(id)), 0.4, id .. " opacity") end
-for _, name in ipairs({ "KeyJUMP", "Stance1" }) do near(shownAlpha(world.named["ForeverywhereTouch" .. name]), 1, name .. " keeps its own") end
+for _, id in ipairs({ "s1", "main", "enemy", "page", "q1", "bags" }) do near(shownAlpha(frameOf(id)), 0.4, id .. " opacity") end
+for _, name in ipairs({ "KeyJUMP", "Stance1", "Menu" }) do near(shownAlpha(world.named["ForeverywhereTouch" .. name]), 1, name .. " keeps its own") end
 near(shownAlpha(frameOf("s3")), 0, "an empty button stays invisible")
 
 -- "Target only": the game's own rule, so it also works in combat. A hidden one leaves its place to the camera.

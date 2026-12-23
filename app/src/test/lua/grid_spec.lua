@@ -27,12 +27,12 @@ local function text(set)
 	return table.concat(out, ";")
 end
 
--- The wheel's middle, Jump below it, and where the wheel has the gear and bags, on a screen in pixels.
+-- The wheel's middle, Jump and the gear below it, and where the wheel has bags, on a screen in pixels.
 local function default(w, h, d)
 	local function box(x, y, size) return { w - (x + size) * d, h - (y + size) * d, w - x * d, h - y * d } end
 	local m = G.Metrics({ w = w, h = h, d = d })
 	local function want(id, x, y) return { id, { c = math.floor((w - (x + 16) * d - m.x) / m.cell - 1), r = math.floor((h - (y + 16) * d - m.y) / m.cell - 1), w = 3, h = 3 } } end
-	return w - 91 * d, h - 105 * d, { box(168.5, 22, 42) }, { want("menu", 16, 10), want("bags", 66, 12) }
+	return w - 91 * d, h - 105 * d, { box(168.5, 22, 42), box(16, 10, 32) }, { want("bags", 66, 12) }
 end
 local SCREENS = {
 	{ "this phone", 3120, 1440, 3.75 }, { "at 85 %", 2652, 1224, 3.1875 }, { "at 90 %", 2808, 1296, 3.375 }, { "16:9 phone", 1920, 1080, 2.625 }, { "20:9 phone", 2400, 1080, 2.625 },
@@ -50,15 +50,15 @@ for _, s in ipairs(SCREENS) do
 	assert(normal >= G.SMALL and normal < 37, name .. ": about the wheel's button size, " .. normal)
 	local x, y, keep, corner = default(w, h, d)
 	local set, lost = G.Build(m, x, y, keep, corner)
-	assert(lost == 0 and clean(set, m, name, keep) == 24 + 7, name .. ": all there")
+	assert(lost == 0 and clean(set, m, name, keep) == 24 + 6, name .. ": all there")
 	local before = text(set)
-	assert(#G.Settle(set, m, keep, true) == 0 and text(set) == before, name .. " fits as it is")
+	assert(#G.Settle(set, m, keep, keep) == 0 and text(set) == before, name .. " fits as it is")
 	for id, p in pairs(set) do
 		local a = G.Abs(p, m)
 		assert(a.w == (id == "main" and G.MAIN or G.UNIT) and a.w == a.h, name .. ": size of " .. id)
 		assert(a.c >= m.cols / 2, name .. ": nothing on the left half")
 	end
-	-- Interact is where the wheel has it, less than a cell away; gear and bags are near theirs.
+	-- Interact is where the wheel has it, less than a cell away; bags are near theirs.
 	local l, t, bw, bh = G.Pixels(G.Abs(set.main, m), m)
 	assert(math.abs(l + bw / 2 - x) <= m.cell / 2 and math.abs(t + bh / 2 - y) <= m.cell / 2, name .. ": interact")
 	for _, spec in ipairs(corner) do
@@ -86,7 +86,7 @@ main = G.Abs(turned.main, m)
 for i = 1, 24 do local a = G.Abs(turned["s" .. i], m) assert(a.c >= main.c and a.r >= main.r and a.c + a.w <= m.cols / 2 + G.UNIT, "to the right of it and below") end
 
 -- Taken places: others stand in, in line, and none is lost.
-local wall = { KEEP[1], { 1500, 1000, 2300, 1300 } }
+local wall = { KEEP[1], KEEP[2], { 1500, 1000, 2300, 1300 } }
 local around, gone = G.Build(m, X, Y, wall)
 assert(gone == 0 and clean(around, m, "around", wall) == 29)
 local full, none = G.Build(m, X, Y, { { 0, 0, 3120, 1250 } })
@@ -145,7 +145,7 @@ for size = 75, 125, 5 do
 	G.Rescale(set, m, to)
 	local e, f, g, i = G.Pixels(G.Abs(set.main, to), to)
 	assert(math.abs(a + c / 2 - e - g / 2) <= to.cell / 2 and math.abs(b + d / 2 - f - i / 2) <= to.cell / 2, "interact at " .. size)
-	assert(#G.Settle(set, to, KEEP, true) == 0)
+	assert(#G.Settle(set, to, KEEP, KEEP) == 0)
 	clean(set, to, "size " .. size, KEEP)
 end
 
@@ -172,7 +172,7 @@ for run = 1, 200 do
 		else
 			local to = G.Metrics({ w = 3120, h = 1440, d = 3.75, cell = G.CELL * (75 + 5 * random(11)) / 100 })
 			G.Rescale(set, now, to)
-			G.Settle(set, to, KEEP, true)
+			G.Settle(set, to, KEEP, KEEP)
 			now = to
 		end
 		clean(set, now, "random " .. run, KEEP)
