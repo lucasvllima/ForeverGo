@@ -219,6 +219,49 @@ class GridLayoutTest {
         verify(exactly = 0) { xServer.injectKeyPress(XKeycode.KEY_CTRL_L) }
     }
 
+    @Test fun aLatchedModifierStaysLatchedThroughAMove() {
+        val root = attach()
+        send(items)
+        root.place("latch:SHIFT")
+        val (shift, ctrl) = root.control("latch:SHIFT") to root.control("latch:CTRL")
+        shift.touch(MotionEvent.ACTION_DOWN, 50f, 50f)
+        shift.touch(MotionEvent.ACTION_UP, 50f, 50f)
+        ctrl.touch(MotionEvent.ACTION_DOWN, 50f, 50f)
+
+        // A window opens: the addon moves the modifiers to the left edge.
+        TouchSession.onBeacon(3)
+        send(items.map { if (it.id in listOf(SHIFT, CTRL, ALT)) Item(it.id, 0.0, it.y, it.w, it.h, it.flags) else it })
+        assertEquals(listOf(0, 50, 100, 150), root.place("latch:SHIFT"))
+        assertTrue("latch:SHIFT" in shown(root))
+        verify(exactly = 0) { xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L) }
+        ctrl.touch(MotionEvent.ACTION_UP, 50f, 50f)
+        verify(exactly = 0) { xServer.injectKeyPress(XKeycode.KEY_CTRL_L) }
+
+        shift.touch(MotionEvent.ACTION_DOWN, 50f, 50f, at = 5000)
+        shift.touch(MotionEvent.ACTION_UP, 50f, 50f, at = 5000)
+        verify(exactly = 1) { xServer.injectKeyRelease(XKeycode.KEY_SHIFT_L) }
+    }
+
+    /** Whether a tap 3 dp above Jump gets past the app's controls, to the game and its own buttons. */
+    private fun tapNextToJumpReachesTheGame(root: ViewGroup): Boolean {
+        val (left, top, right) = root.place("key:JUMP")
+        var reached = false
+        root.children.single { it is CursorGestureView }.setOnTouchListener { _, _ -> true.also { reached = true } }
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            root.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, (left + right) / 2f, top - 3 * app.resources.displayMetrics.density, 0))
+        }
+        return reached
+    }
+
+    @Test fun theGuardAroundControlsIsOnlyTheWheels() {
+        val root = attach()
+        assertFalse("wheel", tapNextToJumpReachesTheGame(root))
+        send(items)
+        assertTrue("grid", tapNextToJumpReachesTheGame(root))
+        wheel()
+        assertFalse("wheel again", tapNextToJumpReachesTheGame(root))
+    }
+
     @Test fun aMovedStickIsCentredAndItsLiftIsNoClick() {
         val sink = mockk<TouchSink>(relaxed = true)
         val stick = MoveStickView(app, sink).apply { look = GridLook(square = true, gapPx = 9f, alpha = 1f); layout(0, 0, 400, 300) }

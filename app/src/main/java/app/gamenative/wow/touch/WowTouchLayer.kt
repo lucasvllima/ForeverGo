@@ -326,7 +326,8 @@ object WowTouchLayer {
         // while invisible; visible, it would also take every later finger landing anywhere, being full screen.
         private fun dispatchShielded(ev: MotionEvent): Boolean {
             val (action, shield) = ev.actionMasked to shield
-            if (shield == null || (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN)) return super.dispatchTouchEvent(ev)
+            // Grid buttons touch each other: a guard would swallow the edge of the neighbour.
+            if (shield == null || grid != null || (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN)) return super.dispatchTouchEvent(ev)
 
             val i = ev.actionIndex
             val rects = shielded.filter { it.visibility == VISIBLE }.map { floatArrayOf(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
