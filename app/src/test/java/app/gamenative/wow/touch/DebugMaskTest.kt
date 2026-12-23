@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import androidx.core.view.children
 import app.gamenative.wow.debug.DebugStrip
 import app.gamenative.wow.debug.DebugTimeline
+import com.winlator.renderer.XServerRenderer
 import com.winlator.xserver.ScreenInfo
 import com.winlator.xserver.XServer
 import io.mockk.every
@@ -22,7 +23,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** Debug Log switched on while the game runs: the black mask grows over the addon's log strip at once. */
+/** The black mask over the addon's strip: it grows with Debug Log at once, and stays on the game when that has bars around it. */
 @RunWith(RobolectricTestRunner::class)
 class DebugMaskTest {
     @After
@@ -37,7 +38,7 @@ class DebugMaskTest {
         val xServer = mockk<XServer>(relaxed = true)
         val screen = ScreenInfo("1414x652")
         XServer::class.java.getField("screenInfo").apply { isAccessible = true }.set(xServer, screen)
-        every { xServer.renderer } returns mockk(relaxed = true)
+        every { xServer.renderer.isFullscreen } returns true
         WowTouchLayer.attach(host, xServer, mockk(relaxed = true), {}, {}, {}, {})
         shadowOf(Looper.getMainLooper()).idle()
         val layer = WowTouchLayer.root as ViewGroup
@@ -56,6 +57,43 @@ class DebugMaskTest {
         TouchSession.debug(false)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("small again", mask.width == small)
+        host.removeView(layer as View)
+    }
+
+    /** A phone unfolded with the game open: bars above and below, and the strip ends where the game does. */
+    @Test
+    fun maskStaysOnAGameWithBars() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val host = FrameLayout(activity)
+        val xServer = mockk<XServer>(relaxed = true)
+        XServer::class.java.getField("screenInfo").apply { isAccessible = true }.set(xServer, ScreenInfo("1466x628"))
+        val renderer = mockk<XServerRenderer>(relaxed = true)
+        every { xServer.renderer } returns renderer
+        every { renderer.isLetterboxed } returns true
+        WowTouchLayer.attach(host, xServer, mockk(relaxed = true), {}, {}, {}, {})
+        shadowOf(Looper.getMainLooper()).idle()
+        val layer = WowTouchLayer.root as ViewGroup
+        val mask = layer.children.first { (it.background as? ColorDrawable)?.color == Color.BLACK }
+        fun place(w: Int, h: Int) {
+            layer.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            layer.layout(0, 0, w, h)
+        }
+
+        // Measured on a Galaxy Z Fold: the strip's pixels were rows 1447 to 1451 of 1968.
+        place(2184, 1968)
+        assertTrue("strip uncovered: ${mask.top}..${mask.bottom}", mask.top <= 1446 && mask.bottom >= 1452)
+        assertTrue("covers the game: ${mask.top}", mask.top >= 1440)
+
+        // Bars at the sides.
+        place(2520, 600)
+        val left = (2520 - 1466 * 600 / 628) / 2
+        assertTrue("${mask.left}", mask.left in left - 2..left && mask.bottom == 600)
+
+        // Stretched over the screen: no bars.
+        every { renderer.isLetterboxed } returns false
+        layer.requestLayout()
+        place(2184, 1968)
+        assertTrue("${mask.left} ${mask.bottom}", mask.left == 0 && mask.bottom == 1968)
         host.removeView(layer as View)
     }
 }

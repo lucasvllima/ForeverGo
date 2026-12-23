@@ -51,6 +51,7 @@ object WowTouchLayer {
         layer.xWidth = xServer.screenInfo.width.toInt()
         layer.xHeight = xServer.screenInfo.height.toInt()
         layer.fullscreen = { xServer.renderer.isFullscreen }
+        layer.letterboxed = { xServer.renderer.isLetterboxed }
         layer.addView(layer.beaconMask)
         layer.shield = View(context).apply { visibility = View.INVISIBLE; setOnTouchListener { _, _ -> true } }
         layer.addView(layer.shield)
@@ -227,6 +228,7 @@ object WowTouchLayer {
             panPoll.run()
             val padVoice = TouchSettings.bool(context, TouchOption.PAD_VOICE)
             layer.use = TouchSession.ui?.use
+            layer.followScaling()
             controls.forEach { (id, view) ->
                 val visible = (view.tag as? Placed)?.visible != false && shown(id, mode, beacon, padVoice) && (id != "mic" || TouchLayoutStore.enabled(context, id))
                 view.visibility = if (visible && (id != "key:USE" || layer.use != null)) View.VISIBLE else View.GONE
@@ -240,6 +242,8 @@ object WowTouchLayer {
         private val margin = TouchSpec.SHIELD_DP * density
         var beaconMask: View? = null
         var fullscreen: () -> Boolean = { true }
+        var letterboxed: () -> Boolean = { false }
+        private var bars = false
         var use: BeaconUi.Box? = null
             set(value) {
                 if (field == value) return
@@ -250,6 +254,11 @@ object WowTouchLayer {
         var shielded: List<View> = emptyList()
         var xWidth = 0
         var xHeight = 0
+
+        /** The picture can be stretched or put back while the game runs, and the view isn't told. */
+        fun followScaling() {
+            if (letterboxed() != bars) requestLayout()
+        }
 
         /** px the host is lifted over the keyboard. XServerScreen hands touches over in unlifted coordinates. */
         var pan = 0f
@@ -298,14 +307,18 @@ object WowTouchLayer {
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             val (w, h) = right - left to bottom - top
             val safe = TouchLayoutStore.safeArea(context)
+            bars = letterboxed()
             children.forEach { child ->
                 if (child === beaconMask) {
-                    val sx = if (xWidth > 0) w.toFloat() / xWidth else 1f
-                    val sy = if (xHeight > 0) h.toFloat() / xHeight else sx
+                    // The strip is at the game's bottom left, which bars keep off the screen's.
+                    val (gl, gt, gr, gb) = useBounds(BeaconUi.Box(0f, 0f, 1f, 1f), w, h, xWidth, xHeight, !bars)
+                    val sx = if (xWidth > 0) (gr - gl).toFloat() / xWidth else 1f
+                    val sy = if (xHeight > 0) (gb - gt).toFloat() / xHeight else sx
                     // While debugging, the addon's log flickers in rows of its own above the beacon's.
                     val (columns, rows) = if (DebugTimeline.on) DebugStrip.COLUMNS to 1 + DebugStrip.ROWS else BeaconCodec.CELLS + BeaconV2.CELLS to 1
                     val (mw, mh) = (columns * BeaconCodec.CELL_PX * sx).toInt() + 2 to (rows * BeaconCodec.CELL_PX * sy).toInt() + 2
-                    return@forEach child.layout(0, h - mh, mw, h)
+                    // A pixel more on each side for the rounding: with bars it is black there anyway.
+                    return@forEach child.layout((gl - 1).coerceAtLeast(0), gb - mh, gl + mw, (gb + 1).coerceAtMost(h))
                 }
                 val p = child.tag as? Placed
                 if (p == null) return@forEach child.layout(0, 0, w, h)
