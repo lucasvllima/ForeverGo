@@ -17,6 +17,7 @@ class ScreenPlanTest {
         val plan = ScreenPlan(fitted)
         plan.onSurface(2520, 1080)
         assertNull(plan.next(largest))
+        assertEquals("known for the program that waits for the game", fitted, plan.first())
         assertTrue(plan.onGameWindow())
         assertFalse(plan.onGameWindow())
         assertEquals(fitted, plan.next(largest))
