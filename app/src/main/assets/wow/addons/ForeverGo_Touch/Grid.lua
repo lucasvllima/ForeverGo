@@ -411,6 +411,17 @@ function Grid.Free(a)
 	return box and box.w == n and box or nil
 end
 
+-- The cell at a point, and a normal button's side (UIParent units).
+function Grid.CellAt(x, y)
+	local m, k = Grid.Live().m, Grid.Live().k
+	return { c = math.floor((x / k - m.x) / m.cell), r = math.floor((y / k - m.y) / m.cell), w = 1, h = 1 }
+end
+
+function Grid.NormalSize() return UNIT * Grid.Live().m.split * Grid.Live().m.cell * Grid.Live().k end
+
+-- Whether this character can have the button now.
+function Grid.Present(id) return present(id, keys(), forms()) and true or false end
+
 -- dp drawn less on every side for the gap; the touch area stays the whole place.
 local function padOf(grid, w, h) return math.min(ns.Dp(grid.gap or 0) / 2, math.min(w, h) * 0.2) end
 

@@ -269,6 +269,8 @@ local function flow(parent, x, y, things)
 	return x
 end
 
+GE.look = { fill = fill, text = text, button = newButton, panel = panel, GOLD = GOLD, EDGE = EDGE }
+
 local function pair(parent, a, b)
 	local seg = CreateFrame("Frame", nil, parent)
 	seg.a, seg.b = a, b
@@ -350,7 +352,7 @@ local function mark(i, l, t, w, h, bad, alpha)
 	m:Show()
 end
 
-local function markCells(i, a, bad)
+function GE.MarkCells(i, a, bad)
 	local now = Grid.Live()
 	local l, t, w, h = Grid.Pixels(a, now.m)
 	mark(i, l * now.k, t * now.k, w * now.k, h * now.k, bad, bad and 0.42 or 0.2)
@@ -372,7 +374,7 @@ function GE.Flash(ids)
 	for _, id in ipairs(ids) do
 		if now.set[id] then
 			n = n + 1
-			markCells(n + 1, Grid.Abs(now.set[id], now.m), true)
+			GE.MarkCells(n + 1, Grid.Abs(now.set[id], now.m), true)
 		end
 	end
 	P.flash = (P.flash or 0) + 1
@@ -397,18 +399,14 @@ end
 
 -- Finger -------------------------------------------------------------------------------------------------------------------------
 
-local function cellAt(x, y)
-	local now = Grid.Live()
-	return { c = math.floor((x / now.k - now.m.x) / now.m.cell), r = math.floor((y / now.k - now.m.y) / now.m.cell), w = 1, h = 1 }
-end
-
 local function iconOf(id)
 	local frame = Grid.Frame(id)
 	local slot = frame and rawget(frame, "fwtSlot")
 	return slot and slot.icon
 end
 
-local function paintIcon(to, id)
+GE.STANDINS = STANDINS
+function GE.PaintIcon(to, id)
 	local icon = iconOf(id)
 	to:SetShown(icon ~= nil)
 	if not icon then return end
@@ -427,7 +425,7 @@ local function onDown(_, mouse)
 	if GE.CloseChoose and GE.CloseChoose() then return end
 
 	local x, y = EM.Cursor()
-	local now, a = Grid.Live(), cellAt(x, y)
+	local now, a = Grid.Live(), Grid.CellAt(x, y)
 	local id = Grid.Under(now.set, a, now.m)[1]
 	if id then
 		local s = Grid.At(id)
@@ -455,7 +453,7 @@ local function drag()
 		local s = Grid.At(press.id)
 		ui.ghost:SetSize(s.d, s.d)
 		Slot.Size(ui.ghost, s.d)
-		paintIcon(ui.ghost.icon, press.id)
+		GE.PaintIcon(ui.ghost.icon, press.id)
 		ui.ghost:Show()
 		fadeBars(true)
 	end
@@ -472,8 +470,8 @@ local function drag()
 	ui.ghost:SetPoint("CENTER", UIParent, "TOPLEFT", x - press.dx + s.w / 2, -(y - press.dy + s.h / 2))
 	ui.ghost:SetAlpha(press.bad and 0.6 or 0.92)
 	clearMarks(3)
-	markCells(1, press.to, press.bad)
-	if swap then markCells(2, from) elseif ui.marks[2] then ui.marks[2]:Hide() end
+	GE.MarkCells(1, press.to, press.bad)
+	if swap then GE.MarkCells(2, from) elseif ui.marks[2] then ui.marks[2]:Hide() end
 end
 
 -- keep: put the button there. Otherwise it stays where it was (combat, closing).
@@ -669,7 +667,9 @@ local function nameOf(id)
 	end
 	local entry
 	if kind == "s" then entry = Bar.Entry(Bar.Ap(), i) else entry = Grid.Data().quick[i] end
-	return entry and entry.name or EMPTY or "Empty"
+	if not entry then return EMPTY or "Empty" end
+
+	return entry.name or entry.kind == "item" and GetItemInfo(entry.id) or tostring(entry.id)
 end
 GE.NameOf = nameOf
 
@@ -720,7 +720,7 @@ local function paintTool()
 	if not id then return end
 
 	local p, grid = Grid.Live().set[id], Grid.Data()
-	paintIcon(t.pic.icon, id)
+	GE.PaintIcon(t.pic.icon, id)
 	t.pic:SetShown(t.pic.icon:IsShown())
 	t.title:SetText(nameOf(id))
 	t.size.Paint(("%d×%d"):format(p[5], p[6]), GE.CanGrow(id, -1), GE.CanGrow(id, 1))

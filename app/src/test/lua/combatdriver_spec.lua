@@ -133,7 +133,7 @@ local file = assert(io.popen("cat app/src/main/assets/wow/addons/ForeverGo_Touch
 local events = {}
 for name in file:read("*a"):gmatch('"([A-Z][A-Z]+_[A-Z_]+)"') do events[name] = true end
 file:close()
-events.ADDON_LOADED, events.FWT_READY, events.PLAYER_REGEN_ENABLED, events.PLAYER_REGEN_DISABLED = nil, nil, nil, nil
+events.ADDON_LOADED, events.FWT_READY, events.FWT_LIFT, events.PLAYER_REGEN_ENABLED, events.PLAYER_REGEN_DISABLED = nil
 local fired = 0
 for name in pairs(events) do fg.Fire(name, "target", 1) fired = fired + 1 end
 world.check()

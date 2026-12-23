@@ -235,6 +235,10 @@ local query, press, drag, lifted, tipOwner, swallowUntil = "", nil, nil, nil, ni
 -- heldCell: the cell a long press is on (the app's right click), so the move after it drags whatever its direction.
 local hover, fling, heldCell
 local chosen
+-- The active spell buttons: the wheel or the grid's (GridButtons.lua), which answer the same questions.
+local function spellBar() return ns.SpellBar and ns.SpellBar() or ns.Wheel end
+local function onGrid() return ns.GridSpot ~= nil and ns.GridSpot("wheel") ~= nil end
+
 function Book.Chosen(button) return chosen == button end
 
 local function cancelChoice()
@@ -247,7 +251,7 @@ end
 -- Choose an actual wheel slot while the touch book is open. Keep the book open for repeated edits and Undo.
 function Book.ChooseSlot(button)
 	if not Book.IsOpen() or InCombatLockdown() then return false end
-	local wheel = ns.Wheel
+	local wheel = spellBar()
 	if drag or lifted or not wheel.Own() or (Actions.Picking() and not chosen) then return true end
 	local repeatTap = chosen == button
 	cancelChoice()
@@ -334,7 +338,7 @@ end
 
 -- Cells and headers -----------------------------------------------------------------------------------------------------------
 
-local function wheelButtons() return ns.Wheel and ns.Wheel.buttons or {} end
+local function wheelButtons() return (spellBar() or {}).buttons or {} end
 
 local function markWheel(on)
 	for _, button in ipairs(wheelButtons()) do ns.Slot.Selected(button, on) end
@@ -384,7 +388,10 @@ end
 
 local function fail(text) UIErrorsFrame:AddMessage(text, 1, 0.1, 0.1) end
 
-local function quickSize() return ns.Dp(ns.Buttons.QuickGrid().slot) end
+local function quickSize() return onGrid() and ns.Grid.NormalSize() or ns.Dp(ns.Buttons.QuickGrid().slot) end
+
+-- The grid's cell there: a new quick button takes the nearest free place. nil on the wheel (moveQuick puts it there).
+local function cellAt(x, y) return onGrid() and ns.Grid.CellAt(x, y) or nil end
 
 -- Open world under the finger: no frame takes the mouse there (WorldFrame or nothing), and it is not the book.
 local function overWorld()
@@ -395,7 +402,10 @@ local function overWorld()
 end
 
 -- Quick button i centred on (x, y): EditMode.MoveTo clamps it on screen and saves it, the same path as Edit Mode's own moves.
+-- On the grid buttons move in Edit Mode only.
 local function moveQuick(i, x, y)
+	if onGrid() then return end
+
 	local id = "quick:" .. i
 	local l, t, r, b = ns.Rect(id)
 	local w, h = l and r and r > l and r - l or quickSize(), t and b and b > t and b - t or quickSize()
@@ -410,7 +420,7 @@ local function dropQuick(was)
 	local entry = ns.Slotless.FromBook(was.entry)
 	if not entry then return fail(T.quickFailed) end
 
-	local i = ns.AddQuick(entry)
+	local i = ns.AddQuick(entry, cellAt(was.x, was.y))
 	if not i then return fail(T.quickFull) end
 
 	moveQuick(i, was.x, was.y)
@@ -684,7 +694,7 @@ end
 
 function Book.Paint()
 	if not (book and book:IsShown()) then return end
-	tool.undo:SetEnabled(ns.Wheel.CanUndo())
+	tool.undo:SetEnabled(spellBar().CanUndo())
 
 	pages = Book.Pages(all, query)
 	local page = pages[1]
@@ -744,7 +754,7 @@ end
 
 local function paintCombat()
 	local combat = InCombatLockdown()
-	tool.undo:SetEnabled(ns.Wheel.CanUndo())
+	tool.undo:SetEnabled(spellBar().CanUndo())
 	banner:SetShown(combat)
 	tool.edit:SetEnabled(not combat)
 end
@@ -792,12 +802,16 @@ local function trackDrag(dt)
 	end
 	-- A page dot held under the finger turns the wheel (out of combat, the same write as the dot's own click).
 	local over
-	for p, dot in ipairs(ns.Wheel and ns.Wheel.dots or {}) do
+	local bar = spellBar() or {}
+	for p, dot in ipairs(bar.dots or {}) do
 		if dot:IsVisible() and dot:IsMouseOver() then over = p end
 	end
+	-- The grid has one page button: held over it, the pages go round.
+	local pager = bar.pager
+	if pager and pager:IsVisible() and pager:IsMouseOver() then over = bar.page % bar.Pages() + 1 end
 	drag.dot = over and (over == drag.over and drag.dot or 0) + dt or 0
 	drag.over = over
-	if over and drag.dot >= DOT_HOVER and over ~= ns.Wheel.page and not InCombatLockdown() then ns.Wheel.header:SetAttribute("state-page", over) end
+	if over and drag.dot >= DOT_HOVER and over ~= bar.page and not InCombatLockdown() then bar.header:SetAttribute("state-page", over) end
 	drag.up = IsMouseButtonDown("LeftButton") and 0 or drag.up + 1
 	-- Two ticks up: the engine's own drop onto an action button has run by then; what is still held was dropped elsewhere.
 	-- Still held over a wheel button (no OnReceiveDrag or click reached it): it takes the entry now.
@@ -1035,7 +1049,7 @@ local function build()
 	tool.undo:SetText(UNDO or "Undo")
 	tool.undo:SetScript("OnClick", function()
 		cancelChoice()
-		ns.Wheel.Undo()
+		spellBar().Undo()
 	end)
 	local search = CreateFrame("EditBox", nil, tool, "SearchBoxTemplate")
 	search:SetHeight(L.field)
@@ -1179,13 +1193,13 @@ local quickHeader = _G.ForeverywhereTouchQuick
 local lifter = CreateFrame("Frame")
 
 local function removeLifted(lift)
-	if lift.wheel then return ns.Wheel.SetEntry(lift.set, lift.i, nil) end
+	if lift.wheel then return spellBar().SetEntry(lift.set, lift.i, nil) end
 
 	ns.RemoveQuick(lift.i)
 end
 
 local function dropOnWheel(lift, button)
-	local wheel = ns.Wheel
+	local wheel = spellBar()
 	local set, j = wheel.Ap(), button.fwtIndex
 	if not (wheel.Own() and j) or lift.wheel and lift.set == set and lift.i == j then return end
 
@@ -1195,7 +1209,7 @@ local function dropOnWheel(lift, button)
 	if held then
 		if not ns.Buttons.SetQuick(lift.i, held) then return end
 	else
-		old.removed, old.place = true, ns.Place("quick:" .. lift.i)
+		old.removed, old.place = true, onGrid() and ns.Grid.Data().items["q" .. lift.i] or ns.Place("quick:" .. lift.i)
 		if not ns.RemoveQuick(lift.i) then return end
 	end
 	wheel.SetEntry(set, j, lift.entry, old)
@@ -1205,18 +1219,18 @@ end
 local function wheelToQuick(lift, j)
 	local held = ns.Buttons.QuickEntry(j)
 	if not ns.Buttons.SetQuick(j, lift.entry) then return end
-	ns.Wheel.SetEntry(lift.set, lift.i, held, { quick = j, entry = held })
+	spellBar().SetEntry(lift.set, lift.i, held, { quick = j, entry = held })
 end
 
 -- A wheel lift on open world: a new quick button there takes it and the slot empties. Full: a native error, nothing moves.
 local function wheelToWorld(lift)
 	if not (ns.AddQuick and ns.Buttons and ns.EditMode) or ns.EditMode.IsOpen() then return end
 
-	local i = ns.AddQuick(lift.entry)
+	local i = ns.AddQuick(lift.entry, cellAt(lift.x, lift.y))
 	if not i then return fail(T.quickFull) end
 
 	moveQuick(i, lift.x, lift.y)
-	ns.Wheel.SetEntry(lift.set, lift.i, nil, { quick = i, added = true })
+	spellBar().SetEntry(lift.set, lift.i, nil, { quick = i, added = true })
 end
 
 function Book.LiftTick()
@@ -1282,7 +1296,7 @@ local function startLift(lift)
 end
 
 ns.Listen("FWT_LIFT", function(i)
-	local wheel = ns.Wheel
+	local wheel = spellBar()
 	local set = wheel and wheel.Own() and wheel.Ap()
 	local entry = set and wheel.Entry(set, i)
 	if not entry or lifted or drag or InCombatLockdown() then return end

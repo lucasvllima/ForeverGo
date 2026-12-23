@@ -18,6 +18,7 @@ Actions.lua
 Spellbook.lua
 EditMode.lua
 GridEdit.lua
+GridChoose.lua
 Windows.lua
 Bags.lua
 Hud.lua

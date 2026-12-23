@@ -47,7 +47,7 @@ local function protect(frame)
 	end
 end
 
-local function region(kind, parent) return setmetatable({ kind = kind, parent = parent, shown = true, alpha = 1, scale = 1, points = {} }, meta) end
+local function region(kind, parent) return setmetatable({ kind = kind, parent = parent, scripts = {}, shown = true, alpha = 1, scale = 1, points = {} }, meta) end
 
 local function newFrame(kind, name, parent, template)
 	local f = region(kind, parent)
@@ -191,9 +191,20 @@ function M:SetEnabled(v) self.enabled = not not v end
 function M:IsEnabled() return rawget(self, "enabled") ~= false end
 function M:SetChecked(v) self.checked = v end
 function M:GetChecked() return rawget(self, "checked") end
+for _, kind in ipairs({ "Normal", "Highlight", "Pushed", "Checked" }) do
+	M["Get" .. kind .. "Texture"] = function(self)
+		local key = "tex" .. kind
+		if not rawget(self, key) then rawset(self, key, region("Texture", self)) end
+		return rawget(self, key)
+	end
+end
 function M:Play() self.played = (rawget(self, "played") or 0) + 1 end
 function M:IsPlaying() return false end
-function M:SetVerticalScroll(v) self.vscroll = v end
+function M:SetScrollChild(child) self.child, child.points = child, { { "TOPLEFT", self, "TOPLEFT", 0, 0 } } end
+function M:SetVerticalScroll(v)
+	self.vscroll = v
+	if rawget(self, "child") then self.child.points[1][5] = v end
+end
 function M:GetVerticalScroll() return rawget(self, "vscroll") or 0 end
 function M:GetFont() return "font", 10, "" end
 
@@ -430,7 +441,7 @@ local KEYS = {
 	{ rect = { 0.23, 0.8, 0.27, 0.87 }, key = "CHAT", point = "BOTTOMLEFT", x = 192, y = 45, scale = 1, size = 30 },
 	{ rect = { 0.23, 0.9, 0.26, 0.97 }, key = "MIC", point = "BOTTOMLEFT", x = 192, y = 10, scale = 1, size = 26 },
 }
-world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GoActions", "Actions", "Spellbook", "EditMode", "GridEdit" }
+world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GoActions", "Actions", "Spellbook", "EditMode", "GridEdit", "GridChoose" }
 
 -- spec: char and db (saved variables), forms, screen = { w, h, density, cutout }, files, setup = function(ns) before login.
 function world.boot(spec)
@@ -459,7 +470,7 @@ function world.boot(spec)
 			if chunk then
 				local ok, err = xpcall(chunk, debug.traceback, "ForeverGo_Touch", {})
 				if not ok then io.stderr:write(err, "\n") os.exit(1) end
-			else assert(file == "GridEdit", file) end
+			else error(file) end
 		end
 		return true
 	end }

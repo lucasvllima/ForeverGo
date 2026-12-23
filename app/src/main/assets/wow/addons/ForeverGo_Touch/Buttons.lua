@@ -249,8 +249,8 @@ local function addGridQuick(entry, a, place)
 end
 
 -- A new quick button, holding entry (nil: empty, the hub's "How many" fills it later). Out of combat only.
-function ns.AddQuick(entry, a)
-	if gridSpot("main") then return not InCombatLockdown() and addGridQuick(entry, a) end
+function ns.AddQuick(entry, a, place)
+	if gridSpot("main") then return not InCombatLockdown() and addGridQuick(entry, a, place) end
 
 	local n = quickCount()
 	if not ns.char or n >= MAX_QUICK or InCombatLockdown() then return false end
