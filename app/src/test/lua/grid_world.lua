@@ -97,8 +97,38 @@ local function newFrame(kind, name, parent, template)
 	return f
 end
 
-function M:Show() if not self.shown then self.shown = true if self.scripts and self.scripts.OnShow then self.scripts.OnShow(self) end end end
-function M:Hide() if self.shown then self.shown = false if self.scripts and self.scripts.OnHide then self.scripts.OnHide(self) end end end
+-- Taint, for Blizzard's action buttons only: what runs in a snippet or a state driver (restricted) is secure, the rest is our code. A
+-- button whose OnShow or OnHide, or a bar whose own Lua Show or Hide, ran from our code keeps fields that make its cooldown fail in a fight.
+local blizzard = {}
+world.tainted = {}
+local function taint(f, what) if not restricted then world.tainted[#world.tainted + 1] = f.name .. " " .. what end end
+local function seen(change)
+	local was = {}
+	for i, b in ipairs(blizzard) do was[i] = b:IsVisible() end
+	change()
+	for i, b in ipairs(blizzard) do if b:IsVisible() ~= was[i] then taint(b, was[i] and "OnHide" or "OnShow") end end
+end
+function world.blizzardBar(name)
+	local bar = newFrame("Frame", name, UIParent)
+	blizzard[#blizzard + 1] = newFrame("CheckButton", name .. "Button1", bar, "SecureActionButtonTemplate")
+	-- EditModeActionBarMixin puts its own functions over these; the client's stay as ShowBase and HideBase.
+	for _, key in ipairs({ "Show", "Hide" }) do
+		bar[key .. "Base"] = M[key]
+		bar[key] = function(self) taint(self, key) M[key](self) end
+	end
+	return bar
+end
+
+function M:Show()
+	if self.shown then return end
+	seen(function() self.shown = true end)
+	if self.scripts and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function M:Hide()
+	if not self.shown then return end
+	seen(function() self.shown = false end)
+	if self.scripts and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function M:SetShown(v) if v then self:Show() else self:Hide() end end
 function M:IsShown() return self.shown end
 function M:IsVisible()
@@ -108,7 +138,10 @@ function M:IsVisible()
 end
 function M:GetParent() return rawget(self, "parent") end
 function M:GetName() return rawget(self, "name") end
-function M:SetParent(p) self.parent = p end
+function M:SetParent(p)
+	assert(not restricted or p == nil or (rawget(p, "template") or ""):find("Secure"), "Invalid frame handle for SetParent")
+	seen(function() self.parent = p end)
+end
 function M:SetAlpha(a) self.alpha = a end
 function M:GetAlpha() return self.alpha end
 function M:SetScale(s) self.scale = s end
@@ -307,7 +340,10 @@ local function drive(f, state, rule)
 	if state == "visibility" then
 		if value == "show" ~= f.shown then
 			local fn = f.scripts[value == "show" and "OnShow" or "OnHide"]
-			f.shown = value == "show"
+			local was = restricted
+			restricted = true
+			seen(function() f.shown = value == "show" end)
+			restricted = was
 			if fn then normal(fn, f) end
 		end
 	elseif f.attrs["state-" .. state] ~= value then
@@ -453,6 +489,7 @@ end
 
 function world.check()
 	assert(#world.blocked == 0, "blocked: " .. table.concat(world.blocked, "; "))
+	assert(#world.tainted == 0, "SetCooldown refuses secret values, tainted by our code: " .. table.concat(world.tainted, "; "))
 	for _, line in ipairs(world.prints) do assert(not line:find("error skipped", 1, true), line) end
 end
 
@@ -539,7 +576,7 @@ function world.boot(spec)
 	for i = #frames, 1, -1 do frames[i] = nil end
 	for k in pairs(named) do named[k] = nil end
 	for k in pairs(drivers) do drivers[k] = nil end
-	envs, world.prints, world.blocked, world.combat = {}, {}, {}, false
+	envs, world.prints, world.blocked, world.tainted, world.combat, blizzard = {}, {}, {}, {}, false, {}
 	world.forms = spec.forms or 0
 	local screen = spec.screen or { w = 3120, h = 1440, density = 3.75, cutout = 0 }
 	-- pixels: the game's picture, when it draws fewer than the screen has.

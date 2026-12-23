@@ -19,7 +19,7 @@ local function boot(mode, saved)
 	ns = world.boot({ forms = 3, db = saved and saved.db, char = saved and saved.char or { mode = mode == "grid" and "grid" or nil, buttonPlaces = 4, quickSeed = 1, quick = { n = 1, v = 3, slotless = 1, list = { spell(11) } },
 		wheelSets = { v = 1, migrated = 1, [1] = { spell(101), spell(102) }, [6] = { spell(601) }, [5] = { spell(501) } },
 		grid = mode == "grid" and { v = 3, pages = 2, sets = { [1] = { spell(101), spell(102) }, [5] = { spell(501) } } } or nil },
-		frames = function() for _, name in ipairs(BARS) do CreateFrame("Frame", name, UIParent) end end })
+		frames = function() for _, name in ipairs(BARS) do world.blizzardBar(name) end end })
 	ns.Hub = { Open = function() end, Close = function() end, IsOpen = function() return false end }
 	if mode == "grid" and not saved then world.addQuick(spell(12)) end
 	world.update()
@@ -40,7 +40,7 @@ local KEEP = { "ForeverywhereTouchBags", "ForeverywhereTouchMenu", "Foreverywher
 local function gameBars(back, what)
 	for _, name in ipairs(BARS) do
 		local ours = name == "StanceBar" or name == "PetActionBar"
-		assert((_G[name]:GetParent() == UIParent and _G[name]:IsVisible()) == (back and not ours), what .. ": " .. name)
+		assert(_G[name]:IsVisible() == (back and not ours), what .. ": " .. name)
 	end
 end
 local function checkOff(what)
@@ -64,6 +64,14 @@ for _, mode in ipairs({ "wheel", "grid" }) do
 		for name, value in pairs(before) do assert(now[name] == value, ("%s, %s: %s\n%s\n--- now\n%s"):format(mode, what, name, value, tostring(now[name]))) end
 		assert(text(ns.char) == char and header.attrs["state-page"] == 2, what .. ": places, spells and page")
 		gameBars(false, what)
+	end
+
+	-- Off, on, off, in a fight and after it: nothing of ours ran the game's own buttons (world.check), or their cooldowns fail there.
+	for _, on in ipairs({ false, true, false, true }) do
+		ns.Set("wheel", on)
+		world.fight(true)
+		gameBars(not on, mode .. " in the fight")
+		world.fight(false)
 	end
 
 	-- Off and on, twice.
@@ -125,16 +133,21 @@ for _, mode in ipairs({ "wheel", "grid" }) do
 	boot(mode, saved)
 	assert(ns.Get("wheel") == false)
 	checkOff(mode .. " after a login")
+	assert(MainActionBar:GetParent() == UIParent and MultiBar7:GetParent() == UIParent, "never touched while off")
 	ns.Set("wheel", true)
 	world.update();
 	(mode == "grid" and ns.Grid.Bar.header or ns.Wheel.header):SetAttribute("state-page", 2)
 	assert(shown() == there and text(ns.char) == char, mode .. ": all there after a login with it off")
 
 	-- Another bar addon took the game's bar meanwhile: it is not taken back from it.
+	world.check()
 	local other = CreateFrame("Frame", "OtherAddon", UIParent)
 	MainActionBar:SetParent(other)
-	ns.Set("wheel", false)
-	assert(MainActionBar:GetParent() == other, "the other addon keeps it")
+	world.tainted = {}
+	for _, on in ipairs({ false, true }) do
+		ns.Set("wheel", on)
+		assert(MainActionBar:GetParent() == other and MainActionBar:IsVisible(), "the other addon keeps it")
+	end
 	world.check()
 end
 

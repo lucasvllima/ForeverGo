@@ -134,4 +134,70 @@ ns.Slot.Shape(ns.Grid.Bar.buttons[1], false)
 assert(s.border.shown and s.mask.atlas == "CircleMask" and s.border.atlas == CIRCLE .. "border-normal")
 C_Texture.GetAtlasInfo = find
 
+-- The free controls: stances, pet, Jump and Chat, on the wheel and on the grid. Round until the player says otherwise.
+local uncut
+function SetPortraitTexture(_, _, whole) uncut = whole end
+for _, mode in ipairs({ "wheel", "grid" }) do
+	local ns = boot("HUNTER")
+	world.update()
+	if mode == "grid" then ns.Grid.SetMode("grid") end
+	local function faces(id)
+		if id == "stance" then return { unpack(ns.Buttons.stance, 1, 3) } end
+		if id == "pet" then return { world.named.ForeverywhereTouchPet, world.named.ForeverywhereTouchPet1, world.named.ForeverywhereTouchPet10 } end
+		for _, def in ipairs(ns.Elements()) do if def.id == id then return { def.icon } end end
+	end
+	local function are(id, square, what) for i, f in ipairs(faces(id)) do check(ns, f, square, mode .. " " .. id .. " " .. i .. " " .. what) end end
+	local EM, confirmed = ns.EditMode, nil
+	ns.Confirm = function(message) confirmed = message end
+	local IDS = { "stance", "pet", "key:JUMP", "key:CHAT" }
+	local own
+	EM.Enter()
+	for _, id in ipairs(IDS) do
+		EM.Select(id)
+		own = nil
+		for _, it in ipairs(ns.EditBar.row.items) do if type(it) == "table" and rawget(it, "Light") and it:IsShown() then own = it end end
+		assert(own, id .. ": round or square in its row")
+		are(id, false, "at first")
+		local could = EM.CanUndo()
+		world.click(own.list[1])
+		assert(EM.CanUndo() == could, id .. ": round already")
+		world.click(own.list[2])
+		are(id, true, "at once")
+		assert(id ~= "pet" or uncut, "a square portrait has its corners")
+		EM.Undo()
+		are(id, false, "undone")
+		world.click(own.list[2])
+		EM.SetScale(id, 90)
+		EM.MoveTo(id, 300, 300)
+		are(id, true, "resized and moved")
+		EM.Reset(id)
+		are(id, false, "reset")
+		EM.Undo()
+		are(id, true, "undone")
+	end
+	for _, id in ipairs({ "key:STICK", "key:LATCH", "key:MIC", "blz:minimap" }) do
+		EM.Select(id)
+		for _, it in ipairs(ns.EditBar.row.items) do assert(type(it) ~= "table" or not rawget(it, "Light"), id .. " has no shape") end
+	end
+	EM.Discard()
+	for _, id in ipairs(IDS) do are(id, false, "cancelled") end
+
+	if not EM.IsOpen() then EM.Enter() end
+	for _, id in ipairs(IDS) do EM.SetSquare(id, true) end
+	local keys = ns.db.keys
+	EM.Save()
+	assert(not confirmed and ns.db.keys == keys, "a shape is nothing for the app: no reload")
+	if EM.IsOpen() then EM.Exit() end
+	assert(ns.char.draft == nil)
+	for _, id in ipairs(IDS) do are(id, true, "saved") end
+	-- The next login, twice: the keys' places come from the app each time, their shape stays.
+	for _ = 1, 2 do
+		ns = world.boot({ forms = 3, db = ForeverGoDB, char = ForeverGoCharDB })
+		for _, id in ipairs(IDS) do are(id, true, "after a login") end
+	end
+	assert(ns.Place("key:CHAT").x == 192, "the app's place")
+	ns.EditMode.ResetAll()
+	for _, id in ipairs(IDS) do are(id, false, "whole layout reset") end
+end
+
 io.write("gridshape_spec ok\n")

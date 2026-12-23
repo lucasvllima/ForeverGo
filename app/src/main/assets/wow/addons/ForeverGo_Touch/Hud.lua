@@ -244,55 +244,42 @@ end
 local function editModeOpen() return EditModeManagerFrame and (EditModeManagerFrame.editModeActive or (EditModeManagerFrame.IsShown and EditModeManagerFrame:IsShown())) end
 ns.EditModeOpen = editModeOpen
 
--- With the Action bars switch off the game's own bars are back, or another addon has the place. ForeverGo's stances and pet stay, so the
--- bars for those do not come back.
-local function wantHidden(name)
-	return ns.On("hud") and ns.On("hudHideBars") and (ns.On("wheel") or name == "StanceBar" or name == "PetActionBar")
-end
-
--- Stock bars hidden while the session runs, without touching the Edit Mode layout (it syncs to the player's PC).
--- Bar 1 (ConsolePort hideEditModeFrame + HideBlizzard): Hide, reparent to a hidden frame and stop the events that re-show it;
--- undone the other way. Bars 2-8, stance and pet bars are parked on the hidden frame too. Protected, so out of combat only.
-local BAR_EVENTS = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID" }
-local GRID_BARS = { "StanceBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "PetActionBar" }
-local hider, barParents = nil, {}
-local function park(name, hide)
-	local bar = _G[name]
-	if not (bar and bar.SetParent) then return end
-
-	local main = name == "MainActionBar"
-	if hide then
-		if not hider then
-			hider = CreateFrame("Frame")
-			hider:Hide()
-		end
-		if bar:GetParent() == hider then return end
-
-		barParents[name] = bar:GetParent()
-		if main then
-			for _, event in ipairs(BAR_EVENTS) do bar:UnregisterEvent(event) end
-			ns.Raw(bar, "Hide")
-		end
-		bar:SetParent(hider)
-	elseif barParents[name] then
-		local parent = barParents[name]
-		barParents[name] = nil
-		-- Another bar addon took it meanwhile.
-		if bar:GetParent() ~= hider then return end
-
-		bar:SetParent(parent)
-		if main then
-			for _, event in ipairs(BAR_EVENTS) do bar:RegisterEvent(event) end
-			bar:Show()
+-- Stock bars hidden while the session runs, without touching the Edit Mode layout (it syncs to the player's PC): they live in a frame of
+-- ours, and only that frame is shown or hidden. Their own Show is Blizzard's Lua, and called from here it leaves fields behind that
+-- Blizzard's code may not use in a fight (SetCooldown refuses). So the move is a restricted snippet and the hiding a state driver: both
+-- run in Blizzard's secure execution, and so does every OnShow and OnHide below them. The bars stay in the frame when it is shown again.
+-- Protected, so out of combat only.
+local MAIN_BARS = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" }
+local OWN_BARS = { "StanceBar", "PetActionBar" }
+local TAKE = [[self:GetFrameRef("bar"):SetParent(self:GetFrameRef("holder"))]]
+local holders = {}
+local function park(names, hide)
+	for _, name in ipairs(hide and names or {}) do
+		local bar = _G[name]
+		-- Any other parent: another bar addon has it.
+		if bar and bar.GetParent and bar:GetParent() == UIParent then
+			if not holders[names] then
+				-- Protected by its template: a snippet gives a frame no other kind of parent.
+				holders[names] = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
+				holders[names]:SetAllPoints()
+				holders[names]:SetFrameLevel(UIParent:GetFrameLevel())
+			end
+			ns.Secure:SetFrameRef("bar", bar)
+			ns.Secure:SetFrameRef("holder", holders[names])
+			ns.Secure:Execute(TAKE)
 		end
 	end
+	if holders[names] then RegisterStateDriver(holders[names], "visibility", hide and "hide" or "show") end
 end
 
+-- With the Action bars switch off the game's own bars are back, or another addon has the place. ForeverGo's stances and pet stay, so the
+-- bars for those do not come back.
 local function syncMainBar()
 	if not (ns.db and not editModeOpen()) then return end
 
-	park("MainActionBar", wantHidden())
-	for _, name in ipairs(GRID_BARS) do park(name, wantHidden(name)) end
+	local hide = ns.On("hud") and ns.On("hudHideBars")
+	park(MAIN_BARS, hide and ns.On("wheel"))
+	park(OWN_BARS, hide)
 end
 
 local applyChrome, releaseChrome
@@ -850,7 +837,7 @@ local function placeLoot(rect)
 	ns.MoveBlizz(loot, "TOPLEFT", rect.l, -rect.t)
 end
 
--- The leave-vehicle button is a child of MainActionBar, which the HUD parks on a hidden frame. It moves to UIParent and back only
+-- The leave-vehicle button is a child of MainActionBar, which the HUD hides. It moves to UIParent and back only
 -- while hidden: changing a shown button's visibility would run its OnShow (Edit Mode's bar layout) from our code. Blizzard still
 -- decides when it shows (CanExitVehicle on the main bar state).
 local function vehicleParent(parent)

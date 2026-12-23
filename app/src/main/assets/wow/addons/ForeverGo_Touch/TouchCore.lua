@@ -11,8 +11,8 @@
 --   ns.Grid()                   the phone canvas in UIParent units: w, h, insets L T R B, gap (inside a cluster),
 --                               cluster (between clusters). 1 dp = UIParent height / 384. Left inset is the cutout + 10.
 --   ns.Element(def)             registers a movable HUD element: def = { id, name, frame, default = { point, x, y, scale,
---                               visible }, minScale, maxScale, apply = function(place), removable, blizz }. x, y are dp toward the
---                               screen centre from the anchor point. The saved place (CharDB.layout[id] or default) is applied
+--                               visible }, minScale, maxScale, apply = function(place), removable, blizz, shape }. x, y are dp toward
+--                               the screen centre from the anchor point. shape: round or square, apply reads place.square. The saved place (CharDB.layout[id] or default) is applied
 --                               out of combat, and again on FWT_LAYOUT. Returns def.
 --   ns.Elements()               ordered list of defs. ns.Place(id) a copy of the effective place. ns.SetPlace(id, place) saves
 --                               it and fires FWT_LAYOUT(id).

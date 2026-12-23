@@ -267,6 +267,7 @@ ns.Slot = {
 	end,
 	Size = function(owner, d, inset, dy) local s = skinned[owner] if s then s.d, s.inset, s.dy = d, inset, dy end end,
 	Cooldown = function(owner, cooldown, units, swipe) local s = skinned[owner] if s then s.cooldown, s.swipe = cooldown, swipe end end,
+	Shape = function() end,
 	Selected = function(owner, on) local s = skinned[owner] if s then s.selected = not not on end end,
 	Empty = function(owner, empty) local s = skinned[owner] if s then s.empty = empty end end,
 	Press = function(owner, down) local s = skinned[owner] if s then s.down = down end end,

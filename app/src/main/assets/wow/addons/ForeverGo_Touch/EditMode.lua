@@ -14,6 +14,8 @@ local EM = {}
 ns.EditMode = EM
 
 local MAX_UNDO, SLOP, FALLBACK, MIN_SIDE, COALESCE, MOVER_LEVEL = 50, 8, 64, 24, 0.8, 20
+-- The highest box on the grid: its fill is one level up and stays under the grid's buttons (Grid.lua, 30).
+local GRID_LEVEL = 28
 local GRID_TOUCH, GRID_DESKTOP = 20, 32
 local SCALE_STEP = 5
 local KIT_IDLE, KIT_SELECTED = "editmode-actionbar-highlight", "editmode-actionbar-selected"
@@ -32,8 +34,6 @@ local SELECTION_LAYOUT = {
 }
 -- Colours from the spec (part 3.1): minor / every 4th / centre.
 local LINE_MINOR, LINE_MAJOR, LINE_CENTER = { 1, 1, 1, 0.07 }, { 1, 1, 1, 0.14 }, { 0.29, 0.64, 1, 0.45 }
-
-local OUTLINE = { 0.29, 0.64, 1, 0.8 }
 
 local S = { undo = {}, movers = {}, lines = {} }
 local B = ns.EditBar
@@ -62,7 +62,7 @@ local function samePlace(a, b)
 	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
 
 	return a.link == b.link and a.point == b.point and a.x == b.x and a.y == b.y and a.scale == b.scale and a.visible == b.visible
-		and a.vertical == b.vertical
+		and a.vertical == b.vertical and a.square == b.square
 end
 
 -- The draft holds only what the session changed (false = reset to default) and each id's place before it. Places changed
@@ -169,14 +169,13 @@ end
 local function styleMover(m)
 	local selected = S.selected == m.def.id
 	m.sel:SetKit(selected and KIT_SELECTED or KIT_IDLE)
-	-- On the grid its buttons and lines have to stay readable, and they get the touch first (EM.PressAt).
-	local grid = gridView() ~= nil
-	m.sel:SetShown(selected or not grid)
-	m.thin.Color(OUTLINE[1], OUTLINE[2], OUTLINE[3], grid and not selected and OUTLINE[4] or 0)
+	-- The grid's buttons lie over the boxes, and get the touch first (EM.PressAt).
+	local grid, level = gridView() ~= nil, m.level or MOVER_LEVEL
 	m:EnableMouse(not grid)
 	m:SetAlpha(isHidden(m.def) and 0.45 or 1)
 	m.label:SetText((m.def.name or m.def.id) .. (isHidden(m.def) and " (hidden)" or ""))
-	m:SetFrameLevel(m.level or MOVER_LEVEL)
+	m:SetFrameStrata(grid and "MEDIUM" or "HIGH")
+	m:SetFrameLevel(grid and math.min(GRID_LEVEL, level - MOVER_LEVEL + 6) or level)
 end
 
 -- Smaller boxes stack higher, whatever is selected, so a tap always reaches the smallest element under the finger.
@@ -236,11 +235,15 @@ local function paintRow()
 	local value = EM.Percent(def)
 	local parts = { own.visible }
 	own.visible:Set(place.visible ~= false)
+	if def.shape then
+		table.insert(parts, 1, own.shape)
+		own.shape:Light(place.square and 2 or 1)
+	end
 	if option then
 		own.option.label:SetText(option.label)
 		own.option:SetWidth(own.option.label:GetStringWidth() + 2 * ns.Dp(8))
 		own.option:Set(optionOn(def))
-		parts[2] = own.option
+		parts[#parts + 1] = own.option
 	end
 	for _, it in ipairs({ B.look.WIDE, own.reset, def.removable and B.row.remove or nil }) do parts[#parts + 1] = it end
 	B.row.remove:Set(false)
@@ -248,7 +251,7 @@ local function paintRow()
 		own.note:SetText(def.fixed)
 		parts[#parts + 1] = own.note
 	end
-	B.ShowRow({ frame = def.icon or def.frame, name = def.name or def.id, label = setting and setting.label, size = { value .. "%", value > low, value < high }, parts = parts,
+	B.ShowRow({ frame = def.icon or def.frame, square = place.square, name = def.name or def.id, label = setting and setting.label, size = { value .. "%", value > low, value < high }, parts = parts,
 		Size = function(by) EM.SetScale(def.id, EM.Percent(def) + by * SCALE_STEP) end, Remove = function() EM.Remove(def.id) end })
 end
 
@@ -403,8 +406,6 @@ function EM.Release() if S.press then onUp(S.press.m) end end
 local function newMover(def)
 	local m = CreateFrame("Frame", nil, UIParent)
 	m.def = def
-	m:SetFrameStrata("HIGH")
-	m.thin = B.look.outline(m, 1)
 	m.sel = make("Frame", m, "NineSliceCodeTemplate")
 	m.sel:SetAllPoints()
 	m.sel.SetKit = function(self, kit)
@@ -558,6 +559,22 @@ function EM.Remove(id)
 	notify()
 end
 
+-- A flag in the element's place, a layout edit.
+local function setFlag(def, flag, on)
+	push(def.id, "option")
+	local place = ns.Place(def.id)
+	place[flag] = on and true or nil
+	ns.SetPlace(def.id, place)
+	syncMover(def, true)
+	notify()
+end
+
+-- def.shape: the element can be square; round by default.
+function EM.SetSquare(id, on)
+	local def = defOf(id)
+	if S.open and def and def.shape and not ns.Place(id).square == on then setFlag(def, "square", on) end
+end
+
 -- An element's own setting (def.option = { key, label }), e.g. the stick's lock: the same ns.Set the hub uses, applied at once,
 -- outside Undo / Cancel like any setting. def.option = { place, label } is a flag in the element's place instead, a layout edit.
 function EM.SetOption(id, on)
@@ -567,12 +584,7 @@ function EM.SetOption(id, on)
 	local flag = def.option.place
 	if not flag then return ns.Set(def.option.key, on and true or false) end
 
-	push(id, "option")
-	local place = ns.Place(id)
-	place[flag] = on and true or nil
-	ns.SetPlace(id, place)
-	syncMover(def, true)
-	notify()
+	setFlag(def, flag, on)
 end
 
 -- The wheel's part of the bar and of the row (EditBar.lua).
@@ -585,6 +597,7 @@ end
 local function buildOwn()
 	local look, row = B.look, B.row
 	ui.own = {
+		shape = look.shapes(row, function(shape) EM.SetSquare(S.selected, shape == "square") end),
 		visible = look.button(row, "Visible", function() local id = S.selected EM.SetVisible(id, ns.Place(id).visible == false) end),
 		option = look.button(row, "", function() EM.SetOption(S.selected, not optionOn(EM.Selected())) end),
 		reset = look.button(row, "Reset position", function() EM.Reset(S.selected) end),
@@ -828,12 +841,17 @@ local function writeIndex()
 end
 
 -- Elements with onSave (the Android keys) hand a changed place to their module, a linked one also when its anchor moved.
--- Returns their names.
+-- Returns their names. The shape is the addon's alone.
 local function handOff()
 	local names, snapshot = {}, S.snapshot or {}
+	local function spot(place)
+		local out = copy(place)
+		out.square = nil
+		return out
+	end
 	local layout = ns.char.layout
 	for _, def in ipairs(ns.Elements()) do
-		local moved = not samePlace(snapshot[def.id], layout[def.id]) or def.link and not samePlace(snapshot[def.link], layout[def.link])
+		local moved = not samePlace(spot(snapshot[def.id] or def.default), spot(ns.Place(def.id))) or def.link and not samePlace(snapshot[def.link], layout[def.link])
 		if def.onSave and moved then
 			def.onSave(ns.Place(def.id))
 			names[#names + 1] = def.name or def.id

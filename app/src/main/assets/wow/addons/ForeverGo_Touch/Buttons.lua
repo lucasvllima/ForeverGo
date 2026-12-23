@@ -364,7 +364,7 @@ function api.petSlots(r, count)
 end
 
 local petRoot = CreateFrame("Frame", "ForeverywhereTouchPet", ns.Secure)
-local petPortrait = Slot.Skin(petRoot).icon
+local petFace = Slot.Skin(petRoot)
 -- Slot.Skin's mouse scripts turn the mouse on for the whole box, which then keeps taps and camera drags from the world.
 petRoot:EnableMouse(false)
 -- The action buttons' own parent: collapsing hides it alone, so each button keeps its own shown state for empty slots.
@@ -430,7 +430,8 @@ end
 local function updatePet()
 	if not petRoot:IsShown() then return end
 
-	SetPortraitTexture(petPortrait, "pet")
+	-- The client's own round cut would leave a square one without corners.
+	SetPortraitTexture(petFace.icon, "pet", petFace.square)
 	for i, button in pairs(pet) do
 		pcall(button.UpdateButtonState, button)
 		local name = GetPetActionInfo(i)
@@ -470,8 +471,10 @@ local function applyPet(place)
 	local d = ns.Dp(PET.slot)
 	local box = 2 * ns.Dp(PET.r) + d
 	petRoot:SetSize(box, box)
+	Slot.Shape(petRoot, place.square)
 	Slot.Size(petRoot, ns.Dp(PET.portrait))
 	for i, button in pairs(pet) do
+		Slot.Shape(button, place.square)
 		sizeSlot(button, d)
 		button:ClearAllPoints()
 		button:SetPoint("CENTER", petRoot, "CENTER", ns.Dp(petSlots[i].x), ns.Dp(petSlots[i].y))
@@ -484,10 +487,12 @@ local function applyPet(place)
 	-- The grid's editor leaves out what this character never has.
 	local option = ns.On("petCluster") and not (editing and ns.GridSpot and ns.GridSpot("wheel") and not ns.Grid.Used("pet"))
 	RegisterStateDriver(petRoot, "visibility", api.petCondition(option and place.visible ~= false, editing and option))
+	-- The portrait's cut follows the shape.
+	updatePet()
 end
 
 ns.Element({
-	id = "pet", name = "Pet", frame = petRoot, minScale = 0.6, maxScale = 1.4, apply = applyPet,
+	id = "pet", name = "Pet", frame = petRoot, shape = true, minScale = 0.6, maxScale = 1.4, apply = applyPet,
 	default = { point = "TOPRIGHT", x = 8, y = 120, scale = 1, visible = true },
 })
 
@@ -1111,6 +1116,7 @@ local function applyKey(key, place)
 	if key.face then
 		local d = size * (KEY_FILL[key.key] or 1)
 		key.face:SetSize(d, d)
+		Slot.Shape(key.face, place.square)
 		Slot.Size(key.face, d, KEY_ICONS[key.key].inset)
 	end
 	key.frame:SetShown(place.visible ~= false)
@@ -1141,7 +1147,7 @@ for _, entry in ipairs(type(appKeys) == "table" and appKeys or {}) do
 		key.linked = default.link ~= nil
 		if key.linked then linkAdd("key:" .. entry.key) end
 		key.def = ns.Element({
-			id = "key:" .. entry.key, name = name, frame = holder, icon = key.face, default = default, link = default.link,
+			id = "key:" .. entry.key, name = name, frame = holder, icon = key.face, shape = key.face ~= nil, default = default, link = default.link,
 			minScale = tonumber(entry.minScale) or 0.7, maxScale = tonumber(entry.maxScale) or 1.2,
 			option = entry.key == "STICK" and { key = "stickLock", label = "Lock stick" } or nil,
 			apply = function(place) applyKey(key, place) end, onSave = function(place) api.saveKey(entry.key, api.keyScreen(key, place)) end,
@@ -1209,6 +1215,11 @@ local function syncKeyPlaces()
 		local saved = pending and pending[key.key]
 		local place = type(saved) == "table" and keyPlace(saved) or nil
 		if key.linked then place = api.keyLinked(key, place or key.app) end
+		-- The shape is this character's, not the app's.
+		if (char.layout[key.def.id] or {}).square then
+			place = place or keyPlace(key.app)
+			place.square = true
+		end
 		char.layout[key.def.id] = place
 	end
 	keysSynced = true
@@ -1316,6 +1327,7 @@ local function applyStance(place)
 		local form = forms[i]
 		button.formIndex = form and form.index
 		button:SetAttribute("spell", form and form.spell)
+		Slot.Shape(button, place.square)
 		sizeSlot(button, d)
 		button:ClearAllPoints()
 		local offset = (n - i) * (d + gap)
@@ -1330,7 +1342,7 @@ end
 
 linkAdd("stance")
 ns.Element({
-	id = "stance", name = "Stances", frame = stanceRoot, minScale = 0.6, maxScale = 1.4, link = "wheel", linkPoint = "BOTTOMRIGHT",
+	id = "stance", name = "Stances", frame = stanceRoot, shape = true, minScale = 0.6, maxScale = 1.4, link = "wheel", linkPoint = "BOTTOMRIGHT",
 	default = api.stanceDefault(), apply = applyStance, option = { place = "vertical", label = "Vertical layout" },
 })
 

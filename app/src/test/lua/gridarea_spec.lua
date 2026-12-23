@@ -231,14 +231,24 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 end
 world.class = nil
 
--- The grid's buttons come first, a box gets the finger where none is. A box is a thin line and its name; the selected one has its fill.
+-- The grid's buttons come first, a box gets the finger where none is. The boxes are the wheel's, filled, and gold when
+-- selected, but lie under the grid's buttons and over the lines and the other controls.
 GE = ns.GridEdit
 EM.Enter()
 local mover
 for _, f in ipairs(world.frames) do local def = rawget(f, "def") if def and def.id == "key:CHAT" then mover = f end end
 local l, t, r, b = world.rect(mover)
-local function look() return mover.sel:IsShown(), mover.thin[1].color[4] > 0 end
-assert(select(1, look()) == false and select(2, look()), "a line without a fill")
+local function kit(want)
+	assert(mover.sel:IsShown() and mover.sel.kit == want and mover:GetFrameStrata() == "MEDIUM" and ns.GridEdit.ui.field:GetFrameStrata() == "BACKGROUND", tostring(mover.sel.kit))
+	for _, f in ipairs(world.frames) do
+		local def = rawget(f, "def")
+		if def and f:IsVisible() then
+			assert(f.sel:GetFrameLevel() < Grid.Frame("s3"):GetFrameLevel() and Grid.Frame("s3"):GetFrameStrata() == "MEDIUM", def.id .. " lies over the buttons")
+			assert(f:GetFrameLevel() > ns.Buttons.stance[1]:GetFrameLevel(), def.id .. " lies under the stances")
+		end
+	end
+end
+kit("editmode-actionbar-highlight")
 drag("s3", (l + r) / 2, (t + b) / 2)
 assert(ns.GridEdit.Selected() == "s3" and not EM.Selected())
 finger((l + r) / 2, (t + b) / 2) finger(0, 0, "OnMouseUp")
@@ -255,7 +265,9 @@ if not px then
 end
 finger(px, py) finger(px, py, "OnMouseUp")
 assert(EM.Selected() and EM.Selected().id == "key:CHAT" and not ns.GridEdit.Selected(), "the box where no button is")
-assert(select(1, look()) and not select(2, look()), "with its fill")
+kit("editmode-actionbar-selected")
+EM.SetView("wheel")
+assert(mover.sel.kit == "editmode-actionbar-highlight" and mover:GetFrameStrata() == "HIGH" and mover:GetFrameLevel() > 20, "the same box on the wheel, over everything")
 EM.Exit()
 
 -- 6. Behind a window the buttons fade with their opacity kept.

@@ -130,6 +130,7 @@ InCombatLockdown = function() return combat end
 GetTime = function() return 0 end
 RegisterStateDriver, RegisterAttributeDriver, hooksecurefunc, ClearCursor = function() end, function() end, function() end, function() end
 GetCursorInfo, GetPetActionInfo, GetActionInfo = function() end, function() end, function() end
+GetPetActionCooldown, SetPortraitTexture = function() end, function() end
 GetCursorPosition = function() return 0, 0 end
 -- No glyph or vignette atlas: the plain icon files.
 C_Texture = { GetAtlasInfo = function() end }
