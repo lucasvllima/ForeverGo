@@ -120,6 +120,22 @@ for id, p in pairs(ns.Grid.Live().set) do
 	if base[id] and id ~= "enemy" then for i = 1, 6 do assert(p[i] == base[id][i], id .. " stays") end end
 end
 
+-- The quest box: a larger microphone keeps its normal size next to it, and moves to the nearest free place only where the box reaches it.
+for _, case in ipairs({ { right = 690, stays = true }, { right = 703 } }) do
+	big = wheelChar()
+	big.layout["key:MIC"] = { link = "wheel", x = 0, y = 60, scale = 1.8, visible = true }
+	ns = world.boot({ char = big, forms = 3, screen = { w = 3120, h = 1440, density = 3.75, cutout = 139 / 3.75 } })
+	local rect, k = ns.Rect, select(2, ns.Grid.Screen())
+	ns.Rect = function(name) if name == "quests" then return 78 * k, 312 * k, case.right * k, 1036 * k end return rect(name) end
+	assert(ns.Grid.SetMode("grid"))
+	local live = ns.Grid.Live()
+	local a, quests = ns.Grid.Abs(live.set.mic, live.m), { { 78, 312, case.right, 1036 } }
+	assert(a.w == 2 and a.h == 2 and ns.Grid.Clear(a, live.m, quests), "the microphone is off the quest box")
+	assert(#ns.Grid.Under(live.set, a, live.m, "mic") == 0, "and on no button")
+	assert(((a.c == 6) and (a.r == 8)) == (case.stays or false), "moved only when it has to")
+	for _, id in ipairs({ "shift", "ctrl", "alt", "chat" }) do for i = 1, 6 do assert(live.set[id][i] == base[id][i], id .. " stays") end end
+end
+
 -- 6. Edit Mode: Cancel takes a first copy back; "From wheel" makes a fresh one, and Undo the old one.
 local char = wheelChar()
 ns = world.boot({ char = char, forms = 3 })

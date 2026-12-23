@@ -235,7 +235,9 @@ function ns.HudRects()
 	local gridLeft, gridRight
 	if ns.GridBetween then gridLeft, gridRight = ns.GridBetween(g.h - g.B - chatH, g.h - g.B) end
 	if gridLeft then chatLeft, chatRight = math.max(g.L, gridLeft + g.gap), gridRight - g.gap end
-	local chatW = math.max(ns.Dp(80), chatRight - chatLeft)
+	-- On the grid it gets narrower before it goes over a button: down to the room of one normal button (46 dp less both gaps).
+	local chatW = math.max(ns.Dp(gridLeft and 30 or 80), chatRight - chatLeft)
+	if gridLeft then chatLeft = math.max(g.L, math.min(chatLeft, g.w - g.gap - chatW)) end
 	local chat = box(chatLeft, g.h - g.B - chatH, chatW, chatH)
 	local castW, castH = frameSize("PlayerCastingBarFrame")
 	local cast = box((g.w - castW) / 2, g.h - ns.Dp(CAST_Y_DP) - castH, castW, castH)

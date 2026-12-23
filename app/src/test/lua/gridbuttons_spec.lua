@@ -23,6 +23,40 @@ page(2)
 assert(casts(1) == 501 and casts(12) == 512 and casts(13) == 301 and casts(24) == 312, "page 2")
 page(1)
 
+-- Every turn shows what the buttons cast, 13 to 24 too, whichever way the page turns. Set 6 has a hole where set 3 has a spell.
+local function shown(label)
+	for i, button in ipairs(buttons) do
+		assert((button.fgEntry and button.fgEntry.id) == casts(i), label .. ": button " .. i .. " shows another spell than it casts")
+		assert(button.alpha == (casts(i) and 1 or 0) and button.mouse == (casts(i) ~= nil), label .. ": button " .. i .. " alpha and mouse")
+	end
+end
+shown("back on page 1")
+for _, fight in ipairs({ false, true }) do
+	world.fight(fight)
+	for _, p in ipairs({ 2, 1 }) do
+		world.click(Bar.pager)
+		assert(Bar.page == p)
+		shown("page button to " .. p)
+	end
+	for _, p in ipairs({ 2, 1 }) do
+		world.swipe(buttons[8], 1300, 500, p == 2 and 1240 or 1360, 505)
+		assert(Bar.page == p)
+		shown("swipe to " .. p)
+	end
+	world.click(Bar.pager)
+	world.setBonus(1)
+	shown("a stance on page 2")
+	world.click(Bar.pager)
+	shown("page 1 in the stance")
+	world.setBonus(0)
+	shown("out of the stance")
+end
+world.fight(false)
+page(2)
+Bar.Load()
+shown("loaded on page 2")
+page(1)
+
 -- An empty button is invisible and lets the finger through; it comes back for the spellbook or something on the cursor.
 assert(casts(5) == nil and buttons[5].alpha == 0 and buttons[5].mouse == false and buttons[4].mouse and buttons[4].alpha == 1, "empty while playing")
 world.cursor = { "spell", 1, "spell", 900 }

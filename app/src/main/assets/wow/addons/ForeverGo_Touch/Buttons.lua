@@ -1276,14 +1276,21 @@ function api.latchEdges()
 	return at, at + w
 end
 
--- For the grid: the same keys' box on the wheel (left, top, width, height), also when they are switched off there.
+-- For the grid: the same keys' box on the wheel (left, top, width, height), also when they are switched off there. The app shifts them
+-- off the cutout only at their default place (TouchLayoutStore.atDefault); its own rect counts until a place was saved since the launch.
+local LATCH_HOME = { point = "BOTTOMLEFT", x = 3, y = 8 }
+
 function api.latchBox()
+	local l, t, r, b = ns.Rect("latch")
+	if l and not latchMoved then return l, t, r - l, b - t end
+
 	for _, key in ipairs(keyFrames) do
 		if key.key == "LATCH" then
 			local place = latchMoved and latchMoved.visible and latchMoved or key.app
 			local w, h = keySize(key, place)
-			local l, t = screenRect(place, w, h)
-			return math.max(l, ns.Cutout()), t, w, h
+			local home = place.point == LATCH_HOME.point and place.x == LATCH_HOME.x and place.y == LATCH_HOME.y
+			l, t = screenRect(place, w, h)
+			return home and math.max(l, ns.Cutout()) or l, t, w, h
 		end
 	end
 end

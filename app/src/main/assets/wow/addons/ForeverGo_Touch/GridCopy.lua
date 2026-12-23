@@ -34,23 +34,39 @@ local function copyHidden(grid)
 	if off("stance") then for i = 1, 10 do grid.hidden["st" .. i] = true end end
 end
 
+-- What no copied button may cover, in pixels: the player frame, the minimap and the quest box.
+local function keepOff(k)
+	local keep = Grid.KeepOff(k)
+	local l, t, r, b = ns.Rect("quests")
+	if l and ns.On("questBox") then keep[#keep + 1] = { l / k, t / k, r / k, b / k } end
+
+	return keep
+end
+
 -- A button the player made larger stays larger where the layout has room for it.
-local function copySizes(grid, set, m)
+local function copySizes(grid, set, m, keep)
 	for element, id in pairs(ELEMENTS) do
 		local n = span((ns.Place(element) or {}).scale or 1)
 		if n > UNIT and set[id] and set[id][5] == UNIT then
-			local box = Grid.Resized(set, id, n, n, m)
+			local box = Grid.Resized(set, id, n, n, m, keep)
 			if box then set[id] = Grid.Pin(box, m) grid.items[id] = set[id] end
 		end
 	end
 end
 
+-- The layout's buttons next to the quest box, on a screen where they reach it. The stick may lie over its lower edge.
+local function copyClear(grid, set, m, keep)
+	for _, id in ipairs({ "mic", "shift", "ctrl", "alt", "chat" }) do
+		local a = set[id] and Grid.Abs(set[id], m)
+		local box = a and not Grid.Clear(a, m, keep) and Grid.Nearest(set, a, m, id, keep)
+		if box and box.w == a.w then set[id] = Grid.Pin(box, m) grid.items[id] = set[id] end
+	end
+end
+
 -- Quick buttons go to the free place nearest their old one, those nearest to interact first. Returns how many had no room; they are
 -- in Choose with the removed buttons.
-local function copyQuick(grid, set, m, k)
-	local keep, main, list, lost = Grid.KeepOff(k), Grid.Abs(set.main, m), {}, 0
-	local l, t, r, b = ns.Rect("quests")
-	if l and ns.On("questBox") then keep[#keep + 1] = { l / k, t / k, r / k, b / k } end
+local function copyQuick(grid, set, m, k, keep)
+	local main, list, lost = Grid.Abs(set.main, m), {}, 0
 	for i = 1, ns.char.quick.n or 0 do
 		local entry, x, y, scale, shown = Buttons.QuickSpot(i)
 		local n = span(scale)
@@ -90,9 +106,11 @@ function Grid.FromWheel()
 	copyHidden(grid)
 	local spec, k = Grid.Screen()
 	local m, set = Grid.Metrics(spec), Grid.Reserved(grid)
-	copySizes(grid, set, m)
+	local keep = keepOff(k)
+	copySizes(grid, set, m, keep)
+	copyClear(grid, set, m, keep)
 
-	return grid, copyQuick(grid, set, m, k)
+	return grid, copyQuick(grid, set, m, k, keep)
 end
 
 function Grid.TellLost(lost)

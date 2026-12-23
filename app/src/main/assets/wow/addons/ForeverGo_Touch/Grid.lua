@@ -206,15 +206,23 @@ function Grid.Grown(id, p, by, split)
 	return w, h
 end
 
--- The box at the new size, growing from each corner in turn. Without a free one: nil and the box to show as taken.
-function Grid.Resized(set, id, w, h, m)
+-- Whether a box of cells stays off the rectangles in keep (see occupied).
+function Grid.Clear(a, m, keep)
+	local l, t, w, h = Grid.Pixels(a, m)
+	for _, k in ipairs(keep or {}) do if l < k[3] and k[1] < l + w and t < k[4] and k[2] < t + h then return false end end
+
+	return true
+end
+
+-- The box at the new size, growing from each corner in turn, off keep if given. Without a free one: nil and the box to show as taken.
+function Grid.Resized(set, id, w, h, m, keep)
 	local p = set[id]
 	local a, left, top = Grid.Abs(p, m), p[1] == "L", p[2] == "T"
 	local shown
 	for _, try in ipairs({ { left, top }, { left, not top }, { not left, top }, { not left, not top } }) do
 		local box = { c = try[1] and a.c or a.c + a.w - w, r = try[2] and a.r or a.r + a.h - h, w = w, h = h }
 		if Grid.Inside(box, m) then
-			if #Grid.Under(set, box, m, id) == 0 then return box end
+			if #Grid.Under(set, box, m, id) == 0 and Grid.Clear(box, m, keep) then return box end
 			shown = shown or box
 		end
 	end
@@ -522,17 +530,20 @@ function ns.GridArea()
 	return w, h, w, h
 end
 
--- The free strip between the left and the right buttons at that height (UIParent units): its left and right edge. nil on the wheel.
+-- The widest free strip between the buttons at that height (UIParent units): its left and right edge. nil on the wheel.
 function ns.GridBetween(top, bottom)
 	if busy or not Grid.On() then return nil end
 
-	local now, left, right = Grid.Live(), 0, (ns.Screen())
+	local now, screenW = Grid.Live(), (ns.Screen())
+	local taken, free, left, right = { { screenW, screenW } }, ns.Cutout(), 0, 0
 	for _, p in pairs(now.set) do
-		local a = Grid.Abs(p, now.m)
-		local l, t, w, h = Grid.Pixels(a, now.m)
-		if t * now.k < bottom and (t + h) * now.k > top then
-			if a.c + a.w / 2 < now.m.cols / 2 then left = math.max(left, (l + w) * now.k) else right = math.min(right, l * now.k) end
-		end
+		local l, t, w, h = Grid.Pixels(Grid.Abs(p, now.m), now.m)
+		if t * now.k < bottom and (t + h) * now.k > top then taken[#taken + 1] = { l * now.k, (l + w) * now.k } end
+	end
+	table.sort(taken, function(a, b) return a[1] < b[1] end)
+	for _, s in ipairs(taken) do
+		if s[1] - free > right - left then left, right = free, s[1] end
+		free = math.max(free, s[2])
 	end
 
 	return left, right

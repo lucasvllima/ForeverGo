@@ -316,7 +316,11 @@ local function turn(dir)
 end
 
 header:HookScript("OnAttributeChanged", function(_, name, value)
-	if name == "own" then return showSet() end
+	if name == "own" then
+		-- During a page turn the snippet gets here first, with Bar.page still the old one: the turn itself draws below.
+		if tonumber(header:GetAttribute("state-page")) == Bar.page then showSet() end
+		return
+	end
 	if name == "lift" and value then
 		ns.Fire("FWT_LIFT", value)
 		if not InCombatLockdown() then header:SetAttribute("lift", nil) end
@@ -329,6 +333,7 @@ header:HookScript("OnAttributeChanged", function(_, name, value)
 	Bar.PaintPager()
 	if not Grid.On() or last == page then return end
 
+	showSet()
 	ns.Fire("FWT_PAGE", page)
 	if ns.HapticTap then ns.HapticTap() end
 	turn(page == last % n + 1 and 1 or -1)

@@ -66,6 +66,36 @@ local function strip()
 	return box.r - box.l
 end
 local wide = strip()
+local function chatBetween(from, to, what)
+	local k, box = ns.Grid.Live().k, ns.HudRects().chat
+	near(box.l, from * k + ns.Dp(8), what .. ", left") near(box.r, to * k - ns.Dp(8), what .. ", right")
+end
+local function edges(id) local s, k = ns.Grid.At(id), ns.Grid.Live().k return s.l / k, (s.l + s.w) / k end
+local _, chatEnd = edges("chat")
+chatBetween(chatEnd, (edges("st3")), "default layout")
+-- With Jump in between it takes the wider side, wherever the middle of the screen is.
+local jump, m = grid.items.jump, ns.Grid.Live().m
+local function jumpAt(c, w)
+	grid.items.jump = ns.Grid.Pin({ c = c, r = m.rows - 2, w = w, h = 2 }, m)
+	ns.Grid.Changed() ns.Grid.Apply()
+	return edges("jump")
+end
+local first, last = math.floor((chatEnd - m.x) / m.cell + 0.5), math.floor((edges("st3") - m.x) / m.cell + 0.5)
+local from, to = jumpAt(last - 3, 2)
+chatBetween(chatEnd, from, "Jump on the right")
+from, to = jumpAt(first + 1, 2)
+chatBetween(to, (edges("st3")), "Jump on the left")
+local middle = math.floor(m.cols / 2) - 1
+from, to = jumpAt(middle, m.cols % 2 + 2)
+near((from + to) / 2, m.x + m.cols * m.cell / 2, "exactly in the middle")
+if from - chatEnd > edges("st3") - to then chatBetween(chatEnd, from, "the wider side") else chatBetween(to, (edges("st3")), "the wider side") end
+strip()
+-- Only narrow gaps: it gets narrower than on the wheel and stays off every button.
+jumpAt(first + 2, last - first - 4)
+assert(strip() < ns.Dp(80) and strip() >= ns.Dp(30) - 0.01, "narrow, on no button")
+grid.items.jump = jump
+ns.Grid.Changed() ns.Grid.Apply()
+assert(strip() == wide, "back to the default")
 grid.hidden.st1, grid.hidden.st2, grid.hidden.st3 = true, true, true
 ns.Grid.Changed() ns.Grid.Apply()
 assert(strip() > wide + 20, "wider without the stances")
@@ -90,6 +120,14 @@ for id in pairs(grid.items) do grid.hidden[id] = id ~= "main" or nil end
 ns.Grid.Changed() ns.Grid.Apply()
 assert(ns.Grid.BlockRect() == nil and ns.Dock().right > 1600)
 near(ns.LeftInset(), ns.Cutout() + ns.Dp(10), "no room kept for removed modifiers")
+
+strip()
+local k = ns.Grid.Live().k
+chatBetween(select(2, edges("main")), W / k, "only interact there")
+grid.items.main = { "R", "T", 0, 4, 4, 4 }
+ns.Grid.Changed() ns.Grid.Apply()
+local free = ns.HudRects().chat
+near(free.l, ns.Cutout() + ns.Dp(10), "no button at the bottom, left") near(free.r, W - ns.Dp(8), "no button at the bottom, right")
 
 -- Back on the wheel all of it is as before.
 ns.Grid.SetMode("wheel")
