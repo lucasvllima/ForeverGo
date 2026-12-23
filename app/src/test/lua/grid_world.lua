@@ -405,7 +405,7 @@ function world.addQuick(entry)
 	local Grid, i = ns.Grid, 1
 	local grid, now = Grid.Data(), Grid.Live()
 	while grid.quick[i] do i = i + 1 end
-	grid.quick[i], grid.items["q" .. i] = entry, Grid.Pin(Grid.Nearest(now.set, { c = 40, r = 10, w = 3, h = 3 }, now.m, nil, Grid.Keep()), now.m)
+	grid.quick[i], grid.items["q" .. i] = entry, Grid.Pin(Grid.Nearest(now.set, { c = 40, r = 10, w = 3, h = 3 }, now.m), now.m)
 	Grid.Changed() Grid.Apply()
 	return i
 end

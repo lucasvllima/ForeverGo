@@ -352,8 +352,7 @@ ns.Listen("ACTIONBAR_SLOT_CHANGED", function() if Grid.On() and not Bar.Own() th
 -- Applying a grid ----------------------------------------------------------------------------------------------------------------
 
 local function applySpells()
-	local on = Grid.On()
-	if not on then
+	if not (Grid.On() and Grid.Bars()) then
 		if header.fgOnGrid then RegisterStateDriver(header, "visibility", "hide") end
 		return
 	end
@@ -401,6 +400,7 @@ local function applyNow()
 end
 
 function Grid.Apply() ns.AfterCombat("grid:apply", applyNow) end
+ns.Listen("FWT_SETTING", function(key) if key == "wheel" and Grid.On() then Grid.Apply() end end)
 
 -- "grid" or "wheel". The first grid is a copy of the wheel. Out of combat only: false and why.
 function Grid.SetMode(mode)

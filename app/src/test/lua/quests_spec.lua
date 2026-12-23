@@ -90,6 +90,7 @@ local ns = {
 	flags = { hud = true, hudTracker = true, questBox = true, hudUnitFrames = true, touch = true },
 	Screen = function() return screenW, screenH end,
 	Rect = function() return nil end,
+	WHEEL_REACH_DP = 231.1,
 	Print = function() end,
 }
 function ns.Session() return session end

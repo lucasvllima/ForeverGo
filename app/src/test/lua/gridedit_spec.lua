@@ -160,13 +160,15 @@ press(ui.bar.undo)
 s1 = place("s1")
 local main = place("main")
 drag("s1", 3, 0)
-assert(place("s1").c == s1.c, "onto interact: it goes back") noOverlap()
+assert(place("s1").c == s1.c, "onto interact, no free place within two cells: it goes back") noOverlap()
 do
 	local l, t, r, b = world.rect(world.named.ForeverywhereTouchKeyJUMP)
 	local to = Grid.CellAt((l + r) / 2, (t + b) / 2)
 	drag("s1", to.c - 1 - s1.c, to.r - 1 - s1.r)
 end
-assert(place("s1").c == s1.c and place("s1").r == s1.r, "onto Jump: it goes back")
+assert(place("s1").c ~= s1.c, "onto Jump: it stays there")
+noOverlap()
+press(ui.bar.undo)
 local s2 = place("s2")
 local f = drag("s1", 0, s2.r - s1.r, true)
 assert(ui.ghost:IsShown() and ui.bar.alpha == 0.15 and ui.marks[1]:IsShown() and ui.marks[2]:IsShown(), "a picture follows the finger, both places are marked, the bars fade")
@@ -180,9 +182,9 @@ noOverlap()
 
 -- The bar of one button.
 tap(centre("s1"))
-assert(ui.row.title.text == "Spell 101" and ui.row.size.value.text.text == "3×3" and not ui.tool.warn:IsShown() and ui.row.pic:IsShown())
+assert(ui.row.title.text == "Spell 101" and ui.row.size.value.text.text == "3×3" and ui.row.pic:IsShown())
 press(ui.row.size.less)
-assert(place("s1").w == 2 and ui.tool.warn:IsShown() and not ui.row.size.less:IsEnabled(), "2x2: small for a finger")
+assert(place("s1").w == 2 and not ui.row.size.less:IsEnabled(), "2x2")
 press(ui.bar.undo)
 assert(place("s1").w == 3)
 tap(centre("s1"))
@@ -215,26 +217,26 @@ assert(not ui.row.remove:IsEnabled(), "a spell on page 2 keeps the button")
 tap(centre("friend")) press(ui.row.remove)
 assert(ns.char.grid.hidden.friend and not ns.Wheel.targets.friend:IsShown())
 
--- 3. Style. Size keeps every button, all the way down and up again; none lands on what stays put.
+-- 3. Style. Size changes the cells only: every saved place and size stays, and every button is on the screen.
 press(ui.bar.style)
 local style = ui.pop
 assert(ui.pop:IsShown() and not ui.row:IsShown() and style.size.value.text.text == "100%" and style.gap.value.text.text == 3 and style.opacity.value.text.text == "100%")
 local start, buttons = GE.State(), 0
 for _ in pairs(Grid.Live().set) do buttons = buttons + 1 end
 local function sound()
-	local n, m, keep = 0, Grid.Live().m, Grid.Keep()
-	noOverlap()
+	local n, m = 0, Grid.Live().m
 	for id, p in pairs(Grid.Live().set) do
 		n = n + 1
-		assert(Grid.Clear(Grid.Abs(p, m), m, keep), id .. " is over a control at " .. style.size.value.text.text)
+		assert(Grid.Inside(Grid.Abs(p, m), m) and p[5] == start.grid.items[id][5] and p[6] == start.grid.items[id][6], id .. " is held on the screen")
 	end
 	assert(n == buttons, "none is lost")
+	same(start.grid.items, ns.char.grid.items, "the saved places")
 end
 local steps = 0
 while style.size.more:IsEnabled() do press(style.size.more) sound() steps = steps + 1 end
 assert(style.size.value.text.text == "125%", style.size.value.text.text)
 while style.size.less:IsEnabled() do press(style.size.less) sound() steps = steps + 1 end
-assert(style.size.value.text.text == "75%" and style.warn:IsShown() and steps == 15, steps)
+assert(style.size.value.text.text == "75%" and steps == 15, steps)
 while style.size.value.text.text ~= "100%" do press(style.size.more) end
 same(start.grid.items, ns.char.grid.items, "Size and back")
 press(style.gap.less) press(style.opacity.less)
@@ -258,7 +260,7 @@ lit(1)
 assert(Grid.Pages() == 1 and Bar.page == 1 and Bar.header.attrs.pages == 1 and not Grid.Live().set.page and not Bar.pager:IsShown(), "page 2 was showing: page 1 now")
 assert(ns.char.grid.sets[5][2].id == 502 and ns.char.grid.sets[22][7].id == 2207, "kept")
 GE.Select("s15")
-GE.Move("s15", Grid.Nearest(Grid.Live().set, page, Grid.Live().m, "s15", Grid.Keep()))
+GE.Move("s15", Grid.Nearest(Grid.Live().set, page, Grid.Live().m, "s15"))
 local s15at = place("s15")
 press(pages[3])
 lit(3)
@@ -364,11 +366,16 @@ for id, p in pairs(Grid.Live().set) do set[id] = { unpack(p) } end
 tap(centre("s3"))
 local l0, t0, r0, b0 = world.rect(jump)
 local jx, jy = (l0 + r0) / 2, (t0 + b0) / 2
-local mover = down(jx, jy)
-assert(mover ~= ui.layer and EM.Selected().id == "key:JUMP" and GE.Selected() == nil and ui.row.title.text == "Jump" and not ui.tool.shape:IsShown(), "Jump is selected, the spell no longer")
+-- The layer takes the finger and hands it to the box.
+assert(down(jx, jy) == ui.layer)
+local mover
+for _, f in ipairs(world.frames) do local def = rawget(f, "def") if def and def.id == "key:JUMP" then mover = f end end
+local function lift() up(ui.layer) end
+assert(EM.Selected().id == "key:JUMP" and GE.Selected() == nil and ui.row.title.text == "Jump" and not ui.tool.shape:IsShown(), "Jump is selected, the spell no longer")
 local function pull(x, y) world.mouse = { x, y } if mover.scripts.OnUpdate then mover.scripts.OnUpdate(mover, 0.02) end end
 pull(jx - 33, jy - 7) pull(jx - 101, jy - 17)
-up(mover)
+lift()
+assert(not mover.scripts.OnUpdate, "let go")
 local l1, t1 = world.rect(jump)
 assert(math.abs(l1 - l0 + 101) < 0.2 and math.abs(t1 - t0 + 17) < 0.2, "not on cells: " .. l1 - l0)
 same(set, Grid.Live().set, "no button moves")
@@ -378,10 +385,10 @@ ui.bar.scripts.OnKeyDown(ui.bar, "LEFT")
 assert(world.rect(jump) < moved, "an arrow key")
 EM.Undo() EM.Undo()
 assert(math.abs(world.rect(jump) - l0) < 0.2, "Undo")
-mover = down(jx, jy) pull(jx - 30, jy) pull(jx - 60, jy) up(mover)
+down(jx, jy) pull(jx - 30, jy) pull(jx - 60, jy) lift()
 ui.bar.scripts.OnKeyDown(ui.bar, "ESCAPE")
 assert(EM.IsOpen() and not EM.Selected() and not world.named.ForeverywhereTouchEditRow:IsShown(), "Escape deselects it")
-mover = down(jx - 60, jy) up(mover)
+down(jx - 60, jy) lift()
 tap(centre("s3"))
 assert(GE.Selected() == "s3" and not EM.Selected(), "one selection")
 local here = world.rect(jump)

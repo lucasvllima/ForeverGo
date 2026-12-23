@@ -87,6 +87,7 @@ ns.Link = {
 
 ForeverGoUI = ns
 ns.Slot = { Skin = function() return { icon = frame() } end, Size = function() end, Shape = function() end }
+ns.Grid = { Has = function(id) return id == "wheel" or id == "bags" end, Bars = function() return true end }
 assert(loadfile(TOUCH .. "EditBar.lua"))("x", ns)
 assert(loadfile(TOUCH .. "EditMode.lua"))("x", ns)
 local EM = ns.EditMode

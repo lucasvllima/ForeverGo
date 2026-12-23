@@ -310,7 +310,7 @@ object TouchSession {
         apply(current.onPads(count, SystemClock.uptimeMillis()))
     }
 
-    /** Quick menu Spellwheel switch: the addon applies it live (Settings.lua only updates on the next launch). */
+    /** Quick menu Action bars switch (wheel or grid): the addon applies it live (Settings.lua only updates on the next launch). */
     fun wheel(on: Boolean) = sink?.control(if (on) Control.WHEEL_ON else Control.WHEEL_OFF)
 
     /** Quick menu row: opens the ForeverGo settings hub in game (the addon refuses in combat). */

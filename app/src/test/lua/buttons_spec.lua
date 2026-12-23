@@ -177,7 +177,7 @@ local ns = {
 		{ rect = { 0.62, 0.85, 0.655, 0.925 }, key = "JUMP" },
 		{ key = "LATCH", point = "BOTTOMLEFT", x = 3, y = 8, scale = 1, size = 30, height = 114, minScale = 0.5, maxScale = 2 },
 	} },
-	opts = { quickButtons = true, petCluster = true },
+	opts = { wheel = true, quickButtons = true, petCluster = true },
 	Secure = newFrame("Secure", UIParent, "SecureHandlerStateTemplate"),
 	Dp = function(v) return v * 2 end,
 	Screen = function() return 1664, 768 end,

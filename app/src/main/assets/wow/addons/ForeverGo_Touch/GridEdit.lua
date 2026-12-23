@@ -48,12 +48,10 @@ end
 -- What a kept draft was made from: another one means the grid changed since.
 function GE.Base() return ("%s:%s:%s"):format(Grid.VERSION, ns.char.mode or "wheel", (Grid.Data() or {}).rev or 0) end
 
--- places: the change moves buttons, so what is on the screen now (Grid.Live) becomes what is saved first. While playing the step goes
--- to the spellbook's Undo.
-local function edit(places, change)
+-- While playing the step goes to the spellbook's Undo.
+local function edit(change)
 	local before, grid = GE.State(), Grid.Data()
 	if EM.IsOpen() then EM.PushGrid(before) end
-	if places then for id, p in pairs(Grid.Live().set) do grid.items[id] = { unpack(p) } end end
 	change(grid)
 	Bar.Forget()
 	Grid.Changed()
@@ -67,39 +65,24 @@ local function put(grid, id, box) grid.items[id] = Grid.Pin(box, Grid.Live().m, 
 
 local function percent() return math.floor(100 * Grid.Data().cell / Grid.CELL + 0.5) end
 
--- Every step starts from the places before the first one, so a size that was there before has the same places again.
 function GE.Size(by)
 	local size = percent() + by * SIZE_STEP
-	if size < SIZE_MIN or size > SIZE_MAX then return end
-
-	local from = P.from
-	edit(true, function(grid)
-		if not from or from.grid ~= grid or from.rev ~= grid.rev then from = { grid = grid, size = percent(), m = Grid.Live().m, items = copy(grid.items) } end
-		grid.cell, grid.items = Grid.CELL * size / 100, copy(from.items)
-		if size == from.size then return end
-
-		local m, set = Grid.Here(grid.cell), Grid.Reserved(grid)
-		Grid.Rescale(set, from.m, m)
-		local keep = Grid.Keep()
-		Grid.Settle(set, m, keep, keep)
-		for id, p in pairs(set) do grid.items[id] = p end
-	end)
-	from.rev, P.from = Grid.Data().rev, from
+	if size >= SIZE_MIN and size <= SIZE_MAX then edit(function(grid) grid.cell = Grid.CELL * size / 100 end) end
 end
 
 function GE.Gap(by)
 	local gap = Grid.Data().gap + by
-	if gap >= 0 and gap <= GAP_MAX then edit(false, function(grid) grid.gap = gap end) end
+	if gap >= 0 and gap <= GAP_MAX then edit(function(grid) grid.gap = gap end) end
 end
 
 function GE.Opacity(by)
 	local opacity = Grid.Data().opacity + by * OPACITY_STEP
-	if opacity >= OPACITY_MIN and opacity <= 100 then edit(false, function(grid) grid.opacity = opacity end) end
+	if opacity >= OPACITY_MIN and opacity <= 100 then edit(function(grid) grid.opacity = opacity end) end
 end
 
 -- Every button at once; single ones can be switched back after it.
 function GE.ShapeAll(shape)
-	edit(false, function(grid)
+	edit(function(grid)
 		grid.shape = shape
 		for _, p in pairs(grid.items) do p[7] = nil end
 	end)
@@ -107,7 +90,7 @@ end
 
 function GE.Shape(shape)
 	local id = P.sel
-	if id and Grid.Square(id) ~= (shape == "square") then edit(true, function(grid) grid.items[id][7] = shape ~= grid.shape and shape or nil end) end
+	if id and Grid.Square(id) ~= (shape == "square") then edit(function(grid) grid.items[id][7] = shape ~= grid.shape and shape or nil end) end
 end
 
 -- Fewer pages keep every spell. More bring back what shows again: the page button, and removed buttons with a spell on those pages.
@@ -115,13 +98,13 @@ function GE.Pages(n)
 	local was = Grid.Pages()
 	if n == was then return end
 
-	edit(true, function(grid)
+	edit(function(grid)
 		grid.pages = n
-		local m, keep = Grid.Live().m, Grid.Keep()
+		local m = Grid.Live().m
 		local function bring(id)
 			local set, p = Grid.Reserved(grid), grid.items[id]
 			local a = p and Grid.Abs(p, m)
-			if a and not Grid.Fits(set, a, m, id, keep) then a = Grid.Nearest(set, a, m, id, keep, Grid.UNIT) end
+			if a and #Grid.Under(set, a, m, id) > 0 then a = Grid.Nearest(set, a, m, id) end
 			if a then grid.items[id], grid.hidden[id] = Grid.Pin(a, m, p[7]), nil end
 		end
 		if was == 1 and not grid.hidden.page then bring("page") end
@@ -141,10 +124,10 @@ function GE.Grow(by)
 	local w, h = Grid.Grown(now.set[id], by)
 	if not w then return end
 
-	local box, shown = Grid.Resized(now.set, id, w, h, now.m, Grid.Keep())
+	local box, shown = Grid.Resized(now.set, id, w, h, now.m)
 	if not box then return GE.Flash(shown and Grid.Under(now.set, shown, now.m, id) or { id }, shown) end
 
-	edit(true, function(grid) put(grid, id, box) end)
+	edit(function(grid) put(grid, id, box) end)
 end
 
 -- To a box of cells, changing places with swap. False when that place is taken.
@@ -153,12 +136,12 @@ function GE.Move(id, to, swap)
 	local from = Grid.Abs(now.set[id], now.m)
 	if from.c == to.c and from.r == to.r then return true end
 	local taken = Grid.Under(now.set, to, now.m, id)
-	if #taken > (swap and 1 or 0) or not (swap or Grid.Clear(to, now.m, Grid.Keep())) then
+	if #taken > (swap and 1 or 0) then
 		GE.Flash(taken, to)
 		return false
 	end
 
-	edit(true, function(grid)
+	edit(function(grid)
 		put(grid, id, to)
 		if swap then put(grid, swap, from) end
 	end)
@@ -167,7 +150,7 @@ end
 
 function GE.Target()
 	local id = P.sel
-	edit(false, function(grid) grid.targetOnly[id] = not grid.targetOnly[id] or nil end)
+	edit(function(grid) grid.targetOnly[id] = not grid.targetOnly[id] or nil end)
 end
 
 local function spellIndex(id) return tonumber(id:match("^s(%d+)$")) end
@@ -191,10 +174,10 @@ function GE.Remove()
 	local i, q = spellIndex(id), id:match("^q(%d+)$")
 	local set = Bar.Ap()
 	P.sel = nil
-	if i and Bar.Entry(set, i) then return edit(false, function() Bar.SetEntry(set, i, nil) end) end
-	if q then return edit(false, function() ns.RemoveQuick(tonumber(q)) end) end
+	if i and Bar.Entry(set, i) then return edit(function() Bar.SetEntry(set, i, nil) end) end
+	if q then return edit(function() ns.RemoveQuick(tonumber(q)) end) end
 
-	edit(false, function(grid) grid.hidden[id] = true end)
+	edit(function(grid) grid.hidden[id] = true end)
 end
 
 -- A spell in a free place (a box of cells), on the page that shows: one of the spare buttons goes there. nil when all are in use.
@@ -203,7 +186,7 @@ function GE.AddSpell(box, entry)
 	if not i then return ns.Print(FULL) end
 
 	local id = "s" .. i
-	edit(true, function(grid)
+	edit(function(grid)
 		grid.items[id], grid.hidden[id], grid.targetOnly[id] = Grid.Pin(box, m), nil, nil
 		Bar.SetEntry(Bar.Ap(), i, entry)
 	end)
@@ -216,14 +199,7 @@ end
 local function newMark(parent)
 	local m = CreateFrame("Frame", nil, parent)
 	m.fill = fill(m, "BACKGROUND", GOLD, 0)
-	m.edges = {}
-	local d = ns.Dp(1.5)
-	for i, at in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-		local e = m:CreateTexture(nil, "ARTWORK")
-		e:SetPoint(at[1]) e:SetPoint(at[2])
-		if i < 3 then e:SetHeight(d) else e:SetWidth(d) end
-		m.edges[i] = e
-	end
+	m.edges = look.outline(m, 1.5)
 	return m
 end
 
@@ -235,7 +211,7 @@ local function mark(i, l, t, w, h, bad, alpha)
 	end
 	local r, g, b = bad and 1 or GOLD[1], bad and 0.2 or GOLD[2], bad and 0.15 or GOLD[3]
 	m.fill:SetColorTexture(r, g, b, alpha)
-	for _, e in ipairs(m.edges) do e:SetColorTexture(r, g, b, 1) end
+	m.edges.Color(r, g, b, 1)
 	m:SetSize(w, h)
 	m:ClearAllPoints()
 	m:SetPoint("TOPLEFT", UIParent, "TOPLEFT", l, -t)
@@ -336,11 +312,12 @@ local function onDown(_, mouse)
 	local id = Grid.Under(now.set, a, now.m)[1]
 	if id then
 		local s = Grid.At(id)
-		P.press = { id = id, x = x, y = y, dx = x - s.l, dy = y - s.t, keep = Grid.Keep() }
+		P.press = { id = id, x = x, y = y, dx = x - s.l, dy = y - s.t }
 		return GE.Select(id)
 	end
+	if EM.PressAt(x, y) then return end
 	if P.sel or P.pop or EM.Selected() then return GE.Select(nil) end
-	if Grid.Inside(a, now.m) then GE.OpenCell(a) end
+	if Grid.Bars() and Grid.Inside(a, now.m) then GE.OpenCell(x, y) end
 end
 
 local function hasSpell(id)
@@ -377,8 +354,8 @@ local function drag()
 	local to = { c = snap(x - press.dx, m.x, m.cols - from.w), r = snap(y - press.dy, m.y, m.rows - from.h), w = from.w, h = from.h }
 	local taken = Grid.Under(now.set, to, m, press.id)
 	local swap = Grid.Partner(now.set, taken, to, m)
-	press.to, press.swap = swap and Grid.Abs(now.set[swap], m) or to, swap
-	press.bad = not swap and (#taken > 0 or not Grid.Clear(to, m, press.keep))
+	local beside = not swap and Grid.Nearest(now.set, to, m, press.id, Grid.REACH)
+	press.to, press.swap, press.bad = swap and Grid.Abs(now.set[swap], m) or beside or to, swap, not (swap or beside)
 	press.armed = press.pill and ns.Book.OverPill()
 	ui.ghost:ClearAllPoints()
 	ui.ghost:SetPoint("CENTER", UIParent, "TOPLEFT", x - press.dx + s.w / 2, -(y - press.dy + s.h / 2))
@@ -420,12 +397,12 @@ for _, list in ipairs({ Bar.buttons, ns.Buttons.quick }) do for _, button in ipa
 -- Playing: a button held, then dragged. The same drag without the editor. The Remove pill takes a spell off its button, or removes a
 -- quick button. The finger is polled: the button it started on keeps the mouse.
 function GE.Lift(id)
-	if P.press or P.open or InCombatLockdown() or ns.Get("lockButtons") or not (Grid.On() and Grid.Live().set[id]) then return end
+	if P.press or P.open or InCombatLockdown() or not Grid.Bars() or ns.Get("lockButtons") or not (Grid.On() and Grid.Live().set[id]) then return end
 
 	GE.Build()
 	local x, y = downX, downY
 	local s, source = Grid.At(id), Grid.Frame(id)
-	P.press = { id = id, x = x, y = y, dx = x - s.l, dy = y - s.t, keep = Grid.Keep(), source = source, alpha = source:GetAlpha(), pill = hasSpell(id) }
+	P.press = { id = id, x = x, y = y, dx = x - s.l, dy = y - s.t, source = source, alpha = source:GetAlpha(), pill = hasSpell(id) }
 	source:SetAlpha(LIFT_DIM)
 	lifted(P.press)
 	if P.press.pill then ns.Book.ShowPill(true) end
@@ -452,17 +429,21 @@ movable("page", Bar.pager)
 
 -- Placing --------------------------------------------------------------------------------------------------------------------------
 
--- Where a spell at x, y goes: { id } a button there, or { box } a free place around the finger, a normal button or what fits. bad: nowhere.
-local function where(x, y)
-	local now, a, n = Grid.Live(), Grid.CellAt(x, y), Grid.UNIT
-	local m, k = now.m, now.k
-	local id = Grid.Under(now.set, a, m)[1]
-	if id then return { id = id, box = Grid.Abs(now.set[id], m), bad = not id:match("^[sq]%d") } end
-	if not Grid.Inside(a, m) then return { bad = true } end
+-- The free place for a normal button around the finger, or beside it, and the one right around it.
+function GE.FreeAt(x, y)
+	local now = Grid.Live()
+	local want = Grid.Around(x / now.k, y / now.k, Grid.UNIT, now.m)
+	return Grid.Nearest(now.set, want, now.m, nil, Grid.REACH), want
+end
 
-	local keep = Grid.Keep()
-	local want = { c = math.floor((x / k - m.x) / m.cell - n / 2 + 0.5), r = math.floor((y / k - m.y) / m.cell - n / 2 + 0.5), w = n, h = n }
-	local box = Grid.Fits(now.set, want, m, nil, keep) and want or Grid.Spot(now.set, a, m, keep)
+-- Where a spell at x, y goes: { id } a button there, or { box } a free place. bad: nowhere.
+local function where(x, y)
+	local now, a = Grid.Live(), Grid.CellAt(x, y)
+	local id = Grid.Under(now.set, a, now.m)[1]
+	if id then return { id = id, box = Grid.Abs(now.set[id], now.m), bad = not id:match("^[sq]%d") } end
+	if not (Grid.Bars() and Grid.Inside(a, now.m)) then return { bad = true } end
+
+	local box, want = GE.FreeAt(x, y)
 	return { box = box or want, bad = not box }
 end
 
@@ -474,7 +455,7 @@ function GE.Drop(entry, x, y)
 
 	local i, q = spellIndex(at.id), tonumber(at.id:match("^q(%d+)$"))
 	if i then return Bar.SetEntry(Bar.Ap(), i, entry) end
-	edit(false, function() ns.Buttons.SetQuick(q, entry) end)
+	edit(function() ns.Buttons.SetQuick(q, entry) end)
 	return true
 end
 
@@ -526,7 +507,7 @@ local function carried()
 end
 
 local function syncHold(event)
-	P.hold = Grid.On() and event ~= "PLAYER_REGEN_DISABLED" and not InCombatLockdown() and not EM.IsOpen() and carried() or false
+	P.hold = Grid.On() and Grid.Bars() and event ~= "PLAYER_REGEN_DISABLED" and not InCombatLockdown() and not EM.IsOpen() and carried() or false
 	GE.SyncField()
 end
 for _, event in ipairs({ "CURSOR_CHANGED", "FWT_SPELLBOOK", "FWT_EDIT", "FWT_GRID", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do ns.Listen(event, function() syncHold(event) end) end
@@ -584,8 +565,6 @@ local function buildPop()
 	s:SetPoint("TOP", B.bar, "BOTTOM", 0, -ns.Dp(3))
 	s.size, s.gap, s.opacity = stepper(s, "Size", GE.Size), stepper(s, "Gap", GE.Gap), stepper(s, "Opacity", GE.Opacity)
 	s.shape = look.shapes(s, GE.ShapeAll)
-	s.warn = text(s, "Small for a finger", "GameFontNormal")
-	s.warn:SetTextColor(1, 0.7, 0.25)
 	local a, g, o = s.size, s.gap, s.opacity
 	s.wide = flow(s, ns.Dp(PAD), ns.Dp(PAD + ROW / 2), { a.name, a.less, a.value, a.more, WIDE, g.name, g.less, g.value, g.more, WIDE, o.name, o.less, o.value, o.more })
 	B.pop = s
@@ -595,9 +574,7 @@ end
 -- The grid's own parts of the row.
 local function buildTool()
 	local row = B.row
-	local warn = text(row, "Small for a finger", "GameFontNormal")
-	warn:SetTextColor(1, 0.7, 0.25)
-	local tool = { shape = look.shapes(row, GE.Shape), target = newButton(row, "Target only", GE.Target), change = newButton(row, "Change", function() GE.OpenChange(P.sel) end), warn = warn }
+	local tool = { shape = look.shapes(row, GE.Shape), target = newButton(row, "Target only", GE.Target), change = newButton(row, "Change", function() GE.OpenChange(P.sel) end) }
 	for _, it in pairs(tool) do it:Hide() end
 	return tool
 end
@@ -647,7 +624,7 @@ local function buildLayer()
 	layer:EnableMouse(true)
 	layer:Hide()
 	layer:SetScript("OnMouseDown", onDown)
-	layer:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then GE.EndDrag(true) end end)
+	layer:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then GE.EndDrag(true) EM.Release() end end)
 	layer:SetScript("OnUpdate", drag)
 	ui.pop, ui.tool = buildPop(), buildTool()
 end
@@ -664,11 +641,6 @@ local function nameOf(id)
 	return entry.name or entry.kind == "item" and GetItemInfo(entry.id) or tostring(entry.id)
 end
 GE.NameOf = nameOf
-
-local function small(cells)
-	local m = Grid.Live().m
-	return cells * m.cell / m.d < Grid.SMALL
-end
 
 -- true, false, or nil when the buttons differ.
 local function allSquare()
@@ -690,8 +662,7 @@ local function paintPop()
 	s.gap.Paint(grid.gap, grid.gap > 0, grid.gap < GAP_MAX)
 	s.opacity.Paint(grid.opacity .. "%", grid.opacity > OPACITY_MIN, grid.opacity < 100)
 	s.shape:Light(square == false and 1 or square and 2 or nil)
-	s.warn:SetShown(small(Grid.UNIT))
-	flow(s, ns.Dp(PAD), ns.Dp(2 * PAD + 1.5 * ROW), { s.shape, WIDE, s.warn })
+	flow(s, ns.Dp(PAD), ns.Dp(2 * PAD + 1.5 * ROW), { s.shape })
 	s:SetSize(s.wide + ns.Dp(PAD), ns.Dp(2 * ROW + 3 * PAD))
 end
 
@@ -702,7 +673,6 @@ local function paintTool()
 	local p, square, parts = Grid.Live().set[id], Grid.Square(id), { t.shape, t.target }
 	if hasSpell(id) or spellIndex(id) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.change end
 	parts[#parts + 1] = B.row.remove
-	if small(math.min(p[5], p[6])) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.warn end
 	t.shape:Light(square and 2 or 1)
 	t.target:Set(Grid.Data().targetOnly[id])
 	B.row.remove:Set(false, GE.CanRemove(id))

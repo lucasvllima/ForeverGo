@@ -16,7 +16,7 @@ local function boot(spec)
 end
 local function centre(id) local s = Grid.At(id) return s.l + s.w / 2, s.t + s.h / 2 end
 local function place(id) local p = Grid.Live().set[id] return p and Grid.Abs(p, Grid.Live().m) end
-local function free(c, r, w) return assert(Grid.Nearest(Grid.Live().set, { c = c, r = r, w = w or 3, h = w or 3 }, Grid.Live().m, nil, Grid.Keep())) end
+local function free(c, r, w) return assert(Grid.Nearest(Grid.Live().set, { c = c, r = r, w = w or 3, h = w or 3 }, Grid.Live().m)) end
 -- The middle of a box of cells.
 local function at(a) local now = Grid.Live() return (now.m.x + (a.c + a.w / 2) * now.m.cell) * now.k, (now.m.y + (a.r + a.h / 2) * now.m.cell) * now.k end
 local function lines() local ui = GE.ui return ui ~= nil and ui.field:IsVisible() end
@@ -80,7 +80,7 @@ pull("s1", centre("main"))
 assert(Grid.Data().rev == rev, "onto interact: it goes back")
 local jump = { world.rect(world.named.ForeverywhereTouchKeyJUMP) }
 pull("s1", (jump[1] + jump[3]) / 2, (jump[2] + jump[4]) / 2)
-assert(Grid.Data().rev == rev, "onto Jump too")
+assert(math.abs(place("s1").c + 1 - Grid.CellAt((jump[1] + jump[3]) / 2, 0).c) <= 1 and Grid.Data().rev > rev, "onto Jump: it stays there")
 clean("back")
 
 -- The Remove pill: a spell goes off its button, a quick button goes, other buttons have no pill.

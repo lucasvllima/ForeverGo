@@ -164,16 +164,15 @@ function api.quickDefault(i)
 	return { point = "BOTTOMRIGHT", x = QUICK.x + col * pitch, y = QUICK.y + row * pitch, scale = 1, visible = true }
 end
 
--- Quick button i on the wheel: its entry, centre (UIParent units from the top left), size against the default, and whether it shows.
+-- Quick button i on the wheel: its entry, centre (UIParent units from the top left), and whether it shows.
 function api.QuickSpot(i)
 	local id, q = quickId(i), ns.char.quick
 	local saved = ns.char.layout[id]
 	local place = type(saved) == "table" and saved or api.quickDefault(i)
-	local scale, slot = place.scale or 1, api.QuickGrid().slot
-	local side = ns.Dp(slot) * scale
+	local side = ns.Dp(api.QuickGrid().slot) * (place.scale or 1)
 	local l, t = api.placeRect(place, side, side)
 
-	return (q.list or {})[i], l + side / 2, t + side / 2, scale * slot / QUICK.slot, ns.On("quickButtons") and place.visible ~= false
+	return (q.list or {})[i], l + side / 2, t + side / 2, ns.On("quickButtons") and place.visible ~= false
 end
 
 local function applyQuick(i, place)
@@ -182,7 +181,7 @@ local function applyQuick(i, place)
 
 	sizeSlot(button, ns.Dp(api.QuickGrid().slot))
 	anchor(button, place)
-	button:SetShown(ns.On("quickButtons") and i <= quickCount() and place.visible ~= false)
+	button:SetShown(ns.On("wheel") and ns.On("quickButtons") and i <= quickCount() and place.visible ~= false)
 end
 
 local function registerQuick(i)
@@ -482,7 +481,8 @@ local function applyPet(place)
 	petHold:SetShown(not editing)
 	petRing:SetShown(editing or not (ns.char and ns.char.petCollapsed))
 
-	local option = ns.On("petCluster")
+	-- The grid's editor leaves out what this character never has.
+	local option = ns.On("petCluster") and not (editing and ns.GridSpot and ns.GridSpot("wheel") and not ns.Grid.Used("pet"))
 	RegisterStateDriver(petRoot, "visibility", api.petCondition(option and place.visible ~= false, editing and option))
 end
 
@@ -1421,7 +1421,7 @@ local function refreshAll()
 	ns.Fire("FWT_LAYOUT", "pet")
 end
 
-ns.Listen("FWT_SETTING", function(key) if key == "quickButtons" or key == "petCluster" then refreshAll() end end)
+ns.Listen("FWT_SETTING", function(key) if key == "wheel" or key == "quickButtons" or key == "petCluster" then refreshAll() end end)
 ns.Listen("FWT_ENABLED", refreshAll)
 ns.Listen("FWT_EDIT", function(on)
 	editing = not not on

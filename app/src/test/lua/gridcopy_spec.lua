@@ -42,23 +42,24 @@ local second = ns.Wheel.PageSet(2)
 for i = 1, 12 do assert(Grid.Bar.buttons[12 + i].attrs.spell == ns.char.wheelSets[second][i].id or Grid.Bar.buttons[12 + i].attrs.spell == "Spell " .. second * 100 + i, "page 2 is beside it") end
 assert(grid.hidden.clear and grid.hidden.q7 and not grid.hidden.enemy and not grid.hidden.main, "off stays off")
 assert(grid.quick[7].id == 17 and grid.items.q7, "and is in Choose")
-assert(#now.lost == 0)
 assert(grid.pages == 2 and Grid.Bar.Entry(Grid.Bar.PageSet(2), 4).id == 504, "as many pages as hold all spells")
+local function off(a) local now = ns.Grid.Live() return ns.Grid.Fits({}, a, now.m, nil, ns.Grid.Others(now.m, now.k)) end
 -- Bags beside their old place.
 do
 	local id = "bags"
-	local a, want = Grid.Abs(now.set[id], now.m), Grid.WheelBox(id, now.m, now.k)
-	assert(a.w == 3 and math.abs(a.c - want.c) <= 3 and math.abs(a.r - want.r) <= 3 and Grid.Clear(a, now.m, Grid.Keep()), id)
+	local l, t = ns.Buttons.placeRect(ns.Place(id), 0, 0)
+	local a, want = Grid.Abs(now.set[id], now.m), Grid.Around(l / now.k, t / now.k, 3, now.m)
+	assert(a.w == 3 and math.abs(a.c - want.c) <= 3 and math.abs(a.r - want.r) <= 3 and off(a), id)
 end
 
--- Quick buttons: size, near the old place, off everything that stays put, none on another.
-local sizes = { q1 = 3, q2 = 4, q3 = 4, q4 = 5, q5 = 3, q6 = 3, q8 = 3 }
+-- Quick buttons: the normal size, near the old place, off everything that stays put, none on another.
+local sizes = { q1 = 3, q2 = 3, q3 = 3, q4 = 3, q5 = 3, q6 = 3, q8 = 3 }
 for id, n in pairs(sizes) do
 	local a = Grid.Abs(now.set[id], now.m)
 	assert(a.w == n and a.h == n and Grid.Inside(a, now.m), id .. " size")
 	assert(#Grid.Under(now.set, a, now.m, id) == 0, id .. " is free")
 	assert(grid.quick[tonumber(id:sub(2))].id == 10 + tonumber(id:sub(2)), id .. " action")
-	assert(Grid.Clear(a, now.m, Grid.Keep()), id .. " is off what stays put")
+	assert(off(a), id .. " is off what stays put")
 end
 local function middle(id) local s = Grid.At(id) return s.l + s.w / 2, s.t + s.h / 2 end
 local function far(id, x, y) local a, b = middle(id) return math.sqrt((a - x) ^ 2 + (b - y) ^ 2) / (Grid.UNIT * now.m.cell * now.k) end
@@ -114,16 +115,16 @@ for _ in pairs(ns.char.grid.hidden) do hidden = hidden + 1 end
 for _, line in ipairs(world.prints) do if line:find("no room", 1, true) then count = count + 1 end end
 assert(hidden > 0 and count == 1 and printed(tostring(hidden)), "told once: " .. hidden)
 world.fire("PLAYER_ENTERING_WORLD")
-assert(#ns.Grid.Live().lost == 0)
 
--- 5. A changed screen size of a button: larger only into free room, so nothing else moves.
+-- 5. The wheel's sizes are not copied: interact 6 by 6, all others 3 by 3.
 local big = wheelChar()
 big.layout["target:enemy"] = { link = "wheel", x = 0, y = 60, scale = 1.4, visible = true }
 ns = world.boot({ char = big, forms = 3 })
 assert(ns.Grid.SetMode("grid"))
 local base = ns.Grid.Arrange()
 for id, p in pairs(ns.Grid.Live().set) do
-	if base[id] and id ~= "enemy" then for i = 1, 6 do assert(p[i] == base[id][i], id .. " stays") end end
+	assert(p[5] == (id == "main" and 6 or 3) and p[6] == p[5], id .. " has the normal size")
+	if base[id] then for i = 1, 6 do assert(p[i] == base[id][i], id .. " stays") end end
 end
 
 -- The quest box and a moved, larger Jump in the middle of the rows: nothing is on them, and no spell is lost.
@@ -133,7 +134,7 @@ ns.SetPlace("key:JUMP", { link = "wheel", x = -110, y = 20, scale = 1.2, visible
 assert(ns.Grid.SetMode("grid"))
 local live = ns.Grid.Live()
 for id, p in pairs(live.set) do
-	assert(ns.Grid.Clear(ns.Grid.Abs(p, live.m), live.m, ns.Grid.Keep()), id .. " goes around")
+	assert(off(ns.Grid.Abs(p, live.m)), id .. " goes around")
 	assert(p[1] == "R" or id:match("^q"), id .. " is on the right")
 end
 for i = 1, 24 do assert(live.set["s" .. i] and live.set["s" .. i][5] == 3, "spell " .. i) end
@@ -171,7 +172,7 @@ for layout, first in pairs({ Rows = { 100, 500 }, Small = { 100, 600, 500, 300 }
 	do
 		local id = "bags"
 		local a = ns.Grid.Abs(live.set[id], live.m)
-		assert(#ns.Grid.Under(live.set, a, live.m, id) == 0 and ns.Grid.Clear(a, live.m, ns.Grid.Keep()) and ns.Grid.Frame(id):IsVisible(), layout .. ": a free place for " .. id)
+		assert(#ns.Grid.Under(live.set, a, live.m, id) == 0 and ns.Grid.Frame(id):IsVisible(), layout .. ": a free place for " .. id)
 		grid.items[id] = nil
 	end
 	assert(text(grid.items) == places, layout .. ": the player's places")

@@ -463,14 +463,14 @@ private fun TitledChoice(title: String, line: String, options: List<String>, sel
 }
 
 /** Settings.lua only updates on the next launch, so the addon is told as well. */
-internal fun setSpellwheel(context: Context, on: Boolean) {
+internal fun setActionBars(context: Context, on: Boolean) {
     TouchSettings.set(context, TouchOption.WHEEL, on)
     TouchSession.wheel(on)
 }
 
 private val UiModeIcons = mapOf(UiMode.AUTO to FwIcons.Auto, UiMode.TOUCH to FwIcons.Touch, UiMode.PAD to FwIcons.Controller, UiMode.DESKTOP to FwIcons.Desktop)
 
-/** ForeverGo touch session: UI mode, Spellwheel and the Controller-mode overlay buttons. The session ticker picks the mode up. */
+/** ForeverGo touch session: UI mode, Action bars and the Controller-mode overlay buttons. The session ticker picks the mode up. */
 @Composable
 internal fun ControlsPage(nav: QuickMenuNav) = QuickMenuPageFrame(stringResource(R.string.fw_controls), nav) {
     val context = LocalContext.current
@@ -478,7 +478,7 @@ internal fun ControlsPage(nav: QuickMenuNav) = QuickMenuPageFrame(stringResource
     val values = remember { mutableStateMapOf<TouchOption, Boolean>().apply { listOf(TouchOption.WHEEL, TouchOption.PAD_KEYBOARD).forEach { put(it, TouchSettings.bool(context, it)) } } }
     var voice by remember { mutableStateOf(voiceOn(context, pad = true)) }
     fun set(option: TouchOption, on: Boolean) {
-        if (option == TouchOption.WHEEL) setSpellwheel(context, on) else TouchSettings.set(context, option, on)
+        if (option == TouchOption.WHEEL) setActionBars(context, on) else TouchSettings.set(context, option, on)
         values[option] = on
         TouchSession.refresh()
     }
@@ -504,7 +504,7 @@ internal fun ControlsPage(nav: QuickMenuNav) = QuickMenuPageFrame(stringResource
     }
 
     FwGroup {
-        FwSwitchRow(stringResource(R.string.fw_touch_wheel), values[TouchOption.WHEEL] == true, { set(TouchOption.WHEEL, it) }, icon = FwIcons.Spellwheel)
+        FwSwitchRow(stringResource(R.string.fw_touch_wheel), values[TouchOption.WHEEL] == true, { set(TouchOption.WHEEL, it) }, icon = FwIcons.Layout)
 
         if (mode == UiMode.PAD || (mode == UiMode.AUTO && TouchSession.mode == SessionMode.PAD)) {
             FwSwitchRow(stringResource(R.string.fw_qm_pad_keyboard), values[TouchOption.PAD_KEYBOARD] == true, { set(TouchOption.PAD_KEYBOARD, it) }, icon = FwIcons.Keyboard)

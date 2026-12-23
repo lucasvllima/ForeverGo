@@ -39,8 +39,9 @@ local ns = {
 	Session = function() return true end,
 	app = {},
 	db = { hud = {} },
+	WHEEL_REACH_DP = 231.1,
 	char = { layout = {} },
-	flags = { hud = true, hudUnitFrames = true, hudMinimap = true, hudTracker = true, hudBuffs = true, hudChat = true, hudMicroMenu = true, touch = true },
+	flags = { hud = true, hudUnitFrames = true, hudMinimap = true, hudTracker = true, hudBuffs = true, hudChat = true, hudMicroMenu = true, touch = true, wheel = true },
 	Screen = function() return 1734, 768 end,
 	Rect = function(name)
 		local r = ({ wheel = { 0.731, 0.417, 1, 1 }, gear = { 0.005, 0.01, 0.04, 0.1 }, mic = { 0.014, 0.167, 0.06, 0.266 } })[name]
@@ -51,6 +52,7 @@ local ns = {
 }
 function ns.On(key) return not not ns.flags[key] end
 function ns.Dp(v) local _, h = ns.Screen() return v * h / 384 end
+function ns.WheelLeft() return ns.Screen() - ns.Dp(246) end
 function ns.Cutout() return ns.Dp(37) end
 function ns.Grid()
 	local w, h = ns.Screen()
@@ -914,7 +916,7 @@ tick()
 assert(Q[1] == 2 and timers[1].delay == 0, "after 4 s the next one")
 tip.rect = { 1100, 300, 300, 200 }
 tick()
-local wl = ns.Rect("wheel")
+local wl = ns.WheelLeft()
 assert(tip.point and tip.point[1] == "TOPRIGHT" and math.abs(tip.point[4] - (wl - ns.Grid().gap)) < 1e-6 and tip.point[5] == -268, "over the wheel: moved left of it")
 tip.onUp()
 assert(#Q == 0 and not tip.shown, "a tap clears the queue")
@@ -1062,26 +1064,14 @@ assert(vb.parent == UIParent, "HUD on: out again")
 C_Timer = nil
 assert(#guard.violations == 0, "no guarded write")
 
--- Chat stops short of the Jump button wherever our Edit Mode moved it.
+-- The chat has one place: neither Jump nor the wheel moves or narrows it.
 ns.Screen = function() return 1664, 768 end
-local baseRect, jump = ns.Rect, nil
-ns.Rect = function(name) if name == "key:JUMP" and jump then return unpack(jump) end return baseRect(name) end
-local base = ns.HudRects().chat
+local baseRect, base = ns.Rect, ns.HudRects().chat
 ForeverywhereTouchKeyJUMP = { shown = true, IsShown = function(self) return self.shown end }
-jump = { 900, 700, 984, 764 }
+ns.Rect = function(name) if name == "key:JUMP" or name == "wheel" then return 900, 700, 984, 764 end return baseRect(name) end
+fire("FWT_LAYOUT", "key:JUMP")
 local cr = ns.HudRects().chat
-near(cr.r, 900 - ns.Dp(6), "chat ends 6 dp left of the Jump button")
-near(cr.l, base.l, "left edge unchanged")
-jump = { 1400, 700, 1484, 764 }
-near(ns.HudRects().chat.r, base.r, "Jump right of the wheel limit: the wheel limit holds")
-jump = { 900, 100, 984, 160 }
-near(ns.HudRects().chat.r, base.r, "Jump above the chat row: no cap")
-jump = { 900, 700, 984, 764 }
-ForeverywhereTouchKeyJUMP.shown = false
-near(ns.HudRects().chat.r, base.r, "Jump hidden: no cap")
-ForeverywhereTouchKeyJUMP.shown = true
-jump = { 200, 700, 284, 764 }
-assert(ns.HudRects().chat.w >= ns.Dp(80), "never narrower than 80 dp")
+assert(cr.l == base.l and cr.r == base.r and cr.t == base.t and cr.b == base.b, "the chat stays")
 ns.Rect, ForeverywhereTouchKeyJUMP = baseRect, nil
 
 -- A hold on a buff is a right click from the app (GestureReducer): a shield of ours takes it, and shows the tooltip instead.

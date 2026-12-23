@@ -33,6 +33,8 @@ local SELECTION_LAYOUT = {
 -- Colours from the spec (part 3.1): minor / every 4th / centre.
 local LINE_MINOR, LINE_MAJOR, LINE_CENTER = { 1, 1, 1, 0.07 }, { 1, 1, 1, 0.14 }, { 0.29, 0.64, 1, 0.45 }
 
+local OUTLINE = { 0.29, 0.64, 1, 0.8 }
+
 local S = { undo = {}, movers = {}, lines = {} }
 local B = ns.EditBar
 local ui
@@ -167,6 +169,11 @@ end
 local function styleMover(m)
 	local selected = S.selected == m.def.id
 	m.sel:SetKit(selected and KIT_SELECTED or KIT_IDLE)
+	-- On the grid its buttons and lines have to stay readable, and they get the touch first (EM.PressAt).
+	local grid = gridView() ~= nil
+	m.sel:SetShown(selected or not grid)
+	m.thin.Color(OUTLINE[1], OUTLINE[2], OUTLINE[3], grid and not selected and OUTLINE[4] or 0)
+	m:EnableMouse(not grid)
 	m:SetAlpha(isHidden(m.def) and 0.45 or 1)
 	m.label:SetText((m.def.name or m.def.id) .. (isHidden(m.def) and " (hidden)" or ""))
 	m:SetFrameLevel(m.level or MOVER_LEVEL)
@@ -362,7 +369,7 @@ local function onDown(m, button)
 
 	local cx, cy = cursor()
 	local l, t = elementRect(m.def)
-	S.press = { cx = cx, cy = cy, l = l, t = t, moved = false }
+	S.press = { cx = cx, cy = cy, l = l, t = t, moved = false, m = m }
 	EM.Select(m.def.id)
 	m:SetScript("OnUpdate", onUpdate)
 end
@@ -378,11 +385,26 @@ local function onUp(m)
 	notify()
 end
 
+-- The grid's layer takes every touch and hands on those with no grid button under them: the smallest box there. True when there is one.
+function EM.PressAt(x, y)
+	local top
+	for _, m in pairs(S.movers) do
+		local _, _, _, left, down = m:GetPoint(1)
+		local over = m:IsShown() and x >= left and x <= left + m:GetWidth() and y >= -down and y <= m:GetHeight() - down
+		if over and (not top or m.level > top.level) then top = m end
+	end
+	if top then onDown(top, "LeftButton") end
+
+	return top ~= nil
+end
+
+function EM.Release() if S.press then onUp(S.press.m) end end
+
 local function newMover(def)
 	local m = CreateFrame("Frame", nil, UIParent)
 	m.def = def
 	m:SetFrameStrata("HIGH")
-	m:EnableMouse(true)
+	m.thin = B.look.outline(m, 1)
 	m.sel = make("Frame", m, "NineSliceCodeTemplate")
 	m.sel:SetAllPoints()
 	m.sel.SetKit = function(self, kit)
@@ -408,15 +430,19 @@ local function newMover(def)
 	return m
 end
 
--- The grid's own buttons are moved in its view; the rest that this character has as on the wheel.
-local function onGrid(id) return gridView() ~= nil and (ns.Grid.Has(id) or not ns.Grid.Used(id)) end
+-- No box: the grid's own buttons are moved in its view, and it leaves out what this character never has. With the Action bars switch off
+-- the wheel's buttons are not there either.
+local function noBox(id)
+	local has = ns.Grid.Has(id)
+	return gridView() ~= nil and (has or not ns.Grid.Used(id)) or has and id ~= "bags" and not ns.Grid.Bars()
+end
 
 function EM.RefreshAll()
 	if not S.open then return end
 
 	for _, def in ipairs(ns.Elements()) do
 		local m = S.movers[def.id]
-		if shownInEdit(def) and not onGrid(def.id) then
+		if shownInEdit(def) and not noBox(def.id) then
 			if not m then
 				m = newMover(def)
 				S.movers[def.id] = m
@@ -895,7 +921,7 @@ ns.Listen("PLAYER_REGEN_ENABLED", function()
 end)
 
 ns.Listen("FWT_LAYOUT", function(id)
-	if not S.open or S.press or onGrid(id) then return end
+	if not S.open or S.press or noBox(id) then return end
 
 	-- Quick buttons come and go outside Edit Mode too (a spell dropped on the screen, the Buttons page).
 	local def = defOf(id)
@@ -913,6 +939,7 @@ end)
 
 -- The hub and /ftui change the same settings.
 ns.Listen("FWT_SETTING", function(key)
+	if key == "wheel" then EM.RefreshAll() end
 	local def = EM.Selected()
 	if def and (def.option and def.option.key == key or def.setting and def.setting.key == key) then notify() end
 end)

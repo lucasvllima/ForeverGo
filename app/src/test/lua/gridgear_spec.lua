@@ -70,12 +70,12 @@ want.hidden.bags = true
 ns = world.boot({ char = base(copy(want)), forms = 3 })
 assert(not world.named.ForeverywhereTouchBags:IsVisible(), "removed stays removed")
 
--- 3. A grid button saved where the gear is goes to the nearest free place, on the screen only.
+-- 3. A grid button saved where the gear is stays there; the gear is on top.
 want.hidden.bags, want.items.s5 = nil, { "R", "B", 1, 1, 3, 3 }
 ns = world.boot({ char = base(copy(want)), forms = 3 })
 local Grid = ns.Grid
-local s, l, t = Grid.At("s5"), world.rect(gear())
-assert(s.shown and (s.l + s.w <= l or s.t + s.h <= t), "beside the gear")
+local a, b = Grid.Abs(Grid.Live().set.s5, Grid.Live().m), want.items.s5
+assert(a.c == Grid.Live().m.cols - b[3] - b[5] and a.r == Grid.Live().m.rows - b[4] - b[6], "under the gear")
 same(want.items.s5, ns.char.grid.items.s5, "saved place")
 checkGear("a button under it")
 
@@ -114,7 +114,7 @@ local function broken(what, load)
 	checkGear(what)
 	loadfile, world.check = real, check
 end
-for _, name in ipairs({ "Live", "Keep", "Settle", "Nearest", "At", "Put", "Drive", "Data", "On", "Opacity", "Fill", "Here", "Upgrade", "Apply", "BlockRect" }) do
+for _, name in ipairs({ "Live", "Bars", "Others", "Nearest", "At", "Put", "Drive", "Data", "On", "Opacity", "Fill", "Here", "Upgrade", "Apply" }) do
 	broken("Grid." .. name, function(path)
 		local chunk = real(path)
 		if not path:find("ForeverGo_Touch/Grid", 1, true) then return chunk end

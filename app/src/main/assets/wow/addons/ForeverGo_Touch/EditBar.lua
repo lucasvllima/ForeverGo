@@ -40,6 +40,19 @@ local function text(parent, value, font)
 	return t
 end
 
+-- Four lines around a frame, thick in dp.
+local function outline(parent, thick)
+	local out, d = {}, ns.Dp(thick)
+	for i, at in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+		local e = parent:CreateTexture(nil, "ARTWORK")
+		e:SetPoint(at[1]) e:SetPoint(at[2])
+		if i < 3 then e:SetHeight(d) else e:SetWidth(d) end
+		out[i] = e
+	end
+	out.Color = function(...) for _, e in ipairs(out) do e:SetColorTexture(...) end end
+	return out
+end
+
 -- Black with a bronze edge; gold while on. width nil: as wide as its text.
 local function newButton(parent, label, onClick, width)
 	local b = CreateFrame("Button", nil, parent)
@@ -134,7 +147,7 @@ local function stepper(parent, name, onStep)
 	return s
 end
 
-B.look = { fill = fill, disc = disc, text = text, button = newButton, panel = panel, flow = flow, segments = segments, shapes = shapes, stepper = stepper,
+B.look = { fill = fill, disc = disc, outline = outline, text = text, button = newButton, panel = panel, flow = flow, segments = segments, shapes = shapes, stepper = stepper,
 	GOLD = GOLD, EDGE = EDGE, FILL = FILL, ROW = ROW, PAD = PAD, WIDE = WIDE, RIM = RIM }
 
 -- frame: a button with a slot (Slot.Skin); its icon as it is now. Hidden when there is none.

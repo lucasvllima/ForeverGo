@@ -78,7 +78,11 @@ function ns.Layer(window)
 	return layer
 end
 
-local WHEEL_RESERVE_DP = 262
+-- The default spellwheel's square in the bottom right corner. Everything that keeps clear of the buttons keeps clear of this, wherever
+-- the player put them.
+local WHEEL_DP = 246
+-- Its leftmost slot, dp from the right edge.
+ns.WHEEL_REACH_DP = 231.1
 local elements, byId = {}, {}
 
 -- One canvas for every touch HUD cluster. Insets are 10 top, 10 bottom, 16 right; the left inset clears the camera cutout.
@@ -120,30 +124,7 @@ function ns.Rect(name)
 	return nil
 end
 
--- The button grid's block (left, top, right, bottom) while the grid is active; nothing on the wheel. Grid.lua replaces it.
-function ns.GridArea() end
-
--- The right edge stops at the leftmost control whose centre is in the right half and below the top quarter of the screen.
-local function rightLimit(w, h)
-	local block = ns.GridArea()
-	if block then return block end
-
-	local limit = w
-	local function consider(l, t, r, b)
-		if l and (l + r) / 2 > w * 0.5 and (t + b) / 2 > h * 0.25 then limit = math.min(limit, l) end
-	end
-	for _, rect in pairs(appRects) do
-		if type(rect) == "table" then consider(rect[1] * w, rect[2] * h, rect[3] * w, rect[4] * h) end
-	end
-	for i = 1, #elements do
-		local def = elements[i]
-		if def.frame and not def.blizz and def.frame:IsShown() then consider(frameRect(def.frame)) end
-	end
-	-- Until Wheel.lua registers its element (or when it is off), keep the old 262 dp footprint of the spellwheel and its button column free.
-	if not byId.wheel then limit = math.min(limit, w - ns.Dp(WHEEL_RESERVE_DP)) end
-
-	return limit
-end
+function ns.WheelLeft() return ns.Screen() - ns.Dp(WHEEL_DP) end
 
 -- Windows with the ForeverGo crest (the PortraitFrameTemplate corner: Hub.lua, Spellbook.lua) draw its ring CREST_RISE frame
 -- units above their top. A window at scale (UIParent units per frame unit) whose crest may start at top (UIParent units from
@@ -186,7 +167,7 @@ end
 
 function ns.Dock()
 	local w, h = ns.Screen()
-	local right = rightLimit(w, h) - MARGIN
+	local right = ns.WheelLeft() - MARGIN
 	local rowLeft, rowTop, _, rowBottom = ns.Rect("topRow")
 	local topWide, narrowRight = MARGIN, right
 	if rowLeft and rowTop < h * 0.25 then

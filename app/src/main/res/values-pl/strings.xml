@@ -654,7 +654,7 @@
     <string name="fw_touch_stick_lock">Zablokuj gałkę: zostaje na miejscu, dotyk w dowolnym miejscu jej obszaru nią steruje</string>
     <string name="fw_touch_stick_size">Rozmiar drążka ruchu</string>
     <string name="fw_touch_two_finger_turn">Dwa palce: przeciągnij w bok, by obrócić, w górę lub w dół, by przewinąć</string>
-    <string name="fw_touch_wheel">Koło czarów</string>
+    <string name="fw_touch_wheel">Paski akcji</string>
     <string name="fw_try_again">Spróbuj ponownie</string>
     <string name="fw_try_anyway">Spróbuj mimo to</string>
     <string name="fw_unknown_error">nieznany błąd</string>
@@ -711,7 +711,7 @@
     <string name="fw_tour_keyboard_title">Klawiatura</string>
     <string name="fw_tour_keyboard_body">Stuknij trzema palcami, aby otworzyć klawiaturę do czatu.</string>
     <string name="fw_tour_menu_title">Menu szybkie</string>
-    <string name="fw_tour_menu_body">Stuknij czterema palcami, aby otworzyć Menu szybkie: klawiatura, koło czarów, limit FPS i więcej.</string>
+    <string name="fw_tour_menu_body">Stuknij czterema palcami, aby otworzyć Menu szybkie: klawiatura, paski akcji, limit FPS i więcej.</string>
     <string name="fw_tour_change_title">Zmień cokolwiek</string>
     <string name="fw_tour_change_body">Gesty włączysz lub wyłączysz w Ustawienia › Sterowanie › Gesty.</string>
     <string name="fw_tour_more_title">Potrzeba więcej?</string>

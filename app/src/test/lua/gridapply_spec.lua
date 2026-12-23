@@ -59,7 +59,6 @@ local function checkPlaces(what)
 			end
 			local pad = math.min(ns.Dp(grid.gap) / 2, math.min(w, h) * k * 0.2)
 			near(f.w, math.min(w, h) * k - 2 * pad, what .. id .. " drawn")
-			assert(ns.Grid.Clear(ns.Grid.Abs(p, m), m, ns.Grid.Keep()), what .. id .. " is over something that stays put")
 			n = n + 1
 		end
 	end
@@ -89,10 +88,6 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 		assert(not ns.Grid.Bar.header:IsShown())
 		local before, saved, others = world.snapshot(gridOnly), copy(ns.char), world.snapshot(moves)
 		for _, name in ipairs({ "KeyJUMP", "KeySTICK", "KeyMIC", "KeyCHAT", "KeyLATCH", "Stance", "Stance1", "Pet", "Pet1" }) do assert(others["ForeverywhereTouch" .. name], name) end
-		local l, t, r, b = ns.Grid.BlockRect()
-		local wl, wt, wr, wb = ns.Rect("wheel")
-		assert(l == wl and t == wt and r == wr and b == wb, "the wheel's rectangle")
-
 		-- 2. To Grid and back, twice.
 		for trip = 1, 2 do
 			assert(ns.Grid.SetMode("grid") and ns.Grid.On())
@@ -190,7 +185,7 @@ assert(ns.RemoveQuick(a) and not frameOf("q" .. a):IsVisible() and grid.items["q
 assert(not ns.RemoveQuick(a) and ns.Buttons.QuickEntry(b).id == 32)
 same(wheelQuick, ns.char.quick, "wheel quick")
 
--- A control that is moved onto grid buttons, or grows, moves none of them. A new grid and moves go around it.
+-- A control that is moved onto grid buttons, or grows, moves none of them. Only a new grid goes around it.
 ns = world.boot({ char = { mode = "grid", grid = { v = 3 } }, forms = 3 })
 Grid = ns.Grid
 local before = copy(Grid.Live().set)
@@ -205,14 +200,10 @@ Grid.Apply()
 same(before, Grid.Live().set, "nothing moves by itself")
 local jl, _, jr = world.rect(world.named.ForeverywhereTouchKeyJUMP)
 near((jl + jr) / 2, s2.l + s2.w / 2, "Jump is there")
-for id, p in pairs((Grid.Arrange())) do assert(Grid.Clear(Grid.Abs(p, Grid.Live().m), Grid.Live().m, Grid.Keep()), id .. " goes around the moved Jump") end
-
--- The block other things keep clear of: the right side's buttons, without the stick.
-ns = world.boot({ char = { mode = "grid", grid = { v = 3 } } })
-Grid = ns.Grid
-local l, t, r, bottom = Grid.BlockRect()
-local W = ns.Screen()
-assert(l > W * 0.5 and l < W * 0.7 and r > W * 0.9 and bottom > 700 and t < 400, ("block %.0f %.0f %.0f %.0f"):format(l, t, r, bottom))
+for id, p in pairs((Grid.Arrange())) do
+	local m, k = Grid.Live().m, Grid.Live().k
+	assert(Grid.Fits({}, Grid.Abs(p, m), m, nil, Grid.Others(m, k)), id .. " goes around the moved Jump")
+end
 
 -- An older grid is not read: it is made again from the wheel, at the next login on the grid or the next switch to it.
 for _, mode in ipairs({ "grid", false }) do

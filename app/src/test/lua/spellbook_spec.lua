@@ -201,7 +201,7 @@ local ns = {
 	app = {}, char = {},
 	Place = function() return { point = "CENTER", x = 0, y = 0 } end,
 	Dp = function(v) return v * DP end, Unit = function(v) return v / DP end, Print = noop,
-	Get = function(key) if key == "lockButtons" then return lockButtons end end,
+	Get = function(key) if key == "lockButtons" then return lockButtons end return key == "wheel" end,
 	CrestPortrait = function(owner) local crest = owner:CreateTexture() crest.isCrest = true return crest end,
 	CrestTop = function(top, scale) return top + 4 * DP + 16 * scale end,
 	Screen = function() return SCREEN_W, SCREEN_H end,

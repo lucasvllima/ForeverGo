@@ -3,7 +3,7 @@ if not (ns and ns.app and type(ns.Grid) == "table" and ns.Grid.SetMode) then ret
 -- The wheel's spells, quick buttons and switched-off buttons as a new grid: once per character, at the first switch to Grid, and
 -- never again. The wheel itself is only read. A grid of the version before is carried over.
 local Grid, Wheel, Buttons = ns.Grid, ns.Wheel, ns.Buttons
-local UNIT, ELEMENTS = Grid.UNIT, Grid.ELEMENTS
+local UNIT = Grid.UNIT
 local SETS = 10
 -- Seconds after entering the world. The client fills the action bars a moment later; a character with empty bars never has any.
 local BARS_WAIT = 30
@@ -22,34 +22,19 @@ local function ready()
 	return true
 end
 
--- Switched-off buttons stay off. One the player made larger stays larger where there is room for it.
-local function copyTargets(grid, set, m, keep)
-	for element, id in pairs(ELEMENTS) do
-		local place = ns.Place(element) or {}
-		local n = Grid.Span(place.scale or 1)
-		if id ~= "main" and place.visible == false then
-			grid.hidden[id], set[id] = true, nil
-		elseif id ~= "main" and set[id] and n > UNIT then
-			local box = Grid.Resized(set, id, n, n, m, keep)
-			if box then set[id] = Grid.Pin(box, m) grid.items[id] = set[id] end
-		end
-	end
-end
-
 -- Quick buttons go to the free place nearest their old one, those nearest to interact first. Returns how many had no room; they are
 -- in Choose with the removed buttons.
 local function copyQuick(grid, set, m, k, keep)
 	local main, list, lost = set.main and Grid.Abs(set.main, m) or { c = m.cols, r = m.rows }, {}, 0
 	for i = 1, ns.char.quick.n or 0 do
-		local entry, x, y, scale, shown = Buttons.QuickSpot(i)
-		local n = Grid.Span(scale)
-		local want = { c = (x / k - m.x) / m.cell - n / 2, r = (y / k - m.y) / m.cell - n / 2, w = n, h = n }
+		local entry, x, y, shown = Buttons.QuickSpot(i)
+		local want = Grid.Around(x / k, y / k, UNIT, m)
 		if entry then list[#list + 1] = { i = i, entry = entry, want = want, shown = shown, far = (want.c - main.c) ^ 2 + (want.r - main.r) ^ 2 } end
 	end
 	table.sort(list, function(p, q) return p.far < q.far or p.far == q.far and p.i < q.i end)
 	for _, it in ipairs(list) do
 		local id, want = "q" .. it.i, it.want
-		local box = it.shown and Grid.Nearest(set, want, m, nil, keep, UNIT)
+		local box = it.shown and Grid.Nearest(set, want, m, nil, nil, keep)
 		grid.quick[it.i] = it.entry
 		if box then
 			set[id] = Grid.Pin(box, m)
@@ -78,10 +63,11 @@ function Grid.FromWheel()
 	-- Wheel pages 1 and 2 are page 1, 3 and 4 page 2.
 	grid.pages = (grid.sets[5] or grid.sets[3]) and 2 or 1
 	local m, k = Grid.Here()
-	local set, keep = Grid.Reserved(grid), Grid.Keep()
-	copyTargets(grid, set, m, keep)
+	for element, id in pairs(Grid.ELEMENTS) do
+		if id ~= "main" and (ns.Place(element) or {}).visible == false then grid.hidden[id] = true end
+	end
 
-	return grid, lost + copyQuick(grid, set, m, k, keep)
+	return grid, lost + copyQuick(grid, Grid.Reserved(grid), m, k, Grid.Others(m, k))
 end
 
 function Grid.TellLost(lost)

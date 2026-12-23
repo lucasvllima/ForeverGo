@@ -408,6 +408,7 @@ local function quickSize() return ns.Dp(ns.Buttons.QuickGrid().slot) end
 
 -- Open world under the finger: no frame takes the mouse there (WorldFrame, the grid's lines or nothing), and it is not the book.
 local function overWorld()
+	if not ns.Get("wheel") then return false end
 	if book and book:IsShown() and book:IsMouseOver() then return false end
 
 	local focus = GetMouseFoci and (GetMouseFoci() or {})[1] or GetMouseFocus and GetMouseFocus()

@@ -83,10 +83,10 @@ end
 
 local function bringBack(id)
 	local now, p = Grid.Live(), Grid.Data().items[id]
-	local box = Grid.Nearest(now.set, { c = at.cell.c + 0.5 - p[5] / 2, r = at.cell.r + 0.5 - p[6] / 2, w = p[5], h = p[6] }, now.m, id, Grid.Keep())
+	local box = Grid.Nearest(now.set, { c = at.cell.c + 0.5 - p[5] / 2, r = at.cell.r + 0.5 - p[6] / 2, w = p[5], h = p[6] }, now.m, id)
 	if not box then return end
 
-	GE.Edit(true, function(grid) grid.hidden[id], grid.items[id] = nil, Grid.Pin(box, now.m, p[7]) end)
+	GE.Edit(function(grid) grid.hidden[id], grid.items[id] = nil, Grid.Pin(box, now.m, p[7]) end)
 	return id
 end
 
@@ -99,8 +99,8 @@ local function choose(item)
 		if not entry then return ns.Print("This action could not be placed.") end
 
 		local kind, i = (id or ""):match("^(%a)(%d+)$")
-		if kind == "s" then GE.Edit(false, function() Bar.SetEntry(Bar.Ap(), tonumber(i), entry) end)
-		elseif kind == "q" then GE.Edit(false, function() ns.Buttons.SetQuick(tonumber(i), entry) end)
+		if kind == "s" then GE.Edit(function() Bar.SetEntry(Bar.Ap(), tonumber(i), entry) end)
+		elseif kind == "q" then GE.Edit(function() ns.Buttons.SetQuick(tonumber(i), entry) end)
 		else id = GE.AddSpell(at.box, entry) end
 	end
 	GE.CloseChoose()
@@ -161,11 +161,12 @@ local function open(where)
 	paint()
 end
 
-function GE.OpenCell(cell)
-	local box = Grid.Spot(Grid.Live().set, cell, Grid.Live().m, Grid.Keep())
+-- A tap at x, y on a free place.
+function GE.OpenCell(x, y)
+	local box = GE.FreeAt(x, y)
 	if not box then return end
 
-	open({ cell = cell, box = box })
+	open({ cell = Grid.CellAt(x, y), box = box })
 	GE.MarkCells(1, box)
 end
 

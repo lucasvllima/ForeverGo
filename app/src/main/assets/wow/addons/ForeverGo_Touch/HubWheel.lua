@@ -39,9 +39,12 @@ end
 
 local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
 
+local function switch(ui) ui.Toggle("wheel", "Action bars", { desc = "The spellwheel or the grid. Also in the quick menu." }) end
+
 -- What the grid shares with the wheel; the rest of this page shapes the wheel only.
 local function buildGrid(ui)
 	ui.Section("Button grid")
+	switch(ui)
 	ui.Button("Assign spells", function() ns.Book.Open() end)
 	ui.Info("Tap a grid button, then a spell", nil, { desc = "Tap the same button again to cancel." })
 	ui.Button("Edit Mode", function() ns.EditMode.Enter() end)
@@ -53,7 +56,7 @@ local function build(_, ui)
 	if onGrid() then return buildGrid(ui) end
 
 	ui.Section("Spellwheel")
-	ui.Toggle("wheel", "Spellwheel", { desc = "Also in the quick menu" })
+	switch(ui)
 	ui.Button("Assign spells", function() ns.Book.Open() end, { parent = "wheel" })
 	ui.Info("Tap a wheel slot, then a spell", nil, { desc = "Tap the same slot again to cancel." })
 	ui.Button("Undo last wheel change", function() Wheel.Undo() ns.Hub.Refresh() end,
