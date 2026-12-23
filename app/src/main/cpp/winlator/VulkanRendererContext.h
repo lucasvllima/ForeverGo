@@ -124,6 +124,7 @@ static constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 #include "../framegen/framegen_engine.h"
 #include "../framegen/framegen_report.h"
 #include "../framegen/framegen_retire.h"
+#include "../framegen/framegen_size.h"
 #include "../framegen/framegen_spacing.h"
 
 static constexpr uint32_t MAX_GENERATED_FRAMES = 3;
@@ -409,6 +410,8 @@ private:
     uint32_t              framegenTimed[MAX_FRAMES_IN_FLIGHT]{};
     uint32_t              swapchainFailures = 0;
     bool                  framegenSupported = false;
+    bool                  framegenCanEnlarge = false;
+    FramegenView          framegenAt;
     bool                  swapchainTransferDst = false;
     float                 framegenRefreshRate = 60.0f;
     std::atomic<int32_t>  framegenRefreshMhz{60000};
@@ -498,6 +501,7 @@ private:
     void waitForFrames();
     FramegenConfig framegenConfig() const;
     VkExtent2D framegenGuestExtent() const;
+    FramegenView planFramegenView();
     void destroyFramegen();
     void failFramegen(const char* reason);
     bool framegenOn() const { return framegenNow.enabled && !framegenFailed.load(); }
@@ -509,7 +513,7 @@ private:
     uint32_t framegenExtraImages() const;
     void blitCompositeToSwapchain(VkCommandBuffer cmd, const VkCompositeTarget& src, VkImage dst);
 
-    void recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targetFb, VkRenderPass targetRp,
+    void recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targetFb, VkRenderPass targetRp, VkExtent2D targetExt,
         const std::vector<DrawEntry>& draws,
         std::vector<VkImageMemoryBarrier>& ahbTransitions,
         std::vector<VkImageMemoryBarrier>& preUpload,
