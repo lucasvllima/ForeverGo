@@ -281,4 +281,27 @@ for _, screen in ipairs({ { w = 1280, h = 720, density = 2, cutout = 0 }, { w = 
 	assert(a >= 0 and b <= W, "the button's bar fits on " .. screen.w)
 	press(ui.bar.save)
 end
+-- 9. A game window and the bags that are open stay open under the editor and take no touch. Playing: no lines, and a finger between
+-- buttons reaches the world.
+boot(gridChar())
+for i, strata in ipairs({ "MEDIUM", "HIGH" }) do
+	local window = CreateFrame("Button", "SpecWindow" .. i, UIParent)
+	window:SetFrameStrata(strata)
+	window:SetSize(300, 300)
+	window:SetPoint("TOPLEFT", 500, -200)
+	assert(world.at(600, 300) == window)
+	enter()
+	assert(window:IsShown() and world.at(600, 300) == ui.layer, strata .. " window is covered")
+	EM.Cancel()
+	assert(world.at(600, 300) == window)
+	window:Hide()
+end
+assert(not ui.layer:IsVisible(), "no lines while playing")
+do
+	local now = Grid.Live()
+	local free = Grid.Nearest(now.set, { c = 14, r = 10, w = 1, h = 1 }, now.m)
+	local l, t, w, h = Grid.Pixels(free, now.m)
+	assert(world.at((l + w / 2) * now.k, (t + h / 2) * now.k) == nil, "a free cell is the camera's")
+end
+
 io.write("gridedit_spec ok\n")
