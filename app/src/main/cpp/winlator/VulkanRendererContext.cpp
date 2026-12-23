@@ -368,10 +368,22 @@ void VulkanRendererContext::createLogicalDevice() {
     vk_.GetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
 }
 
+// After a resize the driver answers with the old size until another frame is queued, and nothing would ask it again: a phone
+// unfolded with the game open kept the outer screen's size. So what Android reported comes first.
+VkExtent2D VulkanRendererContext::windowExtent(const VkSurfaceCapabilitiesKHR& caps) const {
+    const uint64_t size=reportedSize.load();
+    const VkExtent2D reported{(uint32_t)(size>>32),(uint32_t)size};
+    const VkExtent2D lo=caps.minImageExtent, hi=caps.maxImageExtent;
+    if (size!=0 && reported.width>=lo.width && reported.width<=hi.width && reported.height>=lo.height && reported.height<=hi.height)
+        return reported;
+    if (caps.currentExtent.width!=0xFFFFFFFF) return caps.currentExtent;
+    return {(uint32_t)surfaceWidth,(uint32_t)surfaceHeight};
+}
+
 void VulkanRendererContext::createSwapchain() {
     VkSurfaceCapabilitiesKHR caps;
     vk_.GetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice,surface,&caps);
-    swapchainExt=(caps.currentExtent.width!=0xFFFFFFFF)?caps.currentExtent:VkExtent2D{(uint32_t)surfaceWidth,(uint32_t)surfaceHeight};
+    swapchainExt=windowExtent(caps);
     uint32_t fmtN=0; vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,nullptr);
     std::vector<VkSurfaceFormatKHR> fmts(fmtN); vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,fmts.data());
     swapchainFmt = VK_FORMAT_R8G8B8A8_UNORM;
@@ -1193,7 +1205,10 @@ void VulkanRendererContext::renderFrame() {
             if (f != VK_NULL_HANDLE) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
         }
         if (framegenFailed.load()) destroyFramegen();
-        if (rebuildSwapchain()) { fbResized.store(false); return; }
+        // Cleared first, so a resize that arrives during the rebuild gets one of its own.
+        fbResized.store(false);
+        if (rebuildSwapchain()) return;
+        fbResized.store(true);
 
         frameLock.unlock();
         std::unique_lock<std::mutex> lk(dirtyMutex);
@@ -1612,10 +1627,13 @@ void VulkanRendererContext::renderFrame() {
 void VulkanRendererContext::onSurfaceResized(int w, int h) {
     std::lock_guard<std::mutex> lk(renderMutex);
     if (w==0||h==0) return;
-    surfaceWidth=w; surfaceHeight=h; fbResized.store(true); dirtyCV.notify_one();
+    surfaceWidth=w; surfaceHeight=h;
+    reportedSize.store((uint64_t)(uint32_t)w<<32|(uint32_t)h);
+    fbResized.store(true); dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::detachSurface() {
+    reportedSize.store(0);
     surfaceDetached.store(true, std::memory_order_release);
     dirtyCV.notify_all();
 
