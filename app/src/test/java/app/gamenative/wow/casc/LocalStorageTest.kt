@@ -5,7 +5,9 @@ import app.gamenative.wow.tact.hex
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -73,5 +75,37 @@ class LocalStorageTest {
         assertEquals(0, LocalStorage.highestIndexVersion(dir))
         listOf("0000000003.idx", "0f00000011.idx", "data.000", "shmem").forEach { File(dir, it).writeText("") }
         assertEquals(0x11, LocalStorage.highestIndexVersion(dir))
+    }
+
+    @Test
+    fun theGamesJournalIsAppliedToTheSortedEntries() {
+        // Journal entries as the desktop client wrote them: added, set aside for a file, and deleted.
+        val put = unhex("402dbcaec2c08c16fdabcc294d00006d9068d40000000200")
+        val reserved = unhex("a74ed4cfa249bf7a47541dfd0000006d878dd40000000600")
+        val deleted = unhex("142c11a4a95a1dbeb5b8c41c588000000102000000000300")
+        val bucket = 0
+        val gone = LocalStorage.Entry(deleted.copyOfRange(4, 13), 3, 100, 50)
+        val stays = LocalStorage.Entry(ByteArray(9) { 0x7F }, 4, 200, 60)
+        val file = File(Files.createTempDirectory("idx").toFile(), LocalStorage.indexFileName(bucket, 1))
+        LocalStorage.writeIndex(file, bucket, listOf(gone, stays))
+        val data = file.readBytes()
+
+        assertEquals("an empty journal changes nothing", 2, LocalStorage.readCurrent(data, bucket)!!.size)
+        // The first 4 KB boundary after the sorted entries; a page ends at its first empty entry.
+        put.copyInto(data, 0x1000)
+        reserved.copyInto(data, 0x1000 + 24)
+        deleted.copyInto(data, 0x1200)
+        // Cut short while it was written: its hash doesn't match.
+        put.copyInto(data, 0x1400)
+        data[0x1404] = 9
+
+        val now = LocalStorage.readCurrent(data, bucket)!!.associateBy { hex(it.key) }
+        assertEquals(setOf("7f7f7f7f7f7f7f7f7f", "c2c08c16fdabcc294d", "a249bf7a47541dfd00"), now.keys)
+        val added = now.getValue("c2c08c16fdabcc294d")
+        assertEquals(0, added.segment)
+        assertEquals(0x6d9068L, added.offset)
+        assertEquals(0xd4, added.size)
+        assertFalse(added.reserved)
+        assertTrue(now.getValue("a249bf7a47541dfd00").reserved)
     }
 }

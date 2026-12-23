@@ -161,4 +161,29 @@ class StorageBuilderTest {
         a.close()
         b.close()
     }
+
+    @Test
+    fun filesNoLongerNeededLeaveNoHoles() {
+        val files = listOf(chunked(3), chunked(4), headerless(5))
+        val first = StorageBuilder(dir)
+        first.openSegment().use { segment ->
+            files.forEach { (key, blte) -> assertTrue(segment.append(key, blte.size, ByteArrayInputStream(blte))) }
+        }
+        first.commit()
+
+        val (wanted, blte) = files[1]
+        assertEquals(1, StorageBuilder(dir) { keys, at -> wanted.indices.all { keys[at + it] == wanted[it] } }.count)
+        val segments = dir.listFiles { f -> f.name.startsWith("data.") }!!
+        val lengths = segments.map { it.length() }
+        assertEquals("only the wanted file takes space", listOf(LocalStorage.HEADER_SIZE + blte.size.toLong()), lengths)
+        val header = segments.single().readBytes().copyOf(LocalStorage.HEADER_SIZE)
+        assertArrayEquals("the header is for its new place", LocalStorage.entryHeader(wanted, blte.size, 0), header)
+
+        val resumed = StorageBuilder(dir)
+        assertEquals("the journal knows where it went", 1, resumed.count)
+        resumed.finish(1)
+        val bucket = LocalStorage.bucket(wanted)
+        val entry = LocalStorage.readIndex(File(dir, LocalStorage.indexFileName(bucket, 1)).readBytes(), bucket)!!.single()
+        SegmentReader(StorageBuilder.segmentFile(dir, entry.segment)).use { assertTrue(it.holds(wanted, entry.offset, entry.size)) }
+    }
 }
