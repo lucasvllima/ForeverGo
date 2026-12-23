@@ -58,6 +58,8 @@ local function setPlace(id, key, value)
 	ns.SetPlace(id, place)
 end
 
+local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
+
 local function card(ui, def)
 	local id = def.id
 	ui.Section(def.name)
@@ -66,14 +68,16 @@ local function card(ui, def)
 		return ui.Button("Close", function() select(nil) end)
 	end
 
-	ui.Stepper("button:scale", "Size", {
-		min = def.minScale * 100, max = def.maxScale * 100, step = 5, unit = "%", fmt = "%.0f",
-		get = function() return (ns.Place(id).scale or 1) * 100 end, set = function(v) setPlace(id, "scale", v / 100) end,
-	})
-	ui.Toggle("button:visible", "Visible", {
-		get = function() return ns.Place(id).visible ~= false end, set = function(v) setPlace(id, "visible", v) end,
-		disabled = id == "menu" and function() return "The way to this menu" end or nil,
-	})
+	if not onGrid() then
+		ui.Stepper("button:scale", "Size", {
+			min = def.minScale * 100, max = def.maxScale * 100, step = 5, unit = "%", fmt = "%.0f",
+			get = function() return (ns.Place(id).scale or 1) * 100 end, set = function(v) setPlace(id, "scale", v / 100) end,
+		})
+		ui.Toggle("button:visible", "Visible", {
+			get = function() return ns.Place(id).visible ~= false end, set = function(v) setPlace(id, "visible", v) end,
+			disabled = id == "menu" and function() return "The way to this menu" end or nil,
+		})
+	end
 
 	local i = tonumber(id:match("^quick:(%d+)$"))
 	if i then
@@ -107,9 +111,18 @@ local function list(ui, kind)
 	end
 end
 
+-- The grid's buttons are placed, sized, filled and removed on the screen; here only what bags and the targets do.
+local function buildGrid(ui)
+	ui.Section("Buttons")
+	for _, def in ipairs(ns.Elements()) do if Buttons.Customizable(def.id) then ui.Button(def.name, function() select(def.id) end) end end
+	ui.Info("", nil, { desc = "Move, size, add and remove buttons in Edit Mode." })
+	ui.Button("Edit Mode", function() ns.EditMode.Enter() end)
+end
+
 local function build(_, ui)
 	local def = selected and defOf(selected)
-	if def then card(ui, def) end
+	if def and not (onGrid() and not Buttons.Customizable(def.id)) then card(ui, def) end
+	if onGrid() then return buildGrid(ui) end
 
 	ui.Section("Spellwheel cluster")
 	list(ui, "wheel")
@@ -135,3 +148,11 @@ end
 local SPEC = { title = "Buttons", icon = "Interface\\AddOns\\ForeverGo\\Art\\tab_buttons", order = 30, hint = HINT, build = build }
 register = function() ns.Hub.AddPage("buttons", SPEC) end
 register()
+
+local was = false
+ns.Listen("FWT_GRID", function()
+	if onGrid() == was then return end
+
+	was = onGrid()
+	register()
+end)

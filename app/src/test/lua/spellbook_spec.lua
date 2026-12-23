@@ -281,7 +281,7 @@ local n = 0
 for code, t in pairs(Book.STRINGS) do
 	n = n + 1
 	for _, k in ipairs(keys) do assert(type(t[k]) == "string" and t[k] ~= "", code .. " misses " .. k) end
-	assert(t.rankTip:find("%d", 1, true) and t.choose:find("%s", 1, true) and t.onWheel:find("%s", 1, true), code .. " keeps its placeholders")
+	assert(t.rankTip:find("%d", 1, true) and t.choose:find("%s", 1, true) and t.onWheel:find("%s", 1, true) and t.onGrid:find("%s", 1, true), code .. " keeps its placeholders")
 end
 eq(n, 10, "enUS, deDE, frFR, esES, itIT, ptBR, ruRU, koKR, zhCN, zhTW")
 eq(Book.Strings("enGB"), Book.STRINGS.enUS) eq(Book.Strings("esMX"), Book.STRINGS.esES) eq(Book.Strings("xxXX"), Book.STRINGS.enUS)

@@ -80,61 +80,61 @@ local STRINGS = {
 	enUS = {
 		edit = "Edit UI", combat = "In combat: browse only. Drag returns after combat.", max = "MAX",
 		maxTip = "Max Rank: always your highest rank", rankTip = "Rank %d: stays at this rank", go = "Go actions",
-		mounts = "Mounts & toys", choose = "Choose for %s", onWheel = "On the wheel: %s",
+		mounts = "Mounts & toys", choose = "Choose for %s", onWheel = "On the wheel: %s", onGrid = "On the grid: %s",
 		quickFull = "No room for another quick button", quickFailed = "Couldn't place that there",
 	},
 	deDE = {
 		edit = "UI bearbeiten", combat = "Im Kampf: nur ansehen. Ziehen geht nach dem Kampf wieder.", max = "MAX",
 		maxTip = "Höchster Rang: immer dein höchster Rang", rankTip = "Rang %d: bleibt auf diesem Rang", go = "Go-Aktionen",
-		mounts = "Reittiere & Spielzeug", choose = "Wählen für %s", onWheel = "Auf dem Rad: %s",
+		mounts = "Reittiere & Spielzeug", choose = "Wählen für %s", onWheel = "Auf dem Rad: %s", onGrid = "Im Raster: %s",
 		quickFull = "Kein Platz für eine weitere Schnelltaste", quickFailed = "Konnte dort nicht platziert werden",
 	},
 	frFR = {
 		edit = "Modifier l'IU", combat = "En combat : consultation seule. Le glisser revient après le combat.", max = "MAX",
 		maxTip = "Rang max : toujours votre rang le plus élevé", rankTip = "Rang %d : reste à ce rang", go = "Actions Go",
-		mounts = "Montures et jouets", choose = "Choisir pour %s", onWheel = "Sur la roue : %s",
+		mounts = "Montures et jouets", choose = "Choisir pour %s", onWheel = "Sur la roue : %s", onGrid = "Sur la grille : %s",
 		quickFull = "Plus de place pour un bouton rapide", quickFailed = "Impossible de le placer ici",
 	},
 	esES = {
 		edit = "Editar IU", combat = "En combate: solo consulta. Podrás arrastrar tras el combate.", max = "MÁX",
 		maxTip = "Rango máx.: siempre tu rango más alto", rankTip = "Rango %d: se queda en este rango", go = "Acciones Go",
-		mounts = "Monturas y juguetes", choose = "Elegir para %s", onWheel = "En la rueda: %s",
+		mounts = "Monturas y juguetes", choose = "Elegir para %s", onWheel = "En la rueda: %s", onGrid = "En la cuadrícula: %s",
 		quickFull = "No caben más botones rápidos", quickFailed = "No se pudo colocar ahí",
 	},
 	itIT = {
 		edit = "Modifica IU", combat = "In combattimento: solo consultazione. Il trascinamento torna dopo.", max = "MAX",
 		maxTip = "Grado max: sempre il tuo grado più alto", rankTip = "Grado %d: resta a questo grado", go = "Azioni Go",
-		mounts = "Cavalcature e giocattoli", choose = "Scegli per %s", onWheel = "Sulla ruota: %s",
+		mounts = "Cavalcature e giocattoli", choose = "Scegli per %s", onWheel = "Sulla ruota: %s", onGrid = "Sulla griglia: %s",
 		quickFull = "Nessuno spazio per un altro pulsante rapido", quickFailed = "Impossibile posizionarlo lì",
 	},
 	ptBR = {
 		edit = "Editar IU", combat = "Em combate: só consulta. Arrastar volta após o combate.", max = "MÁX",
 		maxTip = "Grau máx.: sempre o seu grau mais alto", rankTip = "Grau %d: fica neste grau", go = "Ações Go",
-		mounts = "Montarias e brinquedos", choose = "Escolher para %s", onWheel = "Na roda: %s",
+		mounts = "Montarias e brinquedos", choose = "Escolher para %s", onWheel = "Na roda: %s", onGrid = "Na grade: %s",
 		quickFull = "Não há espaço para outro botão rápido", quickFailed = "Não foi possível colocar aí",
 	},
 	ruRU = {
 		edit = "Изменить UI", combat = "В бою: только просмотр. Перетаскивание после боя.", max = "МАКС",
 		maxTip = "Макс. ранг: всегда ваш высший ранг", rankTip = "Ранг %d: остается этим рангом", go = "Действия Go",
-		mounts = "Транспорт и игрушки", choose = "Выбор для: %s", onWheel = "На колесе: %s",
+		mounts = "Транспорт и игрушки", choose = "Выбор для: %s", onWheel = "На колесе: %s", onGrid = "На сетке: %s",
 		quickFull = "Больше нет места для быстрых кнопок", quickFailed = "Не удалось разместить здесь",
 	},
 	koKR = {
 		edit = "UI 편집", combat = "전투 중: 보기만 가능. 전투 후 끌어 놓기 가능.", max = "최고",
 		maxTip = "최고 레벨: 항상 가장 높은 레벨", rankTip = "%d 레벨: 이 레벨로 유지", go = "Go 동작",
-		mounts = "탈것 및 장난감", choose = "%s에 사용할 항목 선택", onWheel = "휠 위치: %s",
+		mounts = "탈것 및 장난감", choose = "%s에 사용할 항목 선택", onWheel = "휠 위치: %s", onGrid = "격자 위치: %s",
 		quickFull = "빠른 버튼을 더 추가할 수 없습니다", quickFailed = "그곳에 놓을 수 없습니다",
 	},
 	zhCN = {
 		edit = "编辑界面", combat = "战斗中：仅可浏览。战斗结束后可拖动。", max = "最高",
 		maxTip = "最高等级：始终使用你的最高等级", rankTip = "等级 %d：保持此等级", go = "Go 动作",
-		mounts = "坐骑和玩具", choose = "为%s选择", onWheel = "轮盘位置：%s",
+		mounts = "坐骑和玩具", choose = "为%s选择", onWheel = "轮盘位置：%s", onGrid = "网格位置：%s",
 		quickFull = "无法再添加快捷按钮", quickFailed = "无法放置在那里",
 	},
 	zhTW = {
 		edit = "編輯介面", combat = "戰鬥中：僅可瀏覽。戰鬥結束後可拖曳。", max = "最高",
 		maxTip = "最高等級：一律使用你的最高等級", rankTip = "等級 %d：保持此等級", go = "Go 動作",
-		mounts = "坐騎和玩具", choose = "為%s選擇", onWheel = "輪盤位置：%s",
+		mounts = "坐騎和玩具", choose = "為%s選擇", onWheel = "輪盤位置：%s", onGrid = "網格位置：%s",
 		quickFull = "無法再新增快捷按鈕", quickFailed = "無法放置在那裡",
 	},
 }
@@ -332,7 +332,7 @@ local function describe(cell)
 	end
 	if entry.max then GameTooltip:AddLine(T.maxTip, 0.25, 1, 0.25) end
 	if entry.rank and not entry.max then GameTooltip:AddLine(T.rankTip:format(entry.rank), 1, 0.82, 0) end
-	if cell.spot then GameTooltip:AddLine(T.onWheel:format(cell.spot), 0.7, 0.7, 0.7) end
+	if cell.spot then GameTooltip:AddLine((onGrid() and T.onGrid or T.onWheel):format(cell.spot), 0.7, 0.7, 0.7) end
 	GameTooltip:Show()
 end
 

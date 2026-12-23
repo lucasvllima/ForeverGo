@@ -6,6 +6,7 @@ if not (ns and ns.app) then return end
 -- with no items is never new.
 local NEWS = {
 	{ version = "0.5.5", date = "2026-12-23", items = {
+		"New: a button grid beside the Spellwheel. Choose Grid on the Layout page or in Edit Mode. Your wheel stays as it is.",
 		"Zoom in and Zoom out: two new camera buttons under Go actions in the spellbook.",
 	} },
 	{ version = "0.5.4", date = "2026-12-22", items = {
