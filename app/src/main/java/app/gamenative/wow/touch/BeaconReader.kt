@@ -47,6 +47,7 @@ object BeaconReader {
     private val assembler = BeaconV2.Assembler()
     private var uiAt = 0L
     private var uiEmitted: BeaconUi? = null
+    private var places: GridLayout? = null
     @Volatile private var pendingUi: BeaconUi? = null
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -190,7 +191,10 @@ object BeaconReader {
 
         uiAt = now
         if (!changed) return false
-        val ui = assembler.add(frame)?.let(BeaconUi::of) ?: return false
+        val read = assembler.add(frame)?.let(BeaconUi::of) ?: return false
+        // The one-part messages between two sends carry no places: the last ones still hold, and main cannot miss them.
+        places = if (read.grid) read.places ?: places else null
+        val ui = read.copy(places = places)
         if (ui == uiEmitted) return false
 
         uiEmitted = ui
@@ -206,6 +210,7 @@ object BeaconReader {
 
         uiEmitted = null
         pendingUi = null
+        places = null
         assembler.reset()
 
         return true
@@ -265,6 +270,7 @@ object BeaconReader {
         uiAt = 0L
         uiEmitted = null
         pendingUi = null
+        places = null
         logged = false
         warned = false
     }

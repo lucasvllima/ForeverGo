@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
  */
 object WowTouchLayer {
     // Bottom → top above the cursor view.
-    private val ORDER = listOf("stick", "key:JUMP", "key:USE", "key:CHAT", "latch", "mic")
+    private val ORDER = listOf("stick", "key:JUMP", "key:USE", "key:CHAT", "latch") + GridLayout.LATCHES + "mic"
     private const val PAN_POLL_MS = 100L
     private const val PAN_MARGIN_DP = 8f
 
@@ -54,12 +54,15 @@ object WowTouchLayer {
         layer.addView(layer.beaconMask)
         layer.shield = View(context).apply { visibility = View.INVISIBLE; setOnTouchListener { _, _ -> true } }
         layer.addView(layer.shield)
+        // Controls hidden on the wheel are built too, the grid may show them: Sync hides them.
         val controls = TouchLayoutStore.load(context, TouchLayoutStore.profile()).elements
+            .flatMap { p -> if (p.id == "latch") listOf(p) + GridLayout.LATCHES.map { p.copy(id = it) } else listOf(p) }
             // The voice button is always built, so its switch in the Quick Menu works at once: Sync hides it while it is off.
-            .filter { it.visible && (it.id == "mic" || TouchLayoutStore.enabled(context, it.id)) }
+            .filter { it.id == "mic" || TouchLayoutStore.enabled(context, it.id) }
             .sortedBy { ORDER.indexOf(it.id) }
             .mapNotNull { p -> viewFor(context, p, sink, typeText)?.let { p.id to it.apply { tag = p } } }
         controls.forEach { (_, view) -> layer.addView(view) }
+        sink.onLatchChanged = { controls.forEach { (_, view) -> if (view is ModifierLatchView) view.invalidate() } }
         // The wheel already partitions the space around Use. A second shield here swallows neighbouring taps.
         layer.shielded = controls.filter { (id) -> id != "mic" && id != "key:USE" }.map { (_, view) -> view }
 
@@ -103,6 +106,7 @@ object WowTouchLayer {
         "stick" -> MoveStickView(context, sink, TouchSettings.bool(context, TouchOption.STICK_AUTORUN), deadzone = TouchSettings.stickDeadzone(context)) { TouchSettings.bool(context, TouchOption.STICK_LOCK) }
         "mic" -> VoiceTalkButton(context, sink, typeText, p.scale)
         "latch" -> ModifierLatchView(context, sink)
+        in GridLayout.LATCHES -> ModifierLatchView(context, sink, listOf(TouchSpec.LATCH_MODS[GridLayout.LATCHES.indexOf(p.id)]))
         else -> KeyButton.entries.firstOrNull { "key:${it.id}" == p.id }?.let { KeyButtonsView(context, sink, it, p.scale) }
     }
 
@@ -156,13 +160,14 @@ object WowTouchLayer {
         // Panels and bags dock on the left, where the stick and the voice button sit.
         id == "stick" || id == "mic" || id == "key:CHAT" -> !beacon.window && !beacon.edit
         // In Edit Mode the addon's box for the latch takes the drag.
-        id == "latch" -> !beacon.edit
+        id == "latch" || id in GridLayout.LATCHES -> !beacon.edit
         id == "key:USE" -> beacon.interact && !beacon.window && !beacon.edit
         // The app's Jump rect lies over the addon's Jump box: in Edit Mode the tap must reach the game.
         id == "key:JUMP" -> !beacon.edit
         else -> true
     }
 
+    /** A rectangle of the game's screen in layer px (the Use button, a place on the grid). */
     internal fun useBounds(box: BeaconUi.Box, w: Int, h: Int, gameW: Int, gameH: Int, fullscreen: Boolean): IntArray {
         val fit = !fullscreen && gameW > 0 && gameH > 0
         val scale = if (fit) minOf(w.toFloat() / gameW, h.toFloat() / gameH) else 1f
@@ -177,6 +182,8 @@ object WowTouchLayer {
     /** Session and beacon → which Android controls show, plus the IME following the addon's edit-box focus. */
     private class Sync(private val context: Context, private val sink: TouchSink, private val controls: List<Pair<String, View>>, private val layer: Layer, private val host: View) {
         private var following = true
+        private val profile = TouchLayoutStore.profile()
+        private var saved = TouchLayoutStore.grid(context, profile)
         private val handler = Handler(Looper.getMainLooper())
         private val keyboard = KeyboardFollower(sink::showKeyboard, sink::hideKeyboard) { delay, task ->
             val run = Runnable(task)
@@ -214,9 +221,45 @@ object WowTouchLayer {
             host.translationY = -shift
         }
 
+        /** The grid's places, live from the beacon; before its first message the last known ones. Only the touch session has a grid. */
+        private fun applyGrid(mode: SessionMode) {
+            TouchSession.ui?.let { ui ->
+                // Active but without places yet: the last ones, from this launch or an earlier one.
+                val now = if (ui.grid) ui.places ?: saved ?: TouchLayoutStore.lastGrid(context, profile) else null
+                if (now != saved) TouchLayoutStore.saveGrid(context, profile, ui.grid, now)
+                saved = now
+            }
+            val (old, new) = layer.grid to saved.takeIf { mode == SessionMode.TOUCH }
+            if (old == new) return
+
+            // Whatever a finger holds on a control that changes is let go first.
+            val switched = (old == null) != (new == null)
+            controls.forEach { (id, view) ->
+                if (view !is GridControl || id == "key:USE") return@forEach
+                val place = new?.places?.get(id)
+                if (switched || old?.places?.get(id) != place) cancel(view)
+                view.look = new?.let { GridLook(place?.square == true, it.gap * view.resources.displayMetrics.density, it.opacity / 100f) }
+            }
+            layer.grid = new
+        }
+
+        private fun cancel(view: View) {
+            val event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            view.onTouchEvent(event)
+            event.recycle()
+        }
+
+        /** Whether [view] is on the active layout at all: the wheel's saved visibility, or a place on the grid. */
+        private fun placed(id: String, view: View): Boolean {
+            val grid = layer.grid
+            if (grid == null || id == "cursor" || id == "key:USE") return (view.tag as? Placed)?.visible != false && id !in GridLayout.LATCHES
+
+            return grid.places[id]?.box != null
+        }
 
         fun run() {
             val (beacon, mode) = TouchSession.beacon to TouchSession.mode
+            applyGrid(mode)
             val config = context.resources.configuration
             val hardware = hardwareKeyboardConnected(config.keyboard, config.hardKeyboardHidden)
             val follow = followsTyping(mode, TouchSettings.bool(context, TouchOption.PAD_KEYBOARD), hardware)
@@ -228,8 +271,9 @@ object WowTouchLayer {
             val padVoice = TouchSettings.bool(context, TouchOption.PAD_VOICE)
             layer.use = TouchSession.ui?.use
             controls.forEach { (id, view) ->
-                val visible = (view.tag as? Placed)?.visible != false && shown(id, mode, beacon, padVoice) && (id != "mic" || TouchLayoutStore.enabled(context, id))
+                val visible = placed(id, view) && shown(id, mode, beacon, padVoice) && (id != "mic" || TouchLayoutStore.enabled(context, id))
                 view.visibility = if (visible && (id != "key:USE" || layer.use != null)) View.VISIBLE else View.GONE
+                if (!visible && layer.grid != null && id in GridLayout.LATCHES) (view as ModifierLatchView).letGo()
             }
         }
     }
@@ -243,6 +287,12 @@ object WowTouchLayer {
         var use: BeaconUi.Box? = null
             set(value) {
                 if (field == value) return
+                field = value
+                requestLayout()
+            }
+        /** The grid's places for the controls; null = the wheel, every control at its own saved place. */
+        var grid: GridLayout? = null
+            set(value) {
                 field = value
                 requestLayout()
             }
@@ -276,7 +326,8 @@ object WowTouchLayer {
         // while invisible; visible, it would also take every later finger landing anywhere, being full screen.
         private fun dispatchShielded(ev: MotionEvent): Boolean {
             val (action, shield) = ev.actionMasked to shield
-            if (shield == null || (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN)) return super.dispatchTouchEvent(ev)
+            // Grid buttons touch each other: a guard would swallow the edge of the neighbour.
+            if (shield == null || grid != null || (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN)) return super.dispatchTouchEvent(ev)
 
             val i = ev.actionIndex
             val rects = shielded.filter { it.visibility == VISIBLE }.map { floatArrayOf(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
@@ -285,11 +336,15 @@ object WowTouchLayer {
             return super.dispatchTouchEvent(ev).also { shield.visibility = INVISIBLE }
         }
 
+        private fun gridBounds(child: View, w: Int, h: Int) =
+            (child.tag as? Placed)?.let { grid?.places?.get(it.id)?.box }?.let { useBounds(it, w, h, xWidth, xHeight, fullscreen()) }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val (w, h) = MeasureSpec.getSize(widthMeasureSpec) to MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
             fun exactly(px: Float) = MeasureSpec.makeMeasureSpec(px.toInt(), MeasureSpec.EXACTLY)
             children.forEach { child ->
+                gridBounds(child, w, h)?.let { (l, t, r, b) -> return@forEach child.measure(exactly((r - l).toFloat()), exactly((b - t).toFloat())) }
                 val (cw, ch) = (child.tag as? Placed)?.let { TouchLayoutStore.sizePx(it.id, it.scale, w.toFloat(), h.toFloat(), density) } ?: (w.toFloat() to h.toFloat())
                 child.measure(exactly(cw), exactly(ch))
             }
@@ -314,6 +369,7 @@ object WowTouchLayer {
                     val (l, t, r, b) = useBounds(rect, w, h, xWidth, xHeight, fullscreen())
                     return@forEach child.layout(l, t, r, b)
                 }
+                gridBounds(child, w, h)?.let { (l, t, r, b) -> return@forEach child.layout(l, t, r, b) }
                 val (l, t) = TouchLayoutStore.bounds(p, w.toFloat(), h.toFloat(), density, safe)
                 child.layout(l.toInt(), t.toInt(), l.toInt() + child.measuredWidth, t.toInt() + child.measuredHeight)
             }
