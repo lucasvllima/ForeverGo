@@ -269,3 +269,263 @@ end
 -- Spell buttons per page, and the pages: 48 spells in all.
 function Grid.PerPage() return Grid.LAYOUTS[(Grid.Data() or {}).layout or "Rows"].spells end
 function Grid.Pages() return 48 / Grid.PerPage() end
+
+-- The screen in pixels, and UIParent units per pixel. Without the app's screen size a pixel is a unit.
+local function screen()
+	local info = type(ns.app.screen) == "table" and ns.app.screen or {}
+	local w, h = ns.Screen()
+	local px = tonumber(info.h) or 0
+	local k = px > 0 and h / px or 1
+
+	return { w = w / k, h = h / k, d = ns.Dp(1) / k, left = ns.Cutout() / k }, k
+end
+
+-- Settings of a new grid.
+function Grid.New()
+	local spec = screen()
+	local layout = Grid.Metrics(spec).cols < Grid.ROWS_COLS and "Small" or "Rows"
+
+	return { v = 1, rev = 0, from = "new", layout = layout, cell = CELL, split = 1, shape = "round", gap = 3, opacity = 100, items = Grid.Build(layout),
+		hidden = {}, targetOnly = {}, sets = {}, quick = {}, buttons = {} }
+end
+
+-- Saved data can miss any of it (another version, a hand edit).
+local function fill()
+	local grid = Grid.Data()
+	if not grid then return end
+
+	if not Grid.LAYOUTS[grid.layout] then grid.layout, grid.items = "Rows", nil end
+	for name, value in pairs(Grid.New()) do
+		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Build(grid.layout) or value end
+	end
+end
+Grid.Fill = fill
+ns.Listen("FWT_READY", fill)
+
+-- Item ids are the short names of the layouts; the HUD's elements have their own.
+local ELEMENTS = {
+	wheel = "main", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear", menu = "menu", bags = "bags", pet = "pet",
+	["key:JUMP"] = "jump", ["key:STICK"] = "stick", ["key:CHAT"] = "chat", ["key:MIC"] = "mic",
+}
+-- The app draws these, or takes their touches, and tells the game nothing about them: no "Target only". Nor for the way into the menu.
+local APP_ITEMS = { "stick", "jump", "chat", "shift", "ctrl", "alt", "mic" }
+local APP_KEY = { stick = "STICK", jump = "JUMP", chat = "CHAT", shift = "LATCH", ctrl = "LATCH", alt = "LATCH", mic = "MIC" }
+local MODIFIER = { shift = true, ctrl = true, alt = true }
+Grid.APP_ITEMS, Grid.APP_KEY = APP_ITEMS, APP_KEY
+
+function Grid.CanTarget(id) return not APP_KEY[id] and id ~= "menu" and id ~= "pet" end
+
+function Grid.Square(id)
+	local grid = Grid.Data()
+	local p = grid.items[id]
+
+	return (p and p[7] or grid.shape) == "square"
+end
+
+local function keys()
+	local out = {}
+	for _, key in ipairs(ns.Buttons.keyFrames) do out[key.key] = true end
+
+	return out
+end
+
+local function forms()
+	local n = #ns.Buttons.stanceForms()
+
+	return n >= 2 and n or 0
+end
+
+local PET_CLASS = { HUNTER = true, WARLOCK = true }
+
+-- Whether this character has the button at all. "loose": it can still show (a pet for a class without one), but reserves no place.
+local function present(id, have, n)
+	if APP_KEY[id] then return have[APP_KEY[id]] end
+	if id == "page" then return Grid.Pages() > 1 end
+	if id == "pet" then return PET_CLASS[select(2, UnitClass("player"))] or "loose" end
+	local kind, i = id:match("^(%a+)(%d+)$")
+	if kind == "s" then return tonumber(i) <= Grid.PerPage() end
+	if kind == "st" then return tonumber(i) <= n end
+
+	return true
+end
+
+-- The player frame and the minimap, in pixels.
+local function keepOff(k)
+	local ok, rects = pcall(function() return ns.HudRects and ns.HudRects() end)
+	local out = {}
+	for _, name in ipairs({ "player", "minimap" }) do
+		local r = ok and rects and rects[name]
+		if r and r.l then out[#out + 1] = { r.l / k, r.t / k, r.r / k, r.b / k } end
+	end
+
+	return out
+end
+Grid.KeepOff = keepOff
+
+-- What is on the screen now: { m, k, set = { id = place } }. Worked out from the saved places without changing them, so another
+-- screen and back gives the first arrangement again.
+local live, liveKey
+local function key(grid, n)
+	local w, h = ns.Screen()
+
+	return table.concat({ tostring(grid), grid.rev or 0, w, h, ns.Dp(1), ns.Cutout(), n, #ns.Buttons.keyFrames }, " ")
+end
+
+function Grid.Live()
+	local grid = Grid.Data()
+	if not grid then return nil end
+
+	local n = forms()
+	local now = key(grid, n)
+	if live and liveKey == now then return live end
+
+	local spec, k = screen()
+	spec.cell, spec.split = grid.cell, grid.split
+	local m, have, set, loose = Grid.Metrics(spec), keys(), {}, {}
+	-- More stances than the layout has places for: beside the last one.
+	for i = 1, n do
+		grid.items["st" .. i] = grid.items["st" .. i] or { "R", "B", 7 * UNIT * grid.split, 0, UNIT * grid.split, UNIT * grid.split }
+	end
+	for id, p in pairs(grid.items) do
+		local is = not grid.hidden[id] and present(id, have, n)
+		if is == "loose" then loose[id] = p elseif is then set[id] = { unpack(p) } end
+	end
+	local lost = Grid.Settle(set, m, keepOff(k))
+	live, liveKey = { m = m, k = k, set = set, loose = loose, lost = lost }, now
+
+	return live
+end
+
+-- The nearest free box of a normal button's size around cell a, or beside interact. nil when that size has no room.
+function Grid.Free(a)
+	local now = Grid.Live()
+	local n, main = UNIT * now.m.split, now.set.main and Grid.Abs(now.set.main, now.m)
+	local x, y = a and a.c + 0.5 or main and main.c + main.w / 2 or now.m.cols, a and a.r + 0.5 or main and main.r + main.h / 2 or now.m.rows
+	local box = Grid.Nearest(now.set, { c = x - n / 2, r = y - n / 2, w = n, h = n }, now.m, nil, Grid.KeepOff(now.k))
+
+	return box and box.w == n and box or nil
+end
+
+-- dp drawn less on every side for the gap; the touch area stays the whole place.
+local function padOf(grid, w, h) return math.min(ns.Dp(grid.gap or 0) / 2, math.min(w, h) * 0.2) end
+
+-- Where a button is: { l, t, w, h } its touch place and d its drawn size (UIParent units), shown, target (only with a target), square.
+function Grid.At(id)
+	local grid, now = Grid.Data(), Grid.Live()
+	local p = now.set[id] or now.loose[id]
+	if not p then return { shown = false, l = 0, t = 0, w = 1, h = 1, d = 1 } end
+
+	local l, t, w, h = Grid.Pixels(Grid.Abs(p, now.m), now.m)
+	local k = now.k
+	l, t, w, h = l * k, t * k, w * k, h * k
+
+	return { shown = true, l = l, t = t, w = w, h = h, d = math.min(w, h) - 2 * padOf(grid, w, h), target = Grid.CanTarget(id) and grid.targetOnly[id], square = Grid.Square(id) }
+end
+
+-- An element's or item's spot on the grid; nil while the wheel is active, and then everything goes on as without the grid.
+function ns.GridSpot(id)
+	if not Grid.On() then return nil end
+
+	return Grid.At(ELEMENTS[id] or id:gsub("^quick:", "q"))
+end
+
+function Grid.Opacity() return Grid.On() and (Grid.Data().opacity or 100) / 100 or 1 end
+
+local editing = false
+ns.Listen("FWT_EDIT", function(on) editing = not not on end)
+
+-- Shows, hides or ties a protected button to the target. Out of combat; the game then runs the rule, in combat too. A hidden button
+-- takes no touches. While editing it shows without a target too.
+function Grid.Drive(frame, spot)
+	local rule = not spot.shown and "hide" or spot.target and not editing and ns.Wheel.NO_TARGET_HIDE or "show"
+	RegisterStateDriver(frame, "visibility", rule)
+end
+
+-- Puts one round button there: the frame is the drawn size, so all its art fits, and its touch area reaches over the whole place.
+function Grid.Put(frame, spot, inset, dy)
+	local d, cx, cy = spot.d, spot.l + spot.w / 2, spot.t + spot.h / 2
+	local x, y = (spot.w - d) / 2, (spot.h - d) / 2
+	frame.fgOnGrid = true
+	frame:SetScale(1)
+	frame:SetSize(d, d)
+	frame:ClearAllPoints()
+	frame:SetPoint("CENTER", UIParent, "TOPLEFT", cx, -cy)
+	frame:SetHitRectInsets(-x, -x, -y, -y)
+	ns.Slot.Size(frame, d, inset, dy)
+
+	return -x, -y
+end
+
+-- Back to the wheel: what the wheel's own layout does not set again. Nothing for a button that never was on the grid.
+function ns.GridLeave(frame, driven)
+	if not frame.fgOnGrid then return end
+
+	frame.fgOnGrid = nil
+	frame:SetHitRectInsets(0, 0, 0, 0)
+	frame:SetAlpha(1)
+	if driven then UnregisterStateDriver(frame, "visibility") end
+end
+
+-- The rectangle of the active block of buttons at the bottom right (left, top, right, bottom in UIParent units from the top left):
+-- windows, chat and the menu strip keep clear of it. On the grid only what stands in the right half, below the top quarter.
+function Grid.BlockRect()
+	if not Grid.On() then return ns.Rect("wheel") end
+
+	local now, L, T, R, B = Grid.Live(), nil, nil, nil, nil
+	local m, k = now.m, now.k
+	for _, p in pairs(now.set) do
+		local a = Grid.Abs(p, m)
+		if a.c + a.w / 2 >= m.cols / 2 and a.r + a.h / 2 >= m.rows / 4 then
+			local l, t, w, h = Grid.Pixels(a, m)
+			L, T, R, B = math.min(L or l, l), math.min(T or t, t), math.max(R or 0, l + w), math.max(B or 0, t + h)
+		end
+	end
+	if L then return L * k, T * k, R * k, B * k end
+end
+
+-- For the app: its controls' places. Made when a grid is applied, out of combat, and never while the editor is open. Only "hidden"
+-- of the modifiers follows open windows at any time.
+local published, stamp = nil, 0
+local sheet, covered = false, false
+ns.Listen("FWT_SHEET", function(open) sheet = not not open end)
+
+local function windowOpen()
+	local book, hub = ns.Book, ns.Hub
+
+	return sheet or book and book.IsOpen and book.IsOpen() or hub and hub.IsOpen and hub.IsOpen() or false
+end
+
+function Grid.Publish()
+	if ns.EditMode and ns.EditMode.IsOpen() then return end
+	if not Grid.On() then
+		published = nil
+		return
+	end
+
+	local grid, now, have, items = Grid.Data(), Grid.Live(), keys(), {}
+	local m = now.m
+	for _, id in ipairs(APP_ITEMS) do
+		local p = now.set[id] or grid.items[id]
+		if have[APP_KEY[id]] and p then
+			local l, t, w, h = Grid.Pixels(Grid.Abs(p, m), m)
+			items[#items + 1] = { id = id, x = l / m.w, y = t / m.h, w = w / m.w, h = h / m.h, square = Grid.Square(id) or nil, hidden = not now.set[id] or nil }
+		end
+	end
+	stamp, covered = stamp + 1, false
+	published = { stamp = stamp, gap = grid.gap, opacity = grid.opacity, items = items }
+end
+
+function Grid.AppPlaces()
+	if not published then return nil end
+
+	local open = windowOpen()
+	if open ~= covered then
+		covered, stamp = open, stamp + 1
+		published.stamp = stamp
+		for _, item in ipairs(published.items) do
+			if MODIFIER[item.id] then item.hidden = (open or not Grid.Live().set[item.id]) or nil end
+		end
+	end
+
+	return published
+end

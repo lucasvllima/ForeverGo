@@ -891,7 +891,15 @@ function Link.Add(id)
 	Link.ids[#Link.ids + 1] = id
 end
 
-function Wheel.Shown() return ns.On("wheel") and (ns.Place("wheel") or {}).visible ~= false end
+-- The main button's spot while the grid is active, else nil (ns.GridSpot is the grid's, Grid.lua).
+local function gridSpot(id) return ns.GridSpot and ns.GridSpot(id) end
+
+function Wheel.Shown()
+	local spot = gridSpot("wheel")
+	if spot then return spot.shown and main:IsShown() end
+
+	return ns.On("wheel") and (ns.Place("wheel") or {}).visible ~= false
+end
 
 -- Target Enemy (up-right), Target Friend (down-left): the crossbar's crosshair on the round slot. Clear (down-right):
 -- the Back slot's red exit disc. Each is an Edit Mode element linked to the wheel, under ns.Secure with its own visibility driver.
@@ -911,7 +919,15 @@ function Wheel.TargetOffset(kind)
 	return t.r * math.cos(math.rad(spot)), -t.r * math.sin(math.rad(spot))
 end
 
-local function applyTarget(button, place)
+local function applyTarget(button, place, id)
+	local spot = gridSpot(id)
+	if spot then
+		ns.Grid.Put(button, spot, button.iconInset)
+		button:SetAlpha(ns.Grid.Opacity())
+		return ns.Grid.Drive(button, spot)
+	end
+	if ns.GridLeave then ns.GridLeave(button) end
+
 	local d = ns.Dp(GEO.target.size)
 	button:SetSize(d, d)
 	Slot.Size(button, d, button.iconInset)
@@ -939,7 +955,7 @@ for _, kind in ipairs({ "enemy", "friend", "clear" }) do
 	Link.Add("target:" .. kind)
 	ns.Element({
 		id = "target:" .. kind, name = TARGET_NAMES[kind], frame = button, minScale = 0.6, maxScale = 1.4, link = "wheel",
-		default = { link = "wheel", x = x, y = y, scale = 1, visible = true }, apply = function(place) applyTarget(button, place) end,
+		default = { link = "wheel", x = x, y = y, scale = 1, visible = true }, apply = function(place) applyTarget(button, place, "target:" .. kind) end,
 	})
 end
 Wheel.targets = targets
@@ -996,6 +1012,8 @@ function Wheel.HitAreas(geo, scale)
 end
 
 local function syncHits()
+	if gridSpot("wheel") then return end
+
 	local areas = Wheel.HitAreas(Wheel.GEO, wheelScale())
 	for _, a in ipairs(areas) do
 		if a.frame then
@@ -1053,7 +1071,7 @@ shade.tex:SetVertexColor(0, 0, 0)
 shade.tex:SetAlpha(SHADOW_ALPHA)
 Wheel.shade = shade
 
-local function paintShade() shade.tex:SetShown(not not ns.Get("wheelShadow") and Slot.Atlas(SHADOW_ATLAS)) end
+local function paintShade() shade.tex:SetShown(not gridSpot("wheel") and not not ns.Get("wheelShadow") and Slot.Atlas(SHADOW_ATLAS)) end
 
 header:SetAttribute("_onstate-page", Wheel.PAGE_SNIPPET)
 header:SetAttribute("_onstate-main", Wheel.PAGE_SNIPPET)
@@ -1376,6 +1394,8 @@ paintDots(1)
 local editing, grid = false, false
 
 local function syncDrivers()
+	if gridSpot("wheel") then return end
+
 	local place = ns.Place("wheel") or {}
 	if ns.On("wheel") and place.visible ~= false then
 		UnregisterStateDriver(header, "visibility")
@@ -1401,7 +1421,27 @@ end
 
 local function queueDrivers() ns.AfterCombat("wheel:drivers", syncDrivers) end
 
+-- On the grid only the main button is left of the wheel: same button, same macro and icon, at the grid's place.
+local function applyGrid(spot)
+	header:SetScale(1)
+	UnregisterStateDriver(header, "visibility")
+	header:Show()
+	for _, row in ipairs({ inner, outer, unpack(dots) }) do RegisterStateDriver(row, "visibility", "hide") end
+	paintShade()
+	local x, y = ns.Grid.Put(main, spot)
+	Wheel.mainInsets = { left = x, right = x, top = y, bottom = y }
+	main:SetAlpha(ns.Grid.Opacity())
+	ns.Grid.Drive(main, spot)
+end
+
 local function apply(place)
+	local spot = gridSpot("wheel")
+	if spot then return applyGrid(spot) end
+	if main.fgOnGrid then
+		ns.GridLeave(main, true)
+		main:Show()
+	end
+
 	local point, scale = place.point or "BOTTOMRIGHT", place.scale or 1
 	local x, y = ns.Dp(place.x or 0), ns.Dp(place.y or 0)
 	if point:find("RIGHT") then x = -x end

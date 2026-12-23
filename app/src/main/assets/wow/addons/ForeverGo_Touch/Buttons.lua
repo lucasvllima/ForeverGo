@@ -61,6 +61,23 @@ local function put(frame, place, point)
 	anchor(frame, place)
 end
 
+-- The grid's spot for a button while the grid is active, else nil (Grid.lua).
+local function gridSpot(id) return ns.GridSpot and ns.GridSpot(id) end
+
+-- True when the grid placed it. On the wheel: takes back what the grid left on it, and the caller goes on as ever.
+local function onGrid(frame, id, driven)
+	local spot = gridSpot(id)
+	if not spot then
+		if ns.GridLeave then ns.GridLeave(frame, driven) end
+		return false
+	end
+
+	ns.Grid.Put(frame, spot, frame.iconInset, frame.iconDy)
+	frame:SetAlpha(ns.Grid.Opacity())
+	ns.Grid.Drive(frame, spot)
+	return true
+end
+
 local function linkAdd(id) if ns.Link then ns.Link.Add(id) end end
 
 local function hasAtlas(name)
@@ -89,6 +106,8 @@ local function quickCount() return ns.char and ns.char.quick.n or 0 end
 -- Quick button i's entry (Slotless): ns.char.quick.list[i], one plain table per button; its place is ns.char.layout["quick:i"].
 -- quick.v counts every change (a sync can tell which side is newer).
 local function quickList()
+	if gridSpot("main") then return ns.Grid.Data().quick end
+
 	local q = ns.char and ns.char.quick
 	if not q then return {} end
 
@@ -99,6 +118,7 @@ end
 -- Every quick data change (set, remove, migration): the version for the sync, and saved data not yet on disk (ns.Dirty).
 local function changed()
 	if not ns.char then return end
+	if gridSpot("main") then return ns.Grid.Changed() end
 
 	ns.char.quick.v = (ns.char.quick.v or 0) + 1
 	ns.Dirty(true)
@@ -144,6 +164,8 @@ end
 
 local function applyQuick(i, place)
 	local button = quick[i]
+	if onGrid(button, quickId(i), true) then return end
+
 	sizeSlot(button, ns.Dp(api.QuickGrid().slot))
 	anchor(button, place)
 	button:SetShown(ns.On("quickButtons") and i <= quickCount() and place.visible ~= false)
@@ -169,6 +191,18 @@ local function registerQuick(i)
 	return def
 end
 
+-- After a switch between wheel and grid: every quick button gets that layout's action and place, and the fixed buttons theirs.
+function api.SwitchLayout()
+	for i, button in ipairs(quick) do
+		local grid = gridSpot(quickId(i))
+		if grid or button.fgOnGrid then
+			ns.Slotless.Set(button, quickList()[i])
+			if grid or not quickRegistered[i] then applyQuick(i, { visible = false }) end
+		end
+	end
+	api.ApplyActions()
+end
+
 local function refreshQuick()
 	for i = 1, MAX_QUICK do
 		if quickRegistered[i] then ns.Fire("FWT_LAYOUT", quickId(i)) end
@@ -185,8 +219,37 @@ function api.SetQuickGrid(key, value)
 	refreshQuick()
 end
 
+-- On the grid a quick button is an item of its own: numbers stay with their button, and it takes a free place near cell a (nil: near
+-- interact). place: an exact one, for Undo.
+local function gridQuick(i, entry, place)
+	local grid = ns.Grid.Data()
+	grid.items["q" .. i], grid.quick[i] = place, entry
+	grid.hidden["q" .. i], grid.targetOnly["q" .. i] = nil, nil
+	changed()
+	ns.Slotless.Set(quick[i], entry)
+	applyQuick(i)
+	ns.Fire("FWT_QUICK", i)
+end
+
+local function addGridQuick(entry, a, place)
+	local grid, now = ns.Grid.Data(), ns.Grid.Live()
+	for i = 1, MAX_QUICK do
+		if not grid.items["q" .. i] then
+			local box = not place and ns.Grid.Free(a)
+			if not (place or box) then return false end
+
+			gridQuick(i, entry, place or ns.Grid.Pin(box, now.m))
+			return i
+		end
+	end
+
+	return false
+end
+
 -- A new quick button, holding entry (nil: empty, the hub's "How many" fills it later). Out of combat only.
-function ns.AddQuick(entry)
+function ns.AddQuick(entry, a)
+	if gridSpot("main") then return not InCombatLockdown() and addGridQuick(entry, a) end
+
 	local n = quickCount()
 	if not ns.char or n >= MAX_QUICK or InCombatLockdown() then return false end
 
@@ -202,6 +265,8 @@ end
 
 -- Inverse of a quick-to-wheel move. Put each later entry back at its previous number and preserve its screen position.
 function api.RestoreQuick(i, entry, place)
+	if gridSpot("main") then return not InCombatLockdown() and addGridQuick(entry, nil, place) ~= false end
+
 	if i < 1 or i > quickCount() + 1 or not place then return false end
 	local last = ns.AddQuick()
 	if not last then return false end
@@ -217,6 +282,13 @@ end
 
 -- Removes button i: later buttons renumber down, each keeping its entry and place together, so nothing else moves on screen.
 function ns.RemoveQuick(i)
+	if gridSpot("main") then
+		if InCombatLockdown() or not ns.Grid.Data().items["q" .. tostring(i)] then return false end
+
+		gridQuick(i)
+		return true
+	end
+
 	local n = quickCount()
 	if not ns.char or type(i) ~= "number" or i < 1 or i > n or InCombatLockdown() then return false end
 
@@ -406,7 +478,40 @@ function api.petCondition(wanted, forced)
 	return forced and "show" or "[pet] show; hide"
 end
 
+-- On the grid: the portrait on the left, five by two buttons beside it.
+local function gridPet(spot)
+	local unit = spot.h / 2
+	local d = unit - (spot.h - spot.d)
+	local head = { l = spot.l, t = spot.t + unit / 2, w = unit, h = unit, d = d }
+	ns.Grid.Put(petRoot, head)
+	petRoot:SetAlpha(ns.Grid.Opacity())
+	for i, button in pairs(pet) do
+		local col, row = (i - 1) % 5 + 1, math.floor((i - 1) / 5)
+		sizeSlot(button, d)
+		button:SetHitRectInsets((d - unit) / 2, (d - unit) / 2, (d - unit) / 2, (d - unit) / 2)
+		button:ClearAllPoints()
+		button:SetPoint("CENTER", petRoot, "CENTER", col * unit, (0.5 - row) * unit)
+		button.fgOnGrid = true
+	end
+	petHold:SetSize(unit, unit)
+	petHold:SetShown(not editing)
+	petRing:SetShown(editing or not (ns.char and ns.char.petCollapsed))
+	-- While editing the editor draws the block itself, so an empty ring does not need to show.
+	RegisterStateDriver(petRoot, "visibility", api.petCondition(spot.shown, false))
+end
+
 local function applyPet(place)
+	local spot = gridSpot("pet")
+	if spot then return gridPet(spot) end
+	if ns.GridLeave then
+		ns.GridLeave(petRoot)
+		for _, button in pairs(pet) do
+			local alpha = button:GetAlpha()
+			ns.GridLeave(button)
+			button:SetAlpha(alpha)
+		end
+	end
+
 	local d = ns.Dp(PET.slot)
 	local box = 2 * ns.Dp(PET.r) + d
 	petRoot:SetSize(box, box)
@@ -498,6 +603,8 @@ local function linkedElement(id, name, button, size, spot)
 		id = id, name = name, frame = button, minScale = 0.6, maxScale = 1.4, link = "wheel",
 		default = { link = "wheel", x = spot[1], y = spot[2], scale = 1, visible = true },
 		apply = function(place)
+			if onGrid(button, id, true) then return end
+
 			sizeSlot(button, ns.Dp(size), button.iconInset)
 			put(button, place)
 			button:SetShown(place.visible ~= false)
@@ -1028,6 +1135,20 @@ function api.keyDrift(key, place)
 end
 
 local function applyKey(key, place)
+	local spot = gridSpot("key:" .. key.key)
+	if spot then
+		ns.Grid.Put(key.frame, spot)
+		key.frame:SetHitRectInsets(0, 0, 0, 0)
+		key.frame:SetSize(spot.w, spot.h)
+		key.frame:SetAlpha(ns.Grid.Opacity())
+		if key.face then
+			key.face:SetSize(spot.d, spot.d)
+			Slot.Size(key.face, spot.d, KEY_ICONS[key.key].inset)
+		end
+		return key.frame:SetShown(spot.shown and key.key ~= "LATCH")
+	end
+	if ns.GridLeave then ns.GridLeave(key.frame) end
+
 	local size = ns.Dp(key.size)
 	key.frame:SetSize(size, ns.Dp(key.h))
 	put(key.frame, place)
@@ -1229,16 +1350,36 @@ local function paintStance()
 	end
 end
 
+local STANCE_DRIVER = "[petbattle][vehicleui][overridebar] hide; show"
+
+local function setForm(button, form)
+	button.formIndex = form and form.index
+	button:SetAttribute("spell", form and form.spell)
+end
+
 local function applyStance(place)
 	local forms = api.stanceForms()
+	if gridSpot("st1") then
+		stanceRoot:SetScale(1)
+		stanceRoot.fgOnGrid = true
+		for i, button in ipairs(stance) do
+			setForm(button, forms[i])
+			onGrid(button, "st" .. i)
+		end
+		RegisterStateDriver(stanceRoot, "visibility", STANCE_DRIVER)
+		return paintStance()
+	end
+
+	if ns.GridLeave then
+		for _, button in ipairs(stance) do ns.GridLeave(button, true) end
+	end
 	local d, gap = ns.Dp(STANCE.slot), ns.Grid().gap
 	local n = #forms
 	local long, vertical = math.max(1, n * d + math.max(0, n - 1) * gap), place.vertical
 	stanceRoot:SetSize(vertical and d or long, vertical and long or d)
 	for i, button in ipairs(stance) do
 		local form = forms[i]
-		button.formIndex = form and form.index
-		button:SetAttribute("spell", form and form.spell)
+		setForm(button, form)
 		sizeSlot(button, d)
 		button:ClearAllPoints()
 		local offset = (n - i) * (d + gap)
@@ -1247,7 +1388,7 @@ local function applyStance(place)
 	end
 	put(stanceRoot, place, "BOTTOMRIGHT")
 	local shown = place.visible ~= false and (n >= 2 or editing)
-	RegisterStateDriver(stanceRoot, "visibility", shown and "[petbattle][vehicleui][overridebar] hide; show" or "hide")
+	RegisterStateDriver(stanceRoot, "visibility", shown and STANCE_DRIVER or "hide")
 	paintStance()
 end
 
@@ -1272,6 +1413,7 @@ local own = {}
 local function buttonConfig()
 	local char = ns.char
 	if not char then return {} end
+	if gridSpot("main") then return ns.Grid.Data().buttons end
 	if type(char.buttons) ~= "table" then char.buttons = {} end
 
 	return char.buttons
@@ -1315,11 +1457,17 @@ local function applyAction(id)
 	ns.Fire("FWT_LAYOUT", id)
 end
 
+-- Both layouts keep their own (SwitchLayout).
+function api.ApplyActions()
+	for id in pairs(CUSTOM) do applyAction(id) end
+end
+
 -- cfg nil puts the button's own action back.
 function api.SetButtonAction(id, cfg)
 	if not (CUSTOM[id] and ns.char) then return false end
 
 	buttonConfig()[id] = cfg
+	if gridSpot("main") then ns.Grid.Changed() end
 	ns.Dirty(true)
 	ns.AfterCombat("button:action:" .. id, function() applyAction(id) end)
 

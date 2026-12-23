@@ -7,7 +7,7 @@ local function spell(id) return { kind = "spell", id = id, name = "Spell " .. id
 local sets = {}
 for s = 1, 10 do sets[s] = {} for i = 1, 12 do sets[s][i] = spell(s * 100 + i) end end
 sets[1][5], sets[6][2] = nil, nil
-local ns = world.boot({ char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 1, layout = "Rows", items = {}, sets = sets } } })
+local ns = world.boot({ char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 1, layout = "Rows", sets = sets } } })
 local Bar, Grid = ns.Grid.Bar, ns.Grid
 Bar.Load()
 local header, buttons = Bar.header, Bar.buttons

@@ -431,7 +431,7 @@ function world.boot(spec)
 	GetServerTime = function() return 1000 end
 	ForeverGoAppSettings = { v = 4, stamp = 1, heartbeat = 1000, keysStamp = 3, session = { v = "touch", at = 1000 }, appValues = { touch = true, addonUi = true },
 		screen = screen, keys = spec.keys or KEYS, rects = { stick = { 0, 0.58, 0.38, 1 }, jump = { 0.86, 0.84, 0.9, 0.95 } } }
-	ns = {}
+	SlashCmdList, ns = {}, {}
 	world.ns = ns
 	C_AddOns = { LoadAddOn = function(name)
 		assert(name == "ForeverGo_Touch")
@@ -463,7 +463,7 @@ function world.snapshot(skip)
 			local line = {}
 			for _, p in ipairs(f.points) do line[#line + 1] = ("%s %s %s %.3f %.3f"):format(p[1], tostring(p[2] and p[2].name), p[3], p[4], p[5]) end
 			line[#line + 1] = ("size %s %s scale %s alpha %s shown %s mouse %s"):format(tostring(f.w), tostring(f.h), f.scale, f.alpha, tostring(f.shown), tostring(f.mouse))
-			for _, v in ipairs(rawget(f, "hit") or {}) do line[#line + 1] = ("hit %.3f"):format(v) end
+			for _, v in ipairs(rawget(f, "hit") or { 0, 0, 0, 0 }) do line[#line + 1] = ("hit %.3f"):format(v) end
 			local attrs = {}
 			for k, v in pairs(f.attrs) do if type(v) ~= "table" then attrs[#attrs + 1] = k .. "=" .. tostring(v) end end
 			for k, v in pairs(drivers[f] or {}) do attrs[#attrs + 1] = "driver " .. k .. "=" .. v end

@@ -364,3 +364,64 @@ ns.Listen("FWT_EDIT", function(on) editing = not not on; edge() end)
 ns.Listen("FWT_SETTING", function(key) if key == "lockButtons" or key == "wheelHoldMove" then edge() end end)
 ns.Listen("FWT_PICK", paintAll)
 ns.Listen("ACTIONBAR_SLOT_CHANGED", function() if Grid.On() and not Bar.Own() then showSet() end end)
+
+-- Applying a grid ----------------------------------------------------------------------------------------------------------------
+
+local function applySpells()
+	local on = Grid.On()
+	if not on then
+		if header.fgOnGrid then RegisterStateDriver(header, "visibility", "hide") end
+		return
+	end
+
+	header.fgOnGrid = true
+	RegisterStateDriver(header, "visibility", "show")
+	header:SetAlpha(Grid.Opacity())
+	for i, button in ipairs(Bar.buttons) do
+		local spot = ns.GridSpot("s" .. i)
+		Grid.Put(button, spot)
+		Grid.Drive(button, spot)
+	end
+	local spot = ns.GridSpot("page")
+	Grid.Put(pager, spot)
+	Grid.Drive(pager, spot)
+	Bar.Load()
+	Bar.PaintPager()
+	syncOpen()
+end
+
+-- Everything on its place, for either layout. Each element's own apply asks ns.GridSpot; on the wheel they do what they always did.
+local applied
+local function applyNow()
+	applied = Grid.On() and Grid.Live() or nil
+	applySpells()
+	ns.Buttons.SwitchLayout()
+	for _, def in ipairs(ns.Elements()) do
+		if not def.blizz then ns.Fire("FWT_LAYOUT", def.id) end
+	end
+	Grid.Publish()
+	ns.Fire("FWT_GRID")
+	if ns.BeaconRefresh then ns.BeaconRefresh() end
+end
+
+function Grid.Apply() ns.AfterCombat("grid:apply", applyNow) end
+
+-- "grid" or "wheel". Out of combat only: false and why.
+function Grid.SetMode(mode)
+	if not ns.char then return false, "not loaded" end
+	if InCombatLockdown() then return false, "Switch after combat." end
+	if mode == "grid" and not Grid.Data() then ns.char.grid = Grid.New() end
+
+	ns.char.mode = mode == "grid" and "grid" or nil
+	ns.Dirty(true)
+	Grid.Apply()
+	return true
+end
+
+-- A character on the wheel needs nothing here.
+ns.Listen("FWT_READY", function() if Grid.On() then Grid.Apply() end end)
+-- New stances, another screen: places can move, also those of other buttons.
+local function check() if Grid.On() and Grid.Live() ~= applied then Grid.Apply() end end
+for _, event in ipairs({ "FWT_SCREEN", "UPDATE_SHAPESHIFT_FORMS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, check) end
+-- "Target only" buttons show while editing; the app's places are held back until it ends.
+ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() end end)
