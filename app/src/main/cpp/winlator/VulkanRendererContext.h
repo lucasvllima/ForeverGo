@@ -489,6 +489,7 @@ private:
     bool  importAHBToWinTex(WinTex& wt, AHardwareBuffer* ahb);
     void  cleanupAllAHBCache();
     void  flushDeleteQueue();
+    void  dropImage(AHardwareBuffer* ahb);
     void  destroyWinTex(WinTex& wt);
     void  ensureCursorTex(short w, short h);
     void  cleanupCursorTex();

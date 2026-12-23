@@ -40,6 +40,9 @@ public class WindowManager extends XResourceManager {
 
         default void onUpdateWindowGeometry(Window window, boolean resized) {}
 
+        /** A resized window got a new surface. {@code oldContent} is never drawn again. */
+        default void onReplaceWindowContent(Window window, Drawable oldContent) {}
+
         default void onUpdateWindowAttributes(Window window, Bitmask mask) {}
 
         default void onModifyWindowProperty(Window window, Property property) {}
@@ -204,6 +207,7 @@ public class WindowManager extends XResourceManager {
             Drawable newContent = drawableManager.createDrawable(oldContent.id, width, height, oldContent.visual);
             newContent.setOnDrawListener(() -> triggerOnUpdateWindowContent(window));
             window.setContent(newContent);
+            triggerOnReplaceWindowContent(window, oldContent);
         }
 
         boolean moved = window.getX() != x || window.getY() != y;
@@ -356,6 +360,12 @@ public class WindowManager extends XResourceManager {
     protected void triggerOnUpdateWindowGeometry(Window window, boolean resized) {
         for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
             onWindowModificationListeners.get(i).onUpdateWindowGeometry(window, resized);
+        }
+    }
+
+    private void triggerOnReplaceWindowContent(Window window, Drawable oldContent) {
+        for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
+            onWindowModificationListeners.get(i).onReplaceWindowContent(window, oldContent);
         }
     }
 

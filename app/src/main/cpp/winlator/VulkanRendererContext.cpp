@@ -1348,6 +1348,8 @@ void VulkanRendererContext::renderFrame() {
         std::lock_guard<std::mutex> lk(renderMutex);
 
         if (!deleteQueue.empty()) {
+            // The other frames in flight may still read them. Fences are only reset right before a submit, so none hangs here.
+            for (auto& f:inFlightFences) if (f != VK_NULL_HANDLE) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
             for (auto& wt:deleteQueue) {
                 if (wt.ds  !=VK_NULL_HANDLE) vk_.FreeDescriptorSets(device,winTexPool,1,&wt.ds);
                 if (wt.view!=VK_NULL_HANDLE) vk_.DestroyImageView(device,wt.view,nullptr);
@@ -1786,6 +1788,25 @@ void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* 
     needsRender.store(true); dirtyCV.notify_one();
 }
 
+// Under renderMutex. The game can still present an old image to a window that already has its new size, so the image may
+// have moved to another surface by the time its own one goes.
+void VulkanRendererContext::dropImage(AHardwareBuffer* ahb) {
+    auto cit = ahbImportCache.find(ahb);
+    if (cit == ahbImportCache.end()) return;
+    // A surface that still shows it keeps it, until that one goes too.
+    auto shown = std::find_if(texMap.begin(), texMap.end(), [ahb](const auto& entry) { return entry.second.ahb == ahb; });
+    if (shown != texMap.end()) {
+        auto& theirs = windowAhbs[shown->first];
+        if (std::find(theirs.begin(), theirs.end(), ahb) == theirs.end()) theirs.insert(theirs.begin(), ahb);
+        return;
+    }
+    WinTex deferred = cit->second;
+    deferred.isAHB = false;
+    deleteQueue.push_back(deferred);
+    AHardwareBuffer_release(ahb);
+    ahbImportCache.erase(cit);
+}
+
 void VulkanRendererContext::setRenderList(const int64_t* ids, const int* xs, const int* ys, int count) {
     std::lock_guard<std::mutex> lk(renderMutex);
     renderList.resize(count);
@@ -1808,17 +1829,9 @@ void VulkanRendererContext::removeWindow(int64_t id) {
 
     auto wit = windowAhbs.find(id);
     if (wit != windowAhbs.end()) {
-        for (AHardwareBuffer* ahb : wit->second) {
-            auto cit = ahbImportCache.find(ahb);
-            if (cit != ahbImportCache.end()) {
-                WinTex deferred = cit->second;
-                deferred.isAHB  = false;
-                deleteQueue.push_back(deferred);
-                AHardwareBuffer_release(ahb);
-                ahbImportCache.erase(cit);
-            }
-        }
+        const std::vector<AHardwareBuffer*> images = std::move(wit->second);
         windowAhbs.erase(wit);
+        for (AHardwareBuffer* ahb : images) dropImage(ahb);
     }
 
     renderList.erase(std::remove_if(renderList.begin(),renderList.end(),

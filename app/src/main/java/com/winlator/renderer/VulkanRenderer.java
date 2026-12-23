@@ -598,7 +598,17 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
 
     @Override
     public void onDestroyWindow(Window window) {
-        final long id = did(window.getContent());
+        removeSurface(window.getContent());
+    }
+
+    /** Without this every new size of the game keeps 4 or 5 images for good, and after about 30 no new one fits. */
+    @Override
+    public void onReplaceWindowContent(Window window, Drawable oldContent) {
+        removeSurface(oldContent);
+    }
+
+    private void removeSurface(Drawable content) {
+        final long id = did(content);
         xServerView.queueEvent(() -> {
             synchronized (lock) { if (nativeHandle != 0) nativeRemoveWindow(nativeHandle, id); }
             queueSceneUpdate();
@@ -611,11 +621,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
 
     @Override
     public void onUnmapWindow(Window window) {
-        final long id = did(window.getContent());
-        xServerView.queueEvent(() -> {
-            synchronized (lock) { if (nativeHandle != 0) nativeRemoveWindow(nativeHandle, id); }
-            queueSceneUpdate();
-        });
+        removeSurface(window.getContent());
     }
 
     @Override public void onChangeWindowZOrder(Window window) {
