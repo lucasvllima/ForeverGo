@@ -437,4 +437,19 @@ ns.Listen("FWT_READY", function() if Grid.On() then Grid.Apply() end end)
 local function check() if Grid.On() and Grid.Live() ~= applied then Grid.Apply() end end
 for _, event in ipairs({ "FWT_SCREEN", "UPDATE_SHAPESHIFT_FORMS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, check) end
 -- "Target only" buttons show while editing; the app's places are held back until it ends.
-ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() end end)
+ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() else Grid.Publish() end end)
+
+-- The frame of an item, for its icon.
+function Grid.Frame(id)
+	if id == "main" then return Wheel.main end
+	if id == "page" then return pager end
+	if Wheel.targets[id] then return Wheel.targets[id] end
+
+	local kind, i = id:match("^(%a+)(%d+)$")
+	i = tonumber(i)
+	if kind == "s" then return Bar.buttons[i] end
+	if kind == "q" then return ns.Buttons.quick[i] end
+	if kind == "st" then return ns.Buttons.stance[i] end
+	for _, key in ipairs(ns.Buttons.keyFrames) do if key.key == Grid.APP_KEY[id] then return key.face end end
+	for _, def in ipairs(ns.Elements()) do if def.id == id and id ~= "pet" then return def.frame end end
+end

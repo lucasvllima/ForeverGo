@@ -42,6 +42,9 @@ local LINE_MINOR, LINE_MAJOR, LINE_CENTER = { 1, 1, 1, 0.07 }, { 1, 1, 1, 0.14 }
 local S = { undo = {}, movers = {}, lines = {} }
 local ui
 
+-- The button grid's own view of this editor (GridEdit.lua) while the grid is active; nil with the wheel.
+local function gridView() return ns.GridEdit and ns.Grid.On() and ns.GridEdit or nil end
+
 local function copy(t)
 	if type(t) ~= "table" then return t end
 
@@ -80,7 +83,8 @@ local function draftOf()
 		end
 	end
 
-	return any and { layout = layout, base = base, t = time() } or nil
+	local grid = S.gridDirty and ns.GridEdit.State() or nil
+	return (any or grid) and { layout = layout, base = base, t = time(), grid = grid } or nil
 end
 
 local function dropDraft()
@@ -232,6 +236,7 @@ local function notify()
 	ui.cancel:SetEnabled(dirty)
 	ui.undo:SetEnabled(EM.CanUndo())
 	ui.save:SetEnabled(dirty)
+	if ns.GridEdit then ns.GridEdit.Paint() end
 end
 
 -- The panel sits on the left; it moves right while the selected element sits more under it than under the right one.
@@ -243,7 +248,7 @@ end
 
 -- Undo -----------------------------------------------------------------------------------------------------------------------
 
-local function push(id, kind)
+local function push(id, kind, before)
 	local now = GetTime()
 	local last = S.undo[#S.undo]
 	S.dirty = true
@@ -252,7 +257,7 @@ local function push(id, kind)
 		return
 	end
 
-	S.undo[#S.undo + 1] = { id = id, kind = kind, t = now, before = copy(ns.char.layout[id]) or false }
+	S.undo[#S.undo + 1] = { id = id, kind = kind, t = now, before = before or copy(ns.char.layout[id]) or false }
 	if #S.undo > MAX_UNDO then
 		table.remove(S.undo, 1)
 		S.trimmed = true
@@ -260,14 +265,26 @@ local function push(id, kind)
 	notify()
 end
 
+-- One step for the whole grid: its state before the change. Which layout is active belongs to it.
+function EM.PushGrid(before)
+	S.gridDirty = true
+	push("grid", "grid", before or ns.GridEdit.State())
+end
+
+local syncView
 function EM.Undo()
 	if not S.open then return end
 
 	local step = table.remove(S.undo)
 	if not step then return end
 
-	setRaw(step.id, step.before or nil)
 	S.dirty = #S.undo > 0 or S.trimmed or S.structural or false
+	if step.id == "grid" then
+		ns.GridEdit.Restore(step.before)
+		return syncView()
+	end
+
+	setRaw(step.id, step.before or nil)
 	local def = defOf(step.id)
 	if def then syncMover(def, true) end
 	if ui.box:IsShown() and ui.box.def and ui.box.def.id == step.id then EM.ShowBox(ui.box.def) end
@@ -308,6 +325,8 @@ local function cursor()
 
 	return x / scale, H - y / scale
 end
+
+EM.Cursor = cursor
 
 local function onUpdate(m)
 	local press = S.press
@@ -380,6 +399,10 @@ end
 
 function EM.RefreshAll()
 	if not S.open then return end
+	if gridView() then
+		for _, m in pairs(S.movers) do m:Hide() end
+		return
+	end
 
 	for _, def in ipairs(ns.Elements()) do
 		local m = S.movers[def.id]
@@ -674,8 +697,13 @@ function EM.LayoutGrid()
 		placeLine(acquire(used), color, vertical, offset, thick)
 	end
 
-	add(LINE_CENTER, true, 0, 1.5)
-	add(LINE_CENTER, false, 0, 1.5)
+	if gridView() then
+		for _, line in ipairs(gridView().Lines()) do add(line.color, line.vertical, line.at, 1) end
+		W, H = 0, 0
+	else
+		add(LINE_CENTER, true, 0, 1.5)
+		add(LINE_CENTER, false, 0, 1.5)
+	end
 	for i = 1, math.floor(W / step / 2) do
 		local color = i % 4 == 0 and LINE_MAJOR or LINE_MINOR
 		add(color, true, i * step, 1)
@@ -751,6 +779,10 @@ local function build()
 		if prev then b:SetPoint("RIGHT", prev, "LEFT", -gap, 0) else b:SetPoint("RIGHT", -ns.Dp(BAR_PAD), 0) end
 		ui[key], prev = b, b
 	end
+	if ns.GridEdit then
+		ui.switch = ns.GridEdit.Switch(bar)
+		ui.switch:SetPoint("RIGHT", bar, "LEFT", -gap, 0)
+	end
 	ui.bar = bar
 	ui.box = buildBox()
 	bar:SetScript("OnKeyDown", onKey)
@@ -769,6 +801,7 @@ local function close()
 		ui.box:Hide()
 		ui.box.def = nil
 	end
+	if ns.GridEdit then ns.GridEdit.Show(false) end
 	for _, m in pairs(S.movers) do
 		m:SetScript("OnUpdate", nil)
 		m:Hide()
@@ -787,11 +820,13 @@ local function revert()
 		end
 	end
 	for id, place in pairs(snapshot) do ns.SetPlace(id, place) end
+	if S.gridDirty then ns.GridEdit.Restore(S.gridBefore) end
 end
 
 local function begin()
 	S.open, S.undo, S.dirty, S.trimmed, S.structural, S.press = true, {}, false, false, false, nil
 	S.snapshot = snapshotLayout()
+	S.gridDirty, S.gridBefore = false, ns.GridEdit and ns.GridEdit.State()
 end
 
 local function stop()
@@ -799,6 +834,38 @@ local function stop()
 	S.snapshot = nil
 	close()
 end
+
+-- The draft's grid counts while the grid it was made from is still the saved one.
+local function seal(draft) if draft and draft.grid then draft.gridBase = ns.GridEdit.Base() end end
+
+-- Shows the view of the active layout.
+function syncView()
+	local grid = gridView()
+	ui.bar:SetShown(not grid)
+	ui.bar:EnableKeyboard(not grid)
+	if grid then EM.Deselect() end
+	if ns.GridEdit then
+		ui.switch:Paint()
+		ns.GridEdit.Show(grid ~= nil)
+	end
+	EM.LayoutGrid()
+	EM.RefreshAll()
+	notify()
+end
+
+-- Wheel | Grid. The switch is a change like any other: Undo and Cancel take it back.
+function EM.SetView(mode)
+	if not S.open or (mode == "grid") == ns.Grid.On() then return end
+
+	local before = ns.GridEdit.State()
+	local ok, why = ns.Grid.SetMode(mode)
+	if not ok then return ns.Print(why) end
+
+	EM.PushGrid(before)
+	syncView()
+end
+
+local function leave(back) if back then back() elseif ns.Hub then ns.Hub.Open("layout") end end
 
 -- Edit Mode replaces the settings hub on screen. back runs on Exit in place of reopening the hub's Layout page.
 function EM.Enter(back)
@@ -818,17 +885,17 @@ function EM.Enter(back)
 				S.dirty, S.structural = true, true
 			end
 		end
+		if draft.grid and ns.GridEdit and draft.gridBase == ns.GridEdit.Base() then
+			ns.GridEdit.Restore(draft.grid)
+			S.dirty, S.structural, S.gridDirty = true, true, true
+		end
 	end
 	dropDraft()
 	if ns.Hub then ns.Hub.Close() end
 	ui.root:Show()
-	EM.LayoutGrid()
-	ui.bar:Show()
-	ui.bar:EnableKeyboard(true)
 	ns.SetEditing(true)
 	ns.Fire("FWT_EDIT", true)
-	EM.RefreshAll()
-	notify()
+	syncView()
 end
 
 -- Unsaved work becomes the draft the next Enter resumes; the hub comes back on the Layout page, or Enter's back runs. True
@@ -840,8 +907,9 @@ function EM.Exit()
 	if kept or ns.char.draft then ns.Dirty(true) end
 	ns.char.draft = kept
 	stop()
+	seal(kept)
 	if kept then ns.Print(DRAFT_MSG) end
-	if back then back() elseif ns.Hub then ns.Hub.Open("layout") end
+	leave(back)
 
 	return kept and true or false
 end
@@ -879,7 +947,8 @@ end
 
 function EM.Save()
 	if not S.open then return end
-	if ns.Wheel and ns.Wheel.HitAreas and ns.Wheel.Shown() then
+	local grid = gridView()
+	if not grid and ns.Wheel and ns.Wheel.HitAreas and ns.Wheel.Shown() then
 		local _, overlap = ns.Wheel.HitAreas(ns.Wheel.GEO, ns.Place("wheel").scale or 1)
 		if overlap then return ns.Print(overlap) end
 	end
@@ -887,6 +956,13 @@ function EM.Save()
 	local moved = handOff()
 	dropDraft()
 	writeIndex()
+	-- The grid's view closes: its places reach the app at once, without a reload.
+	if grid then
+		S.snapshot = nil
+		close()
+		return leave(S.back)
+	end
+
 	begin()
 	notify()
 	-- The app reads the keys from SavedVariables, which the client writes only on a reload or logout.
@@ -896,10 +972,16 @@ end
 function EM.Discard()
 	if not S.open then return end
 
+	local grid = gridView()
+	if grid then
+		stop()
+		return leave(S.back)
+	end
+
 	revert()
 	begin()
 	EM.Deselect()
-	EM.RefreshAll()
+	syncView()
 end
 
 function EM.Cancel()
@@ -919,11 +1001,13 @@ end
 ns.Listen("PLAYER_REGEN_DISABLED", function()
 	if not S.open then return end
 
+	if ns.GridEdit then ns.GridEdit.EndDrag() end
 	-- An untouched session leaves no draft.
 	if S.dirty then ns.char.draft = draftOf() end
 	if ns.char.draft then ns.Dirty(true) end
 	S.resume = true
 	stop()
+	seal(ns.char.draft)
 end)
 
 ns.Listen("PLAYER_REGEN_ENABLED", function()
@@ -934,7 +1018,7 @@ ns.Listen("PLAYER_REGEN_ENABLED", function()
 end)
 
 ns.Listen("FWT_LAYOUT", function(id)
-	if not S.open or S.press then return end
+	if not S.open or S.press or gridView() then return end
 
 	-- Quick buttons come and go outside Edit Mode too (a spell dropped on the screen, the Buttons page).
 	local def = defOf(id)

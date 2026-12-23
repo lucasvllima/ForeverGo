@@ -22,6 +22,7 @@ local M = {}
 local VERBS = {}
 for verb in ("Set Get Is Has Create Clear Register Unregister Enable Disable Add Remove Play Stop Raise Lower Lock Unlock Update Init Reset Insert"):gmatch("%S+") do VERBS[verb] = true end
 local meta = { __index = function(t, k)
+	if k == "GetStringWidth" and rawget(t, "kind") ~= "FontString" then return nil end
 	local method = M[k]
 	if not method then
 		if type(k) ~= "string" or not VERBS[k:match("^%u%l+") or ""] then return nil end
@@ -146,9 +147,16 @@ function M:IsMouseOver()
 	return l ~= nil and world.mouse[1] >= l and world.mouse[1] <= r and world.mouse[2] >= t and world.mouse[2] <= b
 end
 function M:GetMousePosition() return world.mouse[1] / W, 1 - world.mouse[2] / H end
-function M:GetFrameStrata() return rawget(self, "strata") or "MEDIUM" end
+-- Both come from the parent unless set.
+function M:GetFrameStrata()
+	local parent = rawget(self, "parent")
+	return rawget(self, "strata") or parent and parent:GetFrameStrata() or "MEDIUM"
+end
 function M:SetFrameStrata(s) self.strata = s end
-function M:GetFrameLevel() return rawget(self, "level") or 1 end
+function M:GetFrameLevel()
+	local parent = rawget(self, "parent")
+	return rawget(self, "level") or parent and parent:GetFrameLevel() + 1 or 0
+end
 function M:SetFrameLevel(l) self.level = l end
 function M:SetID(id) self.id = id end
 function M:GetID() return rawget(self, "id") or 0 end
@@ -469,7 +477,7 @@ end
 function world.snapshot(skip)
 	local out = {}
 	for _, f in ipairs(frames) do
-		local name = f.name
+		local name = type(f.name) == "string" and f.name
 		if name and not (skip and skip(name)) then
 			local line = {}
 			for _, p in ipairs(f.points) do line[#line + 1] = ("%s %s %s %.3f %.3f"):format(p[1], tostring(p[2] and p[2].name), p[3], p[4], p[5]) end

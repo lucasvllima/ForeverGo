@@ -1310,6 +1310,7 @@ local STANCE = { slot = 30, max = 10, chatH = 48, cluster = 16 }
 local stanceRoot = CreateFrame("Frame", "ForeverywhereTouchStance", ns.Secure, "SecureHandlerStateTemplate")
 stanceRoot:SetSize(1, 1)
 local stance = {}
+api.stance = stance
 api.stance, api.stanceRoot = stance, stanceRoot
 
 for i = 1, STANCE.max do
