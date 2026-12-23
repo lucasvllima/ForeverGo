@@ -279,7 +279,15 @@ local function disc(parent, layer, color, alpha, sub)
 	mask:SetTexture(ROUND_FILE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	mask:SetAllPoints(t)
 	t:AddMaskTexture(mask)
+	t.mask = mask
 	return t
+end
+
+local function setSquare(t, square)
+	if not t or not t.square == not square then return end
+
+	t.square = square
+	if square then t:RemoveMaskTexture(t.mask) else t:AddMaskTexture(t.mask) end
 end
 
 local function text(parent, value, font)
@@ -519,6 +527,7 @@ local function drag()
 		press.moved = true
 		local s = Grid.At(press.id)
 		ui.ghost:SetSize(s.d, s.d)
+		Slot.Shape(ui.ghost, s.square)
 		Slot.Size(ui.ghost, s.d)
 		GE.PaintIcon(ui.ghost.icon, press.id)
 		ui.ghost:Show()
@@ -793,6 +802,7 @@ local function paintTool()
 
 	local p, grid = Grid.Live().set[id], Grid.Data()
 	GE.PaintIcon(t.pic.icon, id)
+	Slot.Shape(t.pic, Grid.Square(id))
 	t.pic:SetShown(t.pic.icon:IsShown())
 	t.title:SetText(nameOf(id))
 	t.size.Paint(("%d×%d"):format(p[5], p[6]), GE.CanGrow(id, -1), GE.CanGrow(id, 1))
@@ -864,6 +874,7 @@ local function paintStandins()
 			f:SetSize(id == "pet" and s.w or s.d, id == "pet" and s.h or s.d)
 			f:ClearAllPoints()
 			f:SetPoint("CENTER", UIParent, "TOPLEFT", s.l + s.w / 2, -(s.t + s.h / 2))
+			for _, t in ipairs({ f.edge, f.fill }) do setSquare(t, s.square) end
 			f:SetAlpha(Grid.Opacity())
 			if f.knob then f.knob:SetSize(s.d * 0.34, s.d * 0.34) end
 		end

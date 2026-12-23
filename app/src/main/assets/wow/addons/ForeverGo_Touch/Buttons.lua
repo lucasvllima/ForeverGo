@@ -497,11 +497,12 @@ end
 local function gridPet(spot)
 	local unit = spot.h / 2
 	local d = unit - (spot.h - spot.d)
-	local head = { l = spot.l, t = spot.t + unit / 2, w = unit, h = unit, d = d }
+	local head = { l = spot.l, t = spot.t + unit / 2, w = unit, h = unit, d = d, square = spot.square }
 	ns.Grid.Put(petRoot, head)
 	petRoot:SetAlpha(ns.Grid.Opacity())
 	for i, button in pairs(pet) do
 		local col, row = (i - 1) % 5 + 1, math.floor((i - 1) / 5)
+		Slot.Shape(button, spot.square)
 		sizeSlot(button, d)
 		button:SetHitRectInsets((d - unit) / 2, (d - unit) / 2, (d - unit) / 2, (d - unit) / 2)
 		button:ClearAllPoints()
@@ -1170,12 +1171,16 @@ local function applyKey(key, place)
 		key.frame:SetSize(spot.w, spot.h)
 		key.frame:SetAlpha(ns.Grid.Opacity())
 		if key.face then
+			Slot.Shape(key.face, spot.square)
 			key.face:SetSize(spot.d, spot.d)
 			Slot.Size(key.face, spot.d, KEY_ICONS[key.key].inset)
 		end
 		return key.frame:SetShown(spot.shown and key.key ~= "LATCH")
 	end
-	if ns.GridLeave then ns.GridLeave(key.frame) end
+	if ns.GridLeave then
+		ns.GridLeave(key.frame)
+		if key.face then Slot.Shape(key.face, false) end
+	end
 
 	local size = ns.Dp(key.size)
 	key.frame:SetSize(size, ns.Dp(key.h))

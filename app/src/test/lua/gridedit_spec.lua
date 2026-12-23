@@ -185,6 +185,7 @@ assert(ns.char.grid.gap == 2 and ns.char.grid.opacity == 90)
 assert(style.shape.a.edge.color[1] == 0.49 and style.shape.b.edge.color[1] == 0.49, "mixed: neither is lit")
 press(style.shape.b)
 assert(Grid.Square("s3") and Grid.Square("stick") and style.shape.b.edge.color[1] == 1, "all square")
+assert(ui.standins.stick.edge.square and ui.standins.shift.fill.square, "the stand-ins too")
 press(ui.bar.undo)
 assert(not Grid.Square("s3") and Grid.Square("s15"), "undo brings the mix back")
 

@@ -41,14 +41,30 @@ local SLOT_FX = {
 	reticle = { base = "gamepad-actionbar-circleslot-aoetarget", mask = "gamepad-actionbar-circleslot-aoetarget-mask", glow = "gamepad-actionbar-targeting-overlayglow" },
 	autocast = { corners = "gamepad-actionbar-circleslot-petautocastcorners", mask = "gamepad-actionbar-circleslot-petautocast-mask", shine = "gamepad-actionbar-petautocast-ants" },
 }
+-- SetShapeToSquare / SetSquareCastingTextures: the same regions with the square crossbar art, for square buttons on the grid.
+local SQUARE_ART = {
+	normal = "gamepad-actionbar-squareslot-border-normal", pushed = "gamepad-actionbar-squareslot-border-pressed",
+	hover = "gamepad-actionbar-squareslot-border-hover", selected = "gamepad-actionbar-squareslot-border-selected",
+	equipped = "UI-HUD-ActionBar-IconFrame-Border", shadow = "gamepad-actionbar-squareslot-dropshadow", mask = "SquareMask",
+}
+local SQUARE_CAST = setmetatable({
+	glow = "gamepad-actionbar-squareslot-casting", channelGlow = "gamepad-actionbar-squareslot-channel", endMask = "gamepad-actionbar-squareslot-castend-mask",
+}, { __index = SLOT_CAST })
+local SQUARE_FX = {
+	interrupt = { base = "gamepad-actionbar-squareslot-interrupt", mask = "gamepad-actionbar-squareslot-interrupt_mask", glow = SLOT_FX.interrupt.glow },
+	reticle = { base = "gamepad-actionbar-squareslot-aoetarget", mask = "gamepad-actionbar-squareslot-aoetarget-mask", glow = SLOT_FX.reticle.glow },
+	autocast = { corners = "gamepad-actionbar-squareslot-petautocastcorners", mask = "gamepad-actionbar-squareslot-petautocast-mask", shine = SLOT_FX.autocast.shine },
+}
+local SQUARE_FILL_MASK, PLAIN = "UI-HUD-ActionBar-IconFrame-Mask", [[Interface\Buttons\WHITE8X8]]
 -- ApplyGamepadInterruptAnchorPoints (circle 3 / 3), ApplyGamepadAOETargetAnchorPoints (7 / 5), SetShapeToCircle corners 3,
 -- UpdateAutoCastAnchors collapsed 2: fixed units at every size, as native.
+-- Square: interrupt 1 / 4, corners 4.
 local INTERRUPT_IN, INTERRUPT_MASK_OUT, RETICLE_GLOW_OUT, RETICLE_MASK_OUT, AUTOCAST_IN, AUTOCAST_MASK_OUT = 3, 3, 7, 5, 3, 2
 -- MainActionBarFrame's attack Flash: centred, scale 1.5 on the circle mask, ATTACK_BUTTON_FLASH_TIME on and off.
 local FLASH_ATLAS, FLASH_OUT, FLASH_TIME = "UI-HUD-ActionBar-IconFrame-Flash", -7.5, 0.4
 -- The RangeIndicator: 32 x 10 natively, centre +10, +10 of the 30-unit slot; drawn 1.5x (board phone40).
 local DOT_W, DOT_H, DOT_XY, DOT_SCALE = 48, 15, 10, 1.5
-local skinned, fxOk = {}, {}
+local skinned, fxOk, squareOk = {}, {}, {}
 
 local Slot = {}
 ns.Slot = Slot
@@ -70,11 +86,13 @@ end
 
 Slot.Atlas = atlasOk
 
-local native, castNative
+local native, castNative, squareNative
 function Slot.Native()
 	if native == nil then
 		native, castNative = allAtlases(SLOT_ART), allAtlases(SLOT_CAST)
 		for key, list in pairs(SLOT_FX) do fxOk[key] = native and allAtlases(list) end
+		squareNative = native and allAtlases(SQUARE_ART)
+		for key, list in pairs(SQUARE_FX) do squareOk[key] = squareNative and allAtlases(list) end
 	end
 
 	return native
@@ -177,6 +195,14 @@ function Slot.Skin(owner, icon)
 	return s
 end
 
+-- The frame: normal or pressed. Without the square art a square button has none.
+local function frameArt(s)
+	if not Slot.Native() or s.square and not squareNative then return end
+
+	local art = s.square and SQUARE_ART or SLOT_ART
+	s.border:SetAtlas(s.down and art.pushed or art.normal)
+end
+
 -- The box only: everything else hangs off it, so a press (in combat too) re-points one texture.
 local function place(s)
 	local u = s.d / SLOT_UNITS
@@ -219,7 +245,7 @@ function Slot.Press(owner, down)
 
 	s.down = down
 	place(s)
-	if Slot.Native() then s.border:SetAtlas(down and SLOT_ART.pushed or SLOT_ART.normal) end
+	frameArt(s)
 end
 
 function Slot.Selected(owner, on)
@@ -269,38 +295,48 @@ function Slot.Cooldown(owner, cooldown, units, swipe, bling)
 	if not (s and cooldown) then return end
 
 	hang(s, cooldown, s.icon, units, true)
+	s.swipes = s.swipes or {}
+	s.swipes[cooldown] = swipe and 0 or 0.17
 	if cooldown.SetSwipeTexture then cooldown:SetSwipeTexture(MASK_FILE) end
 	if swipe and cooldown.SetSwipeColor then cooldown:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end
 	if cooldown.SetDrawBling then cooldown:SetDrawBling(not not bling) end
 end
 
 -- castingAnimData, circle: collapsed (30) glow and fill -6, fill mask -6, end mask +2; expanded (38) -8, -8, -6, +3. Other
--- sizes follow the line through both.
-function Slot.CastOffsets(w)
+-- sizes follow the line through both. Square: collapsed (32) -4, -4, +10, +11; expanded (40) -6, -6, +10, +17, and a larger one
+-- keeps the expanded one's shares.
+function Slot.CastOffsets(w, square)
+	if square then
+		local t = (w - 32) / 8
+		local glow = math.max(-4 - 2 * t, -0.15 * w)
+		return glow, glow, 10, math.min(11 + 6 * t, 0.425 * w)
+	end
+
 	local t = (w - 30) / 8
 
 	return -6 - 2 * t, -6 - 2 * t, -6, 2 + t
 end
 
-local function circleCastTextures(button, channel)
-	local anim = button.SpellCastAnimFrame
+local function castTextures(button, channel, square)
+	local anim, art = button.SpellCastAnimFrame, square and SQUARE_CAST or SLOT_CAST
 	local fill, burst = anim.Fill, anim.EndBurst
-	fill.FillMask:SetAtlas(SLOT_ART.mask)
-	burst.EndMask:SetAtlas(SLOT_CAST.endMask)
-	fill.InnerGlowTexture:SetAtlas(channel and SLOT_CAST.channelGlow or SLOT_CAST.glow, true)
-	fill.CastFill:SetAtlas(channel and SLOT_CAST.channelFill or SLOT_CAST.fill)
-	burst.GlowRing:SetAtlas(channel and SLOT_CAST.channelDone or SLOT_CAST.done)
+	fill.FillMask:SetAtlas(square and SQUARE_FILL_MASK or SLOT_ART.mask)
+	burst.EndMask:SetAtlas(art.endMask)
+	fill.InnerGlowTexture:SetAtlas(channel and art.channelGlow or art.glow, true)
+	fill.CastFill:SetAtlas(channel and art.channelFill or art.fill)
+	burst.GlowRing:SetAtlas(channel and art.channelDone or art.done)
 end
 
--- GamepadActionBarButtonMixin:SetCircleCastingTextures (a plain call: it reads SpellCastAnimFrame only) +
+-- GamepadActionBarButtonMixin:SetCircleCastingTextures or SetSquareCastingTextures (a plain call: it reads SpellCastAnimFrame only) +
 -- UpdateCastingAnimSizeAndPositioning on our own button's cast frame, after SetupAnimAtlases put the square art back.
 local function castArt(button, channel)
-	local mixin = GamepadActionBarButtonMixin
-	if not (mixin and mixin.SetCircleCastingTextures and pcall(mixin.SetCircleCastingTextures, button, channel)) then circleCastTextures(button, channel) end
+	local s, mixin = rawget(button, "fwtSlot"), GamepadActionBarButtonMixin
+	local set = mixin and (s.square and mixin.SetSquareCastingTextures or not s.square and mixin.SetCircleCastingTextures)
+	if not (set and pcall(set, button, channel)) then castTextures(button, channel, s.square) end
 	local anim = button.SpellCastAnimFrame
 	local fill, burst = anim.Fill, anim.EndBurst
 	local w = button:GetWidth()
-	local glow, cast, mask, done = Slot.CastOffsets(w)
+	local glow, cast, mask, done = Slot.CastOffsets(w, s.square)
 	local from = channel and w or -w
 	fill.InnerGlowTexture:SetPoint("CENTER", button)
 	fill.InnerGlowTexture:SetSize(w + glow, w + glow)
@@ -314,25 +350,25 @@ local function castArt(button, channel)
 	burst.EndMask:SetSize(w + done, w + done)
 end
 
--- SetShapeToCircle + ApplyGamepadInterruptAnchorPoints: the round interrupt flash.
+-- SetShapeToCircle or SetShapeToSquare + ApplyGamepadInterruptAnchorPoints: the interrupt flash.
 local function interruptArt(s, display)
-	local fx = SLOT_FX.interrupt
+	local fx = (s.square and SQUARE_FX or SLOT_FX).interrupt
 	local base, highlight = display.Base, display.Highlight
 	base.Base:SetAtlas(fx.base)
 	highlight.Mask:SetAtlas(fx.mask)
 	highlight.HighlightTexture:SetAtlas(fx.glow)
 	base.Base:ClearAllPoints()
 	base.Base:SetAllPoints(base)
-	inset(base, display, INTERRUPT_IN)
+	inset(base, display, s.square and 1 or INTERRUPT_IN)
 	highlight:ClearAllPoints()
 	highlight:SetAllPoints(display)
-	outset(highlight.Mask, highlight, INTERRUPT_MASK_OUT)
+	outset(highlight.Mask, highlight, s.square and 4 or INTERRUPT_MASK_OUT)
 	s.interrupt = true
 end
 
--- SetShapeToCircle + ApplyGamepadAOETargetAnchorPoints (a plain call: it reads TargetReticleAnimFrame only).
+-- SetShapeToCircle or SetShapeToSquare + ApplyGamepadAOETargetAnchorPoints (a plain call: it reads TargetReticleAnimFrame only).
 local function reticleArt(button, reticle)
-	local fx = SLOT_FX.reticle
+	local fx = (rawget(button, "fwtSlot").square and SQUARE_FX or SLOT_FX).reticle
 	reticle.Base:SetAtlas(fx.base)
 	reticle.Mask:SetAtlas(fx.mask)
 	reticle.Highlight:SetAtlas(fx.glow)
@@ -347,11 +383,11 @@ local function reticleArt(button, reticle)
 	outset(reticle.Mask, reticle, RETICLE_MASK_OUT)
 end
 
--- SetShapeToCircle corners, UpdateAutoCastAnchors (collapsed), OnLoad's radial ants.
-local function autocastArt(overlay)
-	local fx = SLOT_FX.autocast
+-- The shape's corners, UpdateAutoCastAnchors (collapsed), OnLoad's radial ants.
+local function autocastArt(overlay, square)
+	local fx = (square and SQUARE_FX or SLOT_FX).autocast
 	overlay.Corners:SetAtlas(fx.corners)
-	inset(overlay.Corners, overlay, AUTOCAST_IN)
+	inset(overlay.Corners, overlay, square and 4 or AUTOCAST_IN)
 	overlay.Mask:SetAtlas(fx.mask)
 	outset(overlay.Mask, overlay, AUTOCAST_MASK_OUT)
 	overlay.Shine:SetAtlas(fx.shine)
@@ -374,6 +410,7 @@ function Slot.SkinAction(button)
 	if button.IconMask then icon:RemoveMaskTexture(button.IconMask) end
 	icon:SetTexCoord(0, 1, 0, 1)
 	local s = Slot.Skin(button, icon)
+	s.action = true
 	if hotkey then
 		hotkey:SetSize(DOT_W, DOT_H)
 		hotkey:SetJustifyH("CENTER")
@@ -419,6 +456,39 @@ function Slot.SkinAction(button)
 	skinned[#skinned + 1] = button
 
 	return s
+end
+
+-- Square or round, out of combat. A button that never was square is not touched. Its place, press and cooldown stay as they are.
+function Slot.Shape(owner, square)
+	local s = rawget(owner, "fwtSlot")
+	square = square and true or nil
+	if not s or s.square == square then return end
+
+	s.square = square
+	local art = square and SQUARE_ART or SLOT_ART
+	s.border:SetShown(not square or squareNative)
+	frameArt(s)
+	if squareNative then
+		s.mask:SetAtlas(art.mask, false, nil, nil, CLAMP, CLAMP)
+		s.shadow:SetAtlas(art.shadow)
+		s.selected:SetAtlas(art.selected)
+		s.hover:SetAtlas(art.hover)
+	elseif native and not square then
+		s.mask:SetAtlas(art.mask, false, nil, nil, CLAMP, CLAMP)
+	else
+		s.mask:SetTexture(square and PLAIN or MASK_FILE, CLAMP, CLAMP)
+	end
+	for cooldown, red in pairs(s.swipes or {}) do
+		if cooldown.SetSwipeTexture then cooldown:SetSwipeTexture(square and PLAIN or MASK_FILE, red, 0, 0, SWIPE_ALPHA) end
+	end
+	if not (s.action and squareNative) then return end
+
+	if owner.Border then owner.Border:SetAtlas(art.equipped) end
+	if owner.CheckedTexture then owner.CheckedTexture:SetAtlas(art.selected) end
+	if owner.SpellHighlightTexture then owner.SpellHighlightTexture:SetAtlas(art.hover) end
+	if fxOk.interrupt and squareOk.interrupt and owner.InterruptDisplay then interruptArt(s, owner.InterruptDisplay) end
+	if fxOk.reticle and squareOk.reticle and owner.TargetReticleAnimFrame then reticleArt(owner, owner.TargetReticleAnimFrame) end
+	if fxOk.autocast and squareOk.autocast and owner.AutoCastOverlay then autocastArt(owner.AutoCastOverlay, square) end
 end
 
 -- GamepadActionBarMixin:OnEvent: a new soft enemy can make a spell usable.
