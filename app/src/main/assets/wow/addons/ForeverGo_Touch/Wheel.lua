@@ -516,7 +516,7 @@ local SHADOW_ATLAS, SHADOW_ALPHA, SHADOW_EDGE = "shop-toast-token-glow", 0.65, 0
 local TARGET_ART = { enemy = "gamepad-targeting-hostile", friend = "gamepad-targeting-friendly" }
 local BACK_ATLAS, BACK_OUT = "128-redbutton-exit", -6 / 30
 
-local Wheel = { GEO = GEO, LIMITS = LIMITS, DEFAULTS = DEFAULTS, PAGE_BARS = PAGE_BARS, CTX_MACRO = CTX_MACRO, CTX_DRIVER = CTX_DRIVER, MAIN_DRIVER = MAIN_DRIVER }
+local Wheel = { DOT_COLORS = DOT_COLORS, EMPTY_ALPHA = EMPTY_ALPHA, GEO = GEO, LIMITS = LIMITS, DEFAULTS = DEFAULTS, PAGE_BARS = PAGE_BARS, CTX_MACRO = CTX_MACRO, CTX_DRIVER = CTX_DRIVER, MAIN_DRIVER = MAIN_DRIVER }
 ns.Wheel = Wheel
 
 -- Positions in units from the header's bottom-left (a square box), for a dp -> units function.
@@ -643,6 +643,7 @@ end
 
 -- Visibility drivers for the inner and outer arcs: each one can hide while nothing is targeted.
 local NO_TARGET_HIDE = "[@target,exists] show; hide"
+Wheel.NO_TARGET_HIDE = NO_TARGET_HIDE
 
 function Wheel.Drivers(hideInner, hideOuter, force)
 	if force then return "show", "show" end
@@ -658,8 +659,8 @@ function Wheel.Context(attacking) return attacking and "attack" or "target" end
 -- game's own: the buttons use its slots (type "action"), read only. "ap" then "own" are set last, for the insecure display.
 local fixed = {}
 for page, bar in pairs(PAGE_BARS) do fixed[#fixed + 1] = ("if page == %d then ap = %d end"):format(page, bar) end
-Wheel.PAGE_SNIPPET = [[
-local page = tonumber(self:GetAttribute("state-page")) or 1
+-- The grid (GridButtons.lua) asks the same for its pages.
+Wheel.SET_SNIPPET = [[
 local ap, own = nil, true
 if page == 1 then
 	if HasVehicleActionBar() then ap, own = GetVehicleBarIndex(), false
@@ -668,7 +669,10 @@ if page == 1 then
 	elseif HasBonusActionBar() and GetActionBarPage() == 1 then ap = GetBonusBarIndex()
 	else ap = GetActionBarPage() end
 end
-]] .. table.concat(fixed, "\n") .. ([[
+]] .. table.concat(fixed, "\n")
+Wheel.PAGE_SNIPPET = [[
+local page = tonumber(self:GetAttribute("state-page")) or 1
+]] .. Wheel.SET_SNIPPET .. ([[
 
 if ap > %d then own = false end
 for i = 1, %d do
@@ -787,15 +791,20 @@ local function turnParts(...)
 	return parts
 end
 
+-- All that slides on a page turn of an action button (Slotless.Make).
+function Wheel.TurnParts(button)
+	local s, overlay = rawget(button, "fwtSlot"), button.TextOverlayContainer
+
+	return turnParts(s.shadow, s.backdrop, s.icon, s.mask, s.border, s.selected, s.hover, s.dot, button.Count or (overlay and overlay.Count),
+		button.Name, button.Border, button.CheckedTexture, button.SpellHighlightTexture, button.Flash, button.cooldown, button.chargeCooldown, button.lossOfControlCooldown)
+end
+
 for i = 1, SLOTS do
 	-- Left button only (Slotless.Make): the overlay's hold is a right click (tooltip), which must not cast.
 	local button = ns.Slotless.Make("ForeverywhereTouchWheel" .. i, i <= INNER_SLOTS and inner or outer, function(_, entry) Wheel.SetEntry(Wheel.Ap(), i, entry) end, true)
 	button.fwtIndex = i
 	button:SetAttribute("fgindex", i)
-	local s = rawget(button, "fwtSlot")
-	local overlay = button.TextOverlayContainer
-	button.fwtTurn = turnParts(s.shadow, s.backdrop, s.icon, s.mask, s.border, s.selected, s.hover, s.dot, button.Count or (overlay and overlay.Count),
-		button.Name, button.Border, button.CheckedTexture, button.SpellHighlightTexture, button.Flash, button.cooldown, button.chargeCooldown, button.lossOfControlCooldown)
+	button.fwtTurn = Wheel.TurnParts(button)
 	header:SetFrameRef("b" .. i, button)
 	SecureHandlerSetFrameRef(button, "wheel", header)
 	button:SetAttribute("_onmousedown", Wheel.PRESS_SNIPPET)

@@ -252,3 +252,20 @@ function Grid.Build(name)
 
 	return set
 end
+
+-- State ------------------------------------------------------------------------------------------------------------------------
+-- ns.char.grid = { v, rev, from, layout, cell, split, shape, gap, opacity, items = { id = place }, hidden = { id = true },
+-- targetOnly = { id = true }, sets (as wheelSets), quick = { [i] = entry }, buttons }. rev counts the changes.
+
+function Grid.Data() return ns.char and type(ns.char.grid) == "table" and ns.char.grid or nil end
+function Grid.On() return Grid.Data() ~= nil and ns.char.mode == "grid" end
+
+function Grid.Changed()
+	local grid = Grid.Data()
+	grid.rev = (grid.rev or 0) + 1
+	ns.Dirty(true)
+end
+
+-- Spell buttons per page, and the pages: 48 spells in all.
+function Grid.PerPage() return Grid.LAYOUTS[(Grid.Data() or {}).layout or "Rows"].spells end
+function Grid.Pages() return 48 / Grid.PerPage() end

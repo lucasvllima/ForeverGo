@@ -12,6 +12,7 @@ Slotless.lua
 Wheel.lua
 Context.lua
 Buttons.lua
+GridButtons.lua
 GoActions.lua
 Actions.lua
 Spellbook.lua
