@@ -419,6 +419,111 @@ fire("FWT_SETTING", "wheel")
 assert(v2decode(strip()).payload[1] == 0, "hidden wheel has no Use area")
 ns.Wheel = nil
 
+-- The grid: flag 8, and the places of the app's controls in parts after a change, then one part again. Reads them the way
+-- GridLayout.kt does: count, gap, opacity, then 9 bytes a control.
+reset({})
+local function tick(n) for _ = 1, n or 1 do if stripFrame.scripts.OnUpdate then stripFrame.scripts.OnUpdate(stripFrame, 0.016) end end end
+local function receive()
+	local first = v2decode(strip())
+	local parts, count = {}, first.count
+	for _ = 1, count do
+		local f = v2decode(strip())
+		assert(f.count == count and f.seq == first.seq, "one message")
+		parts[f.index + 1] = f.payload
+		tick()
+	end
+	local bytes = {}
+	for i = 1, count do for _, x in ipairs(assert(parts[i], "part " .. i)) do bytes[#bytes + 1] = x end end
+
+	return bytes
+end
+ns.Grid = function() end
+fire("FWT_SETTING", "grid")
+assert(v2decode(strip()).payload[1] == 0 and stripFrame.scripts.OnUpdate == nil, "the old canvas function is no grid")
+local places
+ns.Grid = { AppPlaces = function() return places end }
+fire("FWT_SETTING", "grid")
+assert(v2decode(strip()).payload[1] == 0 and v2decode(strip()).count == 1, "wheel active: as before")
+
+local function item(id, x, y, w, h, square, hidden) return { id = id, x = x, y = y, w = w, h = h, square = square, hidden = hidden } end
+places = { stamp = 1, gap = 5, opacity = 60, items = {
+	item("stick", 0.02, 0.6, 0.24, 0.38), item("jump", 0.8, 0.86, 0.06, 0.12, true), item("chat", 0.26, 0.86, 0.06, 0.12),
+	item("shift", 0.26, 0.5, 0.06, 0.12), item("ctrl", 0.26, 0.62, 0.06, 0.12), item("alt", 0.26, 0.74, 0.06, 0.12),
+	item("mic", 0, 0, 0, 0, nil, true),
+} }
+for _ = 1, 7 do sampler.scripts.OnUpdate(nil, 0.03) end
+local sent = receive()
+assert(sent[1] == 8 and sent[10] == 7 and sent[11] == 5 and sent[12] == 60, "grid flag, count, gap, opacity")
+assert(sent[13] == 0 and close(u16(sent, 14), 0.02) and close(u16(sent, 16), 0.6) and close(u16(sent, 18), 0.24) and close(u16(sent, 20), 0.38), "stick")
+assert(sent[22] == 1 + 8, "jump is square")
+assert(sent[13 + 6 * 9] == 6 + 16, "mic is hidden")
+tick(40)
+local after = v2decode(strip())
+assert(after.count == 1 and after.payload[1] == 8 and after.payload[10] == 0, "one part again, still the grid")
+assert(stripFrame.scripts.OnUpdate == nil, "the strip stops repainting")
+
+local function sampled(seconds) for _ = 1, math.ceil(seconds / 0.03) do sampler.scripts.OnUpdate(nil, 0.03) end end
+sampled(15)
+assert(v2decode(strip()).count == 1, "nothing new, nothing sent")
+sampled(6)
+assert(v2decode(strip()).count > 1, "sent again now and then")
+tick(40)
+
+-- Only the gap changed; a missing or unusable gap or opacity is the default.
+places.stamp, places.gap, places.opacity = 2, 13, nil
+sampled(0.3)
+sent = receive()
+assert(sent[11] == 3 and sent[12] == 100, "defaults")
+tick(40)
+
+-- The Use area changing in the middle starts the message over, whole.
+places.stamp = 3
+sampled(0.3)
+tick(3)
+live.keyFocus = box
+fire("FWT_SETTING", "grid")
+sent = receive()
+assert(sent[1] == 8 + 2 and sent[10] == 7, "typing while the places go out")
+live.keyFocus = nil
+fire("FWT_SETTING", "grid")
+tick(60)
+assert(v2decode(strip()).count == 1 and stripFrame.scripts.OnUpdate == nil, "done again")
+
+-- A place off the screen is not sent; the app keeps the last ones.
+for _, bad in ipairs({ item("jump", 0.98, 0.5, 0.06, 0.12), item("jump", -0.1, 0.5, 0.06, 0.12), item("jump", 0.5, 0.5, 0, 0.12), item("jump", 0.5, nil, 0.06, 0.12), item("jump", 0 / 0, 0.5, 0.06, 0.12) }) do
+	places = { stamp = places.stamp + 1, items = { bad } }
+	sampled(0.3)
+	assert(v2decode(strip()).count == 1 and v2decode(strip()).payload[1] == 8, "unusable place is not sent")
+end
+
+-- On the grid the touch place is larger than the drawing: negative insets grow the Use area, up to the screen edge.
+places = { stamp = 90, items = { item("jump", 0.5, 0.5, 0.06, 0.12) } }
+ns.Wheel = { Shown = function() return true end, main = box, mainInsets = { left = -10, right = -12, top = -3, bottom = -4 } }
+sampled(0.3)
+tick(40)
+local grown = v2decode(strip()).payload
+assert(grown[1] == 8 + 4, "Use area on the grid")
+assert(close(u16(grown, 2), 86 / 1920) and close(u16(grown, 6), 588 / 1920), "wider")
+assert(close(u16(grown, 4), 1 - 143.4 / 1080) and close(u16(grown, 8), 1 - 104 / 1080), "taller")
+ns.Wheel.mainInsets = { left = -200, right = 0, top = 0, bottom = -200 }
+fire("FWT_SETTING", "grid")
+grown = v2decode(strip()).payload
+assert(u16(grown, 2) == 0 and u16(grown, 8) == 1, "stops at the screen edge")
+ns.Wheel = nil
+
+-- A window opens: the addon hides the modifiers with a new stamp, and that goes out within a tenth of a second.
+places = { stamp = 91, items = { item("jump", 0.5, 0.5, 0.06, 0.12), item("shift", 0.26, 0.5, 0.06, 0.12, nil, true) } }
+sampled(0.12)
+sent = receive()
+assert(sent[10] == 2 and sent[22] == 3 + 16, "hidden at once")
+tick(40)
+
+-- Back to the wheel.
+places = nil
+sampled(0.3)
+assert(v2decode(strip()).payload[1] == 0 and v2decode(strip()).count == 1, "wheel again")
+ns.Grid = nil
+
 -- Movie: UIParent hides, the strip has no parent and keeps ticking. Escape's "skip?" dialog clears the flag so the next tap
 -- reaches its buttons; the OnUpdate stops once the movie frame is gone.
 _G.MovieFrame = newFrame("MovieFrame")
