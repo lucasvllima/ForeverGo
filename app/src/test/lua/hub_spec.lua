@@ -102,7 +102,7 @@ function GetMouseFoci() return {} end
 local function hubFrame() for _, f in ipairs(made) do if f.name == "ForeverGoHub" then return f end end end
 local function title() return hubFrame().NineSlice.Text.text end
 
--- Registry: 8 placeholder pages, the first (Layout) opens the first time; /ftui and /forevergo open it.
+-- Registry: 8 placeholder pages and Quick Options, the first (Layout) opens the first time; /ftui and /forevergo open it.
 assert(not Hub.IsOpen() and hubFrame() == nil, "built on first open")
 assert(SLASH_FTUI2 == "/forevergo", "/forevergo alias")
 SlashCmdList.FTUI("")
@@ -110,7 +110,7 @@ assert(Hub.IsOpen() and title() == "ForeverGo · Layout", "opens on Layout: " ..
 local hub = hubFrame()
 local tabCount = 0
 for _, f in ipairs(made) do if f.kind == "Button" and f.parent and f.parent.parent == hub and f.shown and f.id then tabCount = tabCount + 1 end end
-assert(tabCount == 8, "8 side tabs, got " .. tabCount)
+assert(tabCount == 9, "9 side tabs, got " .. tabCount)
 local function shownTabs()
 	local n = 0
 	for _, f in ipairs(made) do if f.kind == "Button" and f.parent and f.parent.parent == hub and f.shown and f.id then n = n + 1 end end
@@ -120,7 +120,7 @@ end
 -- A hidden page has no tab, opens by id, and is never the page a plain Open comes back to.
 Hub.AddPage("picker", { title = "Picker", hidden = true, build = function(_, ui) ui.Info("Pick") end })
 assert(Hub.Open("picker") and title() == "ForeverGo · Picker", "a hidden page opens by id: " .. tostring(title()))
-assert(shownTabs() == 8, "no tab for a hidden page, got " .. shownTabs())
+assert(shownTabs() == 9, "no tab for a hidden page, got " .. shownTabs())
 Hub.Close()
 assert(Hub.Open() and title() == "ForeverGo · Layout", "a plain Open skips the hidden page: " .. tostring(title()))
 
@@ -209,7 +209,7 @@ assert(math.abs(hub.h * s - (ns.Dock().bottom - ns.Dock().top - ns.Dp(4) - 16 * 
 local function tabOf(id) for _, f in ipairs(made) do if f.id == id and f.icon then return f end end end
 local wheelTab, buttonsTab = tabOf("wheel"), tabOf("buttons")
 assert(wheelTab.w == 36 and wheelTab.h == 40, "tab size " .. tostring(wheelTab.w) .. " x " .. tostring(wheelTab.h))
--- At the hub's 0.8 scale the sheet is 460 units tall, so 8 tabs get the full 43 unit pitch.
+-- At the hub's 0.8 scale the sheet is 460 units tall, so 9 tabs get the full 43 unit pitch.
 assert(wheelTab.point[5] == -43 and buttonsTab.point[5] == -86, "43 unit pitch: " .. tostring(wheelTab.point[5]))
 assert(wheelTab.icon.w == 22 and wheelTab.icon.point[1] == "CENTER" and wheelTab.icon.point[2] == -2, "22 dp glyph, 2 dp left of the lip")
 assert(wheelTab.parent.point[1] == "TOPLEFT" and wheelTab.parent.point[2] == hub and wheelTab.parent.point[3] == "TOPRIGHT", "rail on the right edge")
@@ -220,8 +220,26 @@ wheelTab.scripts.OnEnter(wheelTab)
 assert(tooltip.owner == wheelTab and tooltip.text == "Spellwheel", "tooltip names the page")
 wheelTab.scripts.OnLeave(wheelTab)
 assert(not tooltip.shown, "tooltip hides")
+
+-- Quick Options is an action, last in the rail: one tap closes the hub and counts once on the beacon, and the hub comes back to the
+-- page it was on.
+do
+	local tab, taps, before = tabOf("quickoptions"), 0, title()
+	ns.BeaconMenu = function()
+		assert(not Hub.IsOpen(), "closed before the app is told")
+		taps = taps + 1
+	end
+	assert(tab.point[5] == -8 * 43, "last tab: " .. tostring(tab.point[5]))
+	tab.scripts.OnEnter(tab)
+	assert(tooltip.text == "Quick Options", "named")
+	tab.scripts.OnLeave(tab)
+	tab:Click()
+	assert(taps == 1 and not Hub.IsOpen() and not tab.selected.shown, "one tap: counted once, hub closed")
+	assert(Hub.Open() and title() == before and taps == 1, "opens on the page before, counts nothing: " .. title())
+end
+
 -- Every glyph is a 64 x 64 uncompressed 32-bit TGA with alpha, bottom-left origin, as Crest.tga.
-for _, id in ipairs({ "layout", "wheel", "buttons", "windows", "party", "feel", "whatsnew", "app" }) do
+for _, id in ipairs({ "layout", "wheel", "buttons", "windows", "party", "feel", "whatsnew", "app", "quickoptions" }) do
 	local file = assert(io.open(DIR .. "Art/tab_" .. id .. ".tga", "rb"), "missing tab_" .. id)
 	local head = file:read(18)
 	local size = file:seek("end")

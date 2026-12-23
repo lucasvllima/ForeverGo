@@ -224,7 +224,7 @@ object TouchSession {
     /** Touch layer is live: the sink exists and the HUD is the touch session's. */
     val attached get() = sink != null
 
-    /** Opens the Quick Menu (4-finger tap). */
+    /** Opens the Quick Menu (4-finger tap, or Quick Options in the hub). */
     var onQuickMenu: (() -> Unit)? = null
 
     private val listeners = mutableListOf<() -> Unit>()
