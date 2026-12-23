@@ -1,26 +1,26 @@
 local ns = ForeverGoUI
 if not (ns and ns.app and ns.EditMode and type(ns.Grid) == "table" and ns.Grid.Bar) then return end
--- Edit Mode's grid view. EditMode.lua keeps the session: open, undo, draft, Cancel, Save, combat. This file draws the lines, the bar,
--- the panels and the marks, and changes ns.char.grid through edit() only, one undo step each.
--- One frame over the whole screen takes every touch and finds the button by its cell, so nothing here moves or covers a protected
--- button: a dragged button is a picture under the finger, and the real one follows when the grid is applied.
-local EM, Grid, Bar, Slot = ns.EditMode, ns.Grid, ns.Grid.Bar, ns.Slot
-local GE = {}
+-- Edit Mode's grid view, and moving buttons and placing spells on the grid while playing. EditMode.lua keeps the session: open, undo,
+-- draft, Cancel, Save, combat. This file draws the lines and the marks and changes ns.char.grid through edit() only, one undo step each.
+-- While editing one frame over the whole screen takes every touch and finds the button by its cell. Nothing here moves or covers a
+-- protected button: a dragged button is a picture under the finger, and the real one follows when the grid is applied, out of combat.
+local EM, Grid, Bar, Slot, B = ns.EditMode, ns.Grid, ns.Grid.Bar, ns.Slot, ns.EditBar
+local look = B.look
+local fill, disc, text, newButton, panel, flow, stepper = look.fill, look.disc, look.text, look.button, look.panel, look.flow, look.stepper
+local GOLD, FILL, ROW, PAD, WIDE, RIM = look.GOLD, look.FILL, look.ROW, look.PAD, look.WIDE, look.RIM
+local GE = { look = look }
 ns.GridEdit = GE
 
-local GAP_MAX, OPACITY_MIN, OPACITY_STEP, SLOP = 12, 20, 10, 8
+local GAP_MAX, OPACITY_MIN, OPACITY_STEP, SLOP, LIFT_DIM = 12, 20, 10, 8, 0.4
 -- Percent of the normal cell.
 local SIZE_MIN, SIZE_MAX, SIZE_STEP = 75, 125, 5
--- dp
-local ROW, PAD, SPACE, WIDE, TOP, RIM = 23.5, 4, 4, 9, 6, 1
 local FLASH = 0.7
-local GOLD, EDGE, FILL, OFF = { 1, 0.82, 0 }, { 0.49, 0.42, 0.35 }, { 0.02, 0.02, 0.02 }, { 0.47, 0.44, 0.42 }
 local LINE, SQUARE = { 1, 1, 1, 0.13 }, { 1, 1, 1, 0.4 }
-local ROUND_FILE = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
-local NAMES = { main = "Interact", enemy = "Target enemy", friend = "Target friend", clear = "Clear target", page = "Pages" }
+local NAMES = { main = "Interact", menu = "Menu", bags = "Bags", enemy = "Target enemy", friend = "Target friend", clear = "Clear target", page = "Pages" }
+local FULL = "Every spell button is in use. Remove one in Edit Mode first."
 
 local ui
-local P = { drop = 0 }
+local P = { hold = false, pop = false }
 
 -- Data ---------------------------------------------------------------------------------------------------------------------------
 
@@ -48,14 +48,16 @@ end
 -- What a kept draft was made from: another one means the grid changed since.
 function GE.Base() return ("%s:%s:%s"):format(Grid.VERSION, ns.char.mode or "wheel", (Grid.Data() or {}).rev or 0) end
 
--- places: the change moves buttons, so what is on the screen now (Grid.Live) becomes what is saved first.
+-- places: the change moves buttons, so what is on the screen now (Grid.Live) becomes what is saved first. While playing the step goes
+-- to the spellbook's Undo.
 local function edit(places, change)
-	EM.PushGrid()
-	local grid = Grid.Data()
+	local before, grid = GE.State(), Grid.Data()
+	if EM.IsOpen() then EM.PushGrid(before) end
 	if places then for id, p in pairs(Grid.Live().set) do grid.items[id] = { unpack(p) } end end
 	change(grid)
 	Bar.Forget()
 	Grid.Changed()
+	if not EM.IsOpen() then Bar.Keep(before) end
 	Grid.Apply()
 end
 GE.Edit = edit
@@ -107,90 +109,24 @@ function GE.Shape(shape)
 	if id and Grid.Square(id) ~= (shape == "square") then edit(true, function(grid) grid.items[id][7] = shape ~= grid.shape and shape or nil end) end
 end
 
--- The quick buttons of old go into the new places of set, near where they are.
-local function keepQuick(grid, set, old, m)
-	local quick, keep = {}, Grid.Keep()
-	for id in pairs(old) do if id:match("^q%d") then quick[#quick + 1] = id end end
-	table.sort(quick)
-	for _, id in ipairs(quick) do
-		local a = Grid.Abs(old[id], m)
-		if not Grid.Fits(set, a, m, nil, keep) then a = Grid.Nearest(set, a, m, nil, keep) end
-		if a then set[id] = Grid.Pin(a, m, old[id][7]) else set[id], grid.hidden[id] = old[id], true end
-	end
-end
+-- Fewer pages keep every spell. More bring back what shows again: the page button, and removed buttons with a spell on those pages.
+function GE.Pages(n)
+	local was = Grid.Pages()
+	if n == was then return end
 
--- The layout's places for its own buttons. Quick buttons stay where they are, or go to the nearest free place. Shapes, "Target only"
--- and removed buttons stay as they are.
-function GE.Layout(name)
-	local lost
 	edit(true, function(grid)
-		local set, old = nil, grid.items
-		set, lost = Grid.Arrange(name, grid.cell)
-		for id, p in pairs(set) do p[7] = old[id] and old[id][7] end
-		keepQuick(grid, set, old, Grid.Live().m)
-		grid.items, grid.layout = set, name
-		Grid.HideLost(grid)
-	end)
-	Grid.TellLost(lost)
-end
-
--- A fresh copy of the wheel in place of this grid.
-function GE.FromWheel()
-	local new, info = Grid.FromWheel()
-	if not new then return ns.Print(info) end
-
-	edit(false, function(grid)
-		new.rev = grid.rev
-		ns.char.grid = new
-	end)
-	Grid.TellLost(info)
-end
-
-local LOOK = { "layout", "cell", "shape", "gap", "opacity" }
-local function noQuick(list)
-	local out = {}
-	for id, v in pairs(list or {}) do if not id:match("^q%d") then out[id] = copy(v) end end
-	return out
-end
-
--- What another character can take over: places, sizes and look, no spells and no quick buttons.
-function GE.Arrangement()
-	local grid = Grid.Data()
-	if not grid then return nil end
-
-	local out = { v = grid.v, items = noQuick(grid.items), hidden = noQuick(grid.hidden), targetOnly = noQuick(grid.targetOnly) }
-	for _, key in ipairs(LOOK) do out[key] = grid[key] end
-	return out
-end
-
--- Characters that saved a grid: { key, name }.
-function GE.Others()
-	local out, me = {}, GetRealmName() .. "-" .. UnitName("player")
-	for key, entry in pairs(ns.db and ns.db.layouts or {}) do
-		if key ~= me and type(entry.grid) == "table" and entry.grid.v == Grid.VERSION then out[#out + 1] = { key = key, name = entry.name or key } end
-	end
-	table.sort(out, function(a, b) return a.key < b.key end)
-
-	return out
-end
-
-function GE.CopyFrom(key)
-	local from = copy(ns.db.layouts[key].grid)
-	edit(true, function(grid)
-		local old = {}
-		for id, p in pairs(grid.items) do if id:match("^q%d") then old[id] = p end end
-		for _, name in ipairs(LOOK) do grid[name] = from[name] end
-		grid.items = from.items
-		for _, name in ipairs({ "hidden", "targetOnly" }) do
-			for id in pairs(grid[name]) do if not id:match("^q%d") then grid[name][id] = nil end end
-			for id, on in pairs(from[name] or {}) do grid[name][id] = on end
+		grid.pages = n
+		local m, keep = Grid.Live().m, Grid.Keep()
+		local function bring(id)
+			local set, p = Grid.Reserved(grid), grid.items[id]
+			local a = p and Grid.Abs(p, m)
+			if a and not Grid.Fits(set, a, m, id, keep) then a = Grid.Nearest(set, a, m, id, keep, Grid.UNIT) end
+			if a then grid.items[id], grid.hidden[id] = Grid.Pin(a, m, p[7]), nil end
 		end
-		Grid.Fill()
-		local m, set = Grid.Here(grid.cell), Grid.Reserved(grid)
-		Grid.Settle(set, m, Grid.Keep(), true)
-		keepQuick(grid, set, old, m)
-		for id, p in pairs(old) do grid.items[id] = p end
-		for id, p in pairs(set) do grid.items[id] = p end
+		if was == 1 and not grid.hidden.page then bring("page") end
+		for i = 1, Grid.BUTTONS do
+			for page = was + 1, n do if grid.hidden["s" .. i] and Bar.Entry(Bar.PageSet(page), i) then bring("s" .. i) end end
+		end
 	end)
 end
 
@@ -241,8 +177,10 @@ local function usedElsewhere(i)
 	return false
 end
 
+-- The gear is the way into the menu.
 function GE.CanRemove(id)
 	local i = spellIndex(id)
+	if id == "menu" then return false end
 
 	return not i or Bar.Entry(Bar.Ap(), i) ~= nil or not usedElsewhere(i)
 end
@@ -261,132 +199,20 @@ function GE.Remove()
 	edit(false, function(grid) grid.hidden[id] = true end)
 end
 
--- Look ---------------------------------------------------------------------------------------------------------------------------
+-- A spell in a free place (a box of cells), on the page that shows: one of the spare buttons goes there. nil when all are in use.
+function GE.AddSpell(box, entry)
+	local i, m = Bar.Spare(), Grid.Live().m
+	if not i then return ns.Print(FULL) end
 
-local function fill(parent, layer, color, alpha, inset)
-	local t = parent:CreateTexture(nil, layer)
-	t:SetColorTexture(color[1], color[2], color[3], alpha or 1)
-	t:SetPoint("TOPLEFT", inset or 0, -(inset or 0))
-	t:SetPoint("BOTTOMRIGHT", -(inset or 0), inset or 0)
-	return t
+	local id = "s" .. i
+	edit(true, function(grid)
+		grid.items[id], grid.hidden[id], grid.targetOnly[id] = Grid.Pin(box, m), nil, nil
+		Bar.SetEntry(Bar.Ap(), i, entry)
+	end)
+	return id
 end
 
-local function disc(parent, layer, color, alpha, sub)
-	local t, mask = parent:CreateTexture(nil, layer, nil, sub), parent:CreateMaskTexture()
-	t:SetColorTexture(color[1], color[2], color[3], alpha or 1)
-	mask:SetTexture(ROUND_FILE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetAllPoints(t)
-	t:AddMaskTexture(mask)
-	t.mask = mask
-	return t
-end
-
-local function text(parent, value, font)
-	local t = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightLarge")
-	t:SetText(value)
-	return t
-end
-
--- Black with a bronze edge; gold while on. width nil: as wide as its text.
-local function newButton(parent, label, onClick, width)
-	local b = CreateFrame("Button", nil, parent)
-	b.edge, b.fill = fill(b, "BACKGROUND", EDGE), fill(b, "BORDER", FILL, 1, ns.Dp(RIM))
-	b.label = text(b, label, "GameFontNormalLarge")
-	b.label:SetPoint("CENTER")
-	b:SetSize(width and ns.Dp(width) or b.label:GetStringWidth() + 2 * ns.Dp(8), ns.Dp(ROW))
-	b:SetScript("OnClick", onClick)
-	function b:Set(on, enabled)
-		local rim = on and GOLD or EDGE
-		local ink = enabled == false and OFF or GOLD
-		self.edge:SetColorTexture(rim[1], rim[2], rim[3], enabled == false and 0.5 or 1)
-		self.fill:SetColorTexture(on and 0.17 or 0.02, on and 0.13 or 0.02, on and 0.03 or 0.02, 1)
-		self.label:SetTextColor(ink[1], ink[2], ink[3])
-		self:SetEnabled(enabled ~= false)
-	end
-	b:Set(false)
-
-	return b
-end
-
-local function panel(parent, name)
-	local f = CreateFrame("Frame", name, parent)
-	fill(f, "BACKGROUND", EDGE)
-	fill(f, "BORDER", FILL, 0.93, ns.Dp(RIM))
-	f:EnableMouse(true)
-	f:Hide()
-	return f
-end
-
--- Lays shown things out from the left on one row and returns the width used. A number is extra space (dp).
-local function flow(parent, x, y, things)
-	local more = 0
-	for _, it in ipairs(things) do
-		if type(it) == "number" then
-			more = it
-		elseif it:IsShown() then
-			if x > ns.Dp(PAD) then x = x + ns.Dp(more) end
-			more = SPACE
-			it:ClearAllPoints()
-			it:SetPoint("LEFT", parent, "TOPLEFT", x, -y)
-			x = x + (it.GetStringWidth and it:GetStringWidth() or it:GetWidth())
-		end
-	end
-
-	return x
-end
-
-GE.look = { fill = fill, text = text, button = newButton, panel = panel, GOLD = GOLD, EDGE = EDGE }
-
-local function pair(parent, a, b)
-	local seg = CreateFrame("Frame", nil, parent)
-	seg.a, seg.b = a, b
-	a:SetParent(seg) b:SetParent(seg)
-	a:SetPoint("LEFT") b:SetPoint("LEFT", a, "RIGHT", -ns.Dp(RIM), 0)
-	seg:SetSize(a:GetWidth() + b:GetWidth() - ns.Dp(RIM), ns.Dp(ROW))
-	return seg
-end
-
--- Wheel | Grid, in both views.
-function GE.Switch(parent)
-	local seg = pair(parent, newButton(parent, "Wheel", function() EM.SetView("wheel") end), newButton(parent, "Grid", function() EM.SetView("grid") end))
-	function seg:Paint() self.a:Set(not Grid.On()) self.b:Set(Grid.On()) end
-	seg:Paint()
-	return seg
-end
-
-local function shapes(parent, onPick)
-	local function one(shape)
-		local b = newButton(parent, "", function() onPick(shape) end, ROW)
-		local d, inner = ns.Dp(11), ns.Dp(8.5)
-		local out = shape == "round" and disc(b, "ARTWORK", GOLD, 1, 0) or b:CreateTexture(nil, "ARTWORK", nil, 0)
-		local hole = shape == "round" and disc(b, "ARTWORK", FILL, 1, 1) or b:CreateTexture(nil, "ARTWORK", nil, 1)
-		if shape == "square" then
-			out:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
-			hole:SetColorTexture(FILL[1], FILL[2], FILL[3], 1)
-		end
-		for t, size in pairs({ [out] = d, [hole] = inner }) do t:SetSize(size, size) t:SetPoint("CENTER") end
-		return b
-	end
-	local seg = pair(parent, one("round"), one("square"))
-	-- square nil: mixed, neither is lit.
-	function seg:Paint(square) self.a:Set(square == false) self.b:Set(square == true) end
-	return seg
-end
-
--- − value +
-local function stepper(parent, name, onStep)
-	local s = { less = newButton(parent, "−", function() onStep(-1) end, ROW), more = newButton(parent, "+", function() onStep(1) end, ROW) }
-	s.name, s.value = name and text(parent, name), CreateFrame("Frame", nil, parent)
-	s.value:SetSize(ns.Dp(32), ns.Dp(ROW))
-	s.value.text = text(s.value, "")
-	s.value.text:SetPoint("CENTER")
-	function s.Paint(value, less, more)
-		s.value.text:SetText(value)
-		s.less:Set(false, less)
-		s.more:Set(false, more)
-	end
-	return s
-end
+-- Marks and lines ---------------------------------------------------------------------------------------------------------------
 
 -- Marks: boxes of cells. Gold: selected, or where the button lands. Red: taken.
 local function newMark(parent)
@@ -406,7 +232,7 @@ end
 local function mark(i, l, t, w, h, bad, alpha)
 	local m = ui.marks[i]
 	if not m then
-		m = newMark(ui.layer)
+		m = newMark(ui.over)
 		ui.marks[i] = m
 	end
 	local r, g, b = bad and 1 or GOLD[1], bad and 0.2 or GOLD[2], bad and 0.15 or GOLD[3]
@@ -491,36 +317,21 @@ end
 
 -- Finger -------------------------------------------------------------------------------------------------------------------------
 
-local function iconOf(id)
-	local frame = Grid.Frame(id)
-	local slot = frame and rawget(frame, "fwtSlot")
-	return slot and slot.icon
-end
-
-function GE.PaintIcon(to, id)
-	local icon = iconOf(id)
-	to:SetShown(icon ~= nil)
-	if not icon then return end
-
-	local atlas, file = icon:GetAtlas(), icon:GetTexture()
-	if atlas then to:SetAtlas(atlas) else to:SetTexture(file) to:SetTexCoord(icon:GetTexCoord()) end
-end
-
 function GE.Select(id)
-	P.sel, P.pop = id, nil
+	P.sel, P.pop = id, false
 	if EM.Selected() then EM.Deselect() end
 	GE.Paint()
 end
 
 -- EditMode.lua selects a control that is not on the grid.
 function GE.Clear()
-	P.sel, P.pop = nil, nil
-	if GE.CloseChoose then GE.CloseChoose() end
+	P.sel, P.pop = nil, false
+	GE.CloseChoose()
 end
 
 local function onDown(_, mouse)
 	if mouse ~= "LeftButton" or P.press then return end
-	if GE.CloseChoose and GE.CloseChoose() then return end
+	if GE.CloseChoose() then return end
 
 	local x, y = EM.Cursor()
 	local now, a = Grid.Live(), Grid.CellAt(x, y)
@@ -531,12 +342,23 @@ local function onDown(_, mouse)
 		return GE.Select(id)
 	end
 	if P.sel or P.pop or EM.Selected() then return GE.Select(nil) end
-	if GE.OpenCell and Grid.Inside(a, now.m) then GE.OpenCell(a) end
+	if Grid.Inside(a, now.m) then GE.OpenCell(a) end
 end
 
--- The bars let the button under them be reached and seen.
-local function fadeBars(on)
-	for _, f in ipairs({ ui.bar, ui.tool, ui.pop }) do f:SetAlpha(on and 0.15 or 1) end
+local function hasSpell(id)
+	local i = spellIndex(id)
+	return id:match("^q%d") ~= nil or i ~= nil and Bar.Entry(Bar.Ap(), i) ~= nil
+end
+
+local function lifted(press)
+	press.moved = true
+	local s, frame = Grid.At(press.id), Grid.Frame(press.id)
+	ui.ghost:SetSize(s.d, s.d)
+	Slot.Shape(ui.ghost, s.square)
+	Slot.Size(ui.ghost, s.d, frame.iconInset, frame.iconDy)
+	B.PaintIcon(ui.ghost.icon, frame)
+	ui.ghost:Show()
+	B.Fade(true)
 end
 
 local function drag()
@@ -547,14 +369,7 @@ local function drag()
 	if not press.moved then
 		if (x - press.x) ^ 2 + (y - press.y) ^ 2 < SLOP * SLOP then return end
 
-		press.moved = true
-		local s = Grid.At(press.id)
-		ui.ghost:SetSize(s.d, s.d)
-		Slot.Shape(ui.ghost, s.square)
-		Slot.Size(ui.ghost, s.d)
-		GE.PaintIcon(ui.ghost.icon, press.id)
-		ui.ghost:Show()
-		fadeBars(true)
+		lifted(press)
 	end
 
 	local now, s = Grid.Live(), Grid.At(press.id)
@@ -566,9 +381,11 @@ local function drag()
 	local swap = Grid.Partner(now.set, taken, to, m)
 	press.to, press.swap = swap and Grid.Abs(now.set[swap], m) or to, swap
 	press.bad = not swap and (#taken > 0 or not Grid.Clear(to, m, press.keep))
+	press.armed = press.pill and ns.Book.OverPill()
 	ui.ghost:ClearAllPoints()
 	ui.ghost:SetPoint("CENTER", UIParent, "TOPLEFT", x - press.dx + s.w / 2, -(y - press.dy + s.h / 2))
 	ui.ghost:SetAlpha(press.bad and 0.6 or 0.92)
+	if press.armed then return clearMarks() end
 	clearMarks(3)
 	GE.MarkCells(1, press.to, press.bad)
 	if swap then GE.MarkCells(2, from) elseif ui.marks[2] then ui.marks[2]:Hide() end
@@ -581,164 +398,250 @@ function GE.EndDrag(keep)
 	if not (press and press.moved) then return end
 
 	ui.ghost:Hide()
-	fadeBars(false)
-	if keep and press.to and not press.bad then GE.Move(press.id, press.to, press.swap) end
+	B.Fade(false)
+	clearMarks()
+	if press.source then
+		press.source:SetAlpha(press.alpha)
+		ns.Book.ShowPill(false)
+	end
+	if keep and press.armed then
+		P.sel = press.id
+		GE.Remove()
+	elseif keep and press.to and not press.bad then
+		GE.Move(press.id, press.to, press.swap)
+	end
+	GE.SyncField()
 	GE.Paint()
 end
 
-local STEPS = { LEFT = { -1, 0 }, RIGHT = { 1, 0 }, UP = { 0, -1 }, DOWN = { 0, 1 } }
-local function onKey(layer, key)
-	local step, handled = STEPS[key], true
-	if key == "ESCAPE" then
-		if not (GE.CloseChoose and GE.CloseChoose()) then
-			if P.sel or P.pop or EM.Selected() then GE.Select(nil) else EM.Exit() end
-		end
-	elseif key == "Z" and IsControlKeyDown() then
-		EM.Undo()
-	elseif step and EM.Selected() then
-		EM.Nudge(step)
-	elseif step and P.sel and not P.press then
-		local now = Grid.Live()
-		local a = Grid.Abs(now.set[P.sel], now.m)
-		a.c, a.r = a.c + step[1], a.r + step[2]
-		if Grid.Inside(a, now.m) then GE.Move(P.sel, a) end
-	else
-		handled = false
+-- Where the finger went down: the drag starts some way from it.
+local downX, downY
+local function touched() downX, downY = EM.Cursor() end
+for _, list in ipairs({ Bar.buttons, ns.Buttons.quick }) do for _, button in ipairs(list) do button:HookScript("OnMouseDown", touched) end end
+
+-- Playing: a button held, then dragged. The same drag without the editor. The Remove pill takes a spell off its button, or removes a
+-- quick button. The finger is polled: the button it started on keeps the mouse.
+function GE.Lift(id)
+	if P.press or P.open or InCombatLockdown() or ns.Get("lockButtons") or not (Grid.On() and Grid.Live().set[id]) then return end
+
+	GE.Build()
+	local x, y = downX, downY
+	local s, source = Grid.At(id), Grid.Frame(id)
+	P.press = { id = id, x = x, y = y, dx = x - s.l, dy = y - s.t, keep = Grid.Keep(), source = source, alpha = source:GetAlpha(), pill = hasSpell(id) }
+	source:SetAlpha(LIFT_DIM)
+	lifted(P.press)
+	if P.press.pill then ns.Book.ShowPill(true) end
+	GE.SyncField()
+end
+
+-- Hold, then drag, for the buttons that are not spells (those: GridButtons.lua, Spellbook.lua). The hold is the app's right click; a
+-- swipe over the button has none. drag: what the button is registered for on the wheel.
+local function movable(id, frame, drag)
+	local armed, held
+	frame:HookScript("OnMouseDown", touched)
+	frame:HookScript("OnMouseDown", function(_, mouse) if mouse == "RightButton" then armed = true elseif mouse == "LeftButton" then armed, held = nil, armed end end)
+	frame:HookScript("OnLeave", function() armed = nil end)
+	frame:HookScript("OnDragStart", function()
+		if held then GE.Lift(id) end
+		held = nil
+	end)
+	ns.Listen("FWT_GRID", function()
+		local on = Grid.On()
+		frame:SetAttribute("onGrid", on or nil)
+		if on then frame:RegisterForDrag("LeftButton", drag) else frame:RegisterForDrag(drag) end
+	end)
+end
+for _, id in pairs(Grid.ELEMENTS) do movable(id, Grid.Frame(id), id == "menu" and "RightButton" or nil) end
+movable("page", Bar.pager)
+
+-- Placing --------------------------------------------------------------------------------------------------------------------------
+
+-- Where a spell at x, y goes: { id } a button there, or { box } a free place around the finger, a normal button or what fits. bad: nowhere.
+local function where(x, y)
+	local now, a, n = Grid.Live(), Grid.CellAt(x, y), Grid.UNIT
+	local m, k = now.m, now.k
+	local id = Grid.Under(now.set, a, m)[1]
+	if id then return { id = id, box = Grid.Abs(now.set[id], m), bad = not id:match("^[sq]%d") } end
+	if not Grid.Inside(a, m) then return { bad = true } end
+
+	local keep = Grid.Keep()
+	local want = { c = math.floor((x / k - m.x) / m.cell - n / 2 + 0.5), r = math.floor((y / k - m.y) / m.cell - n / 2 + 0.5), w = n, h = n }
+	local box = Grid.Fits(now.set, want, m, nil, keep) and want or Grid.Spot(now.set, a, m, keep)
+	return { box = box or want, bad = not box }
+end
+
+-- entry: a button's (Slotless.lua). True when it was placed.
+function GE.Drop(entry, x, y)
+	local at = where(x, y)
+	if at.bad then return false end
+	if not at.id then return GE.AddSpell(at.box, entry) ~= nil end
+
+	local i, q = spellIndex(at.id), tonumber(at.id:match("^q(%d+)$"))
+	if i then return Bar.SetEntry(Bar.Ap(), i, entry) end
+	edit(false, function() ns.Buttons.SetQuick(q, entry) end)
+	return true
+end
+
+local function hover()
+	local focus = GetMouseFoci and (GetMouseFoci() or {})[1] or GetMouseFocus and GetMouseFocus()
+	local x, y = EM.Cursor()
+	local at = GetCursorInfo() and not ns.Book.OverPill() and (not focus or focus == WorldFrame or focus == ui.field or focus.fgOnGrid) and where(x, y)
+	if at and at.box then GE.MarkCells(1, at.box, at.bad) else clearMarks() end
+end
+
+local function fieldTick()
+	local press = P.press
+	if not press then return P.hold and hover() end
+	if not press.source then return end
+	if IsMouseButtonDown("LeftButton") then drag() else GE.EndDrag(true) end
+end
+
+function GE.IsField(frame) return ui ~= nil and frame == ui.field end
+
+local function drawLines()
+	local boxes = GE.Lines()
+	for i, box in ipairs(boxes) do
+		local line = ui.lines[i] or ui.field:CreateTexture(nil, "ARTWORK")
+		ui.lines[i] = line
+		line:SetColorTexture(unpack(box.color))
+		line:SetSize(box.w, box.h)
+		line:SetPoint("TOPLEFT", box.l, -box.t)
+		line:Show()
 	end
-	layer:SetPropagateKeyboardInput(not handled)
+	for i = #boxes + 1, #ui.lines do ui.lines[i]:Hide() end
+end
+
+-- The lines: while editing, while a button is lifted, while a spell waits for its place. Only the last takes the finger off the world.
+function GE.SyncField()
+	local on = Grid.On() and (P.open or P.press ~= nil or P.hold)
+	if on then GE.Build() elseif not ui then return end
+
+	ui.field:EnableMouse(P.hold)
+	if on then drawLines() elseif not P.open then clearMarks() end
+	ui.field:SetShown(on)
+end
+
+-- What the game's cursor or the book holds for a button. An item no button could use keeps the client's own drop on the world.
+local CARRY = { spell = true, macro = true, mount = true }
+local function carried()
+	local kind, id = GetCursorInfo()
+	if kind == "item" then return C_Item.GetItemSpell(id) ~= nil or C_Item.IsEquippableItem(id) end
+	return CARRY[kind] or ns.Book.Picked() ~= nil
+end
+
+local function syncHold(event)
+	P.hold = Grid.On() and event ~= "PLAYER_REGEN_DISABLED" and not InCombatLockdown() and not EM.IsOpen() and carried() or false
+	GE.SyncField()
+end
+for _, event in ipairs({ "CURSOR_CHANGED", "FWT_SPELLBOOK", "FWT_EDIT", "FWT_GRID", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do ns.Listen(event, function() syncHold(event) end) end
+ns.Listen("PLAYER_REGEN_DISABLED", function() if P.press and P.press.source then GE.EndDrag() end end)
+
+-- A drop or a tap on the lines. The book's own drag ends in Spellbook.lua.
+local function onField(_, mouse)
+	if mouse and mouse ~= "LeftButton" or ns.Book.Dragging() then return end
+
+	local x, y = EM.Cursor()
+	local held, picked, from = GetCursorInfo() ~= nil, ns.Book.Picked(), P.down
+	P.down = nil
+	if not held and (not from or (x - from.x) ^ 2 + (y - from.y) ^ 2 > SLOP * SLOP) then return end
+
+	local entry
+	if held then entry = ns.Slotless.FromCursor() elseif picked then entry = ns.Slotless.FromBook(picked) end
+	local done = entry and GE.Drop(entry, x, y)
+	if held then ClearCursor() elseif done then ns.Book.Pick() end
+end
+
+local STEPS = { LEFT = { -1, 0 }, RIGHT = { 1, 0 }, UP = { 0, -1 }, DOWN = { 0, 1 } }
+-- True when the key did something here.
+function GE.Key(key)
+	local step = STEPS[key]
+	if key == "ESCAPE" then
+		if GE.CloseChoose() then return true end
+		if not (P.sel or P.pop) then return false end
+
+		GE.Select(nil)
+		return true
+	end
+	if not (step and P.sel) or P.press then return false end
+
+	local now = Grid.Live()
+	local a = Grid.Abs(now.set[P.sel], now.m)
+	a.c, a.r = a.c + step[1], a.r + step[2]
+	if Grid.Inside(a, now.m) then GE.Move(P.sel, a) end
+	return true
 end
 
 -- Bars ---------------------------------------------------------------------------------------------------------------------------
 
-local function placeBars()
-	ui.bar:ClearAllPoints()
-	ui.bar:SetPoint("TOP", UIParent, "TOP", 0, -ns.Dp(TOP) - P.drop)
-end
-
--- The grip moves the bar down, to reach a button under it.
-local function slideBar()
-	local _, y = EM.Cursor()
-	local _, H = ns.Screen()
-	P.drop = math.max(0, math.min(H - ns.Dp(TOP + 3 * ROW + 6 * PAD), P.grab.drop + y - P.grab.y))
-	placeBars()
-end
-
-local function newGrip(bar)
-	local grip = CreateFrame("Frame", nil, bar)
-	grip:SetSize(ns.Dp(14), ns.Dp(ROW))
-	for c = 0, 2 do
-		for r = 0, 3 do
-			local dot = disc(grip, "ARTWORK", EDGE)
-			dot:SetSize(ns.Dp(2.4), ns.Dp(2.4))
-			dot:SetPoint("CENTER", ns.Dp((c - 1) * 4.5), ns.Dp((r - 1.5) * 4.5))
-		end
-	end
-	bar:SetScript("OnMouseDown", function()
-		local _, y = EM.Cursor()
-		P.grab = { y = y, drop = P.drop }
-		bar:SetScript("OnUpdate", slideBar)
-	end)
-	bar:SetScript("OnMouseUp", function() bar:SetScript("OnUpdate", nil) end)
-	return grip
-end
-
-local function buildBar()
-	local bar = panel(ui.layer, "ForeverywhereTouchGridBar")
-	bar.switch = GE.Switch(bar)
-	bar.style = newButton(bar, "Style", function() P.sel, P.pop = nil, P.pop ~= "style" and "style" or nil GE.Paint() end)
-	bar.layouts = newButton(bar, "Layouts", function() P.sel, P.pop = nil, P.pop ~= "layouts" and "layouts" or nil GE.Paint() end)
-	bar.undo = newButton(bar, "Undo", function() EM.Undo() end)
-	bar.cancel = newButton(bar, CANCEL or "Cancel", function() EM.Cancel() end)
-	bar.save = newButton(bar, SAVE or "Save", function() EM.Save() end)
-	local y = ns.Dp(PAD + ROW / 2)
-	local w = flow(bar, ns.Dp(PAD), y, { newGrip(bar), bar.switch, WIDE, bar.style, bar.layouts, bar.undo, WIDE, bar.cancel, bar.save })
-	bar:SetSize(w + ns.Dp(PAD), ns.Dp(ROW + 2 * PAD))
-	bar.save.fill:SetColorTexture(0.45, 0.05, 0.04, 1)
-	return bar
-end
-
--- The right half, where the layouts are.
-local function thumb(parent, name)
-	local set, m = Grid.Arrange(name), Grid.Here()
-	local w = ns.Dp(48)
-	local f, k = CreateFrame("Frame", nil, parent), 2 * w / m.w
-	f:SetSize(w, m.h * k)
-	fill(f, "ARTWORK", { 0.09, 0.07, 0.05 })
-	for id, p in pairs(set) do
-		local l, t, d = Grid.Pixels(Grid.Abs(p, m), m)
-		if l >= m.w / 2 then
-			local dot = disc(f, "OVERLAY", spellIndex(id) and { 0.78, 0.57, 0.18 } or id == "main" and { 0.91, 0.86, 0.78 } or EDGE)
-			dot:SetSize(d * k * 0.88, d * k * 0.88)
-			dot:SetPoint("CENTER", f, "TOPLEFT", (l + d / 2 - m.w / 2) * k, -(t + d / 2) * k)
-		end
-	end
-	return f
+-- The grid's part of the bar (EditBar.lua).
+function GE.Parts(bar)
+	bar.style = newButton(bar, "Style", function() P.sel, P.pop = nil, not P.pop GE.Paint() end)
+	local list = {}
+	for n = 1, Grid.MOST_PAGES do list[n] = newButton(bar, tostring(n), function() GE.Pages(n) end, ROW) end
+	bar.pages = look.segments(bar, list)
+	return { bar.style, WIDE, text(bar, "Pages"), bar.pages }
 end
 
 local function buildPop()
-	local pop = panel(ui.layer)
-	pop:SetPoint("TOP", ui.bar, "BOTTOM", 0, -ns.Dp(3))
-	local style = CreateFrame("Frame", nil, pop)
-	style:SetAllPoints()
-	style.size, style.gap, style.opacity = stepper(style, "Size", GE.Size), stepper(style, "Gap", GE.Gap), stepper(style, "Opacity", GE.Opacity)
-	style.shape = shapes(style, GE.ShapeAll)
-	style.warn = text(style, "Small for a finger", "GameFontNormal")
-	style.warn:SetTextColor(1, 0.7, 0.25)
-	local s, g, o = style.size, style.gap, style.opacity
-	style.wide = flow(style, ns.Dp(PAD), ns.Dp(PAD + ROW / 2), { s.name, s.less, s.value, s.more, WIDE, g.name, g.less, g.value, g.more, WIDE, o.name, o.less, o.value, o.more })
-	local layouts = CreateFrame("Frame", nil, pop)
-	layouts:SetAllPoints()
-	layouts.list = {}
-	pop.style, pop.layouts = style, layouts
-	return pop
+	local s = panel(ui.layer)
+	s:SetFrameLevel(110)
+	s:SetPoint("TOP", B.bar, "BOTTOM", 0, -ns.Dp(3))
+	s.size, s.gap, s.opacity = stepper(s, "Size", GE.Size), stepper(s, "Gap", GE.Gap), stepper(s, "Opacity", GE.Opacity)
+	s.shape = look.shapes(s, GE.ShapeAll)
+	s.warn = text(s, "Small for a finger", "GameFontNormal")
+	s.warn:SetTextColor(1, 0.7, 0.25)
+	local a, g, o = s.size, s.gap, s.opacity
+	s.wide = flow(s, ns.Dp(PAD), ns.Dp(PAD + ROW / 2), { a.name, a.less, a.value, a.more, WIDE, g.name, g.less, g.value, g.more, WIDE, o.name, o.less, o.value, o.more })
+	B.pop = s
+	return s
 end
 
-local function buildLayouts()
-	local list, x = ui.pop.layouts.list, ns.Dp(PAD)
-	if #list > 0 then return end
-
-	for _, name in ipairs(Grid.LAYOUT_NAMES) do
-		local b = newButton(ui.pop.layouts, name, function() GE.Layout(name) end, 72)
-		local art = thumb(b, name)
-		b:SetHeight(art:GetHeight() + ns.Dp(18))
-		art:SetPoint("TOP", 0, -ns.Dp(PAD))
-		b.label:ClearAllPoints()
-		b.label:SetPoint("BOTTOM", 0, ns.Dp(3))
-		b:SetPoint("TOPLEFT", x, -ns.Dp(PAD))
-		b.layout, list[#list + 1] = name, b
-		x = x + b:GetWidth() + ns.Dp(SPACE)
-	end
-	-- ponytail: one row, so the first four characters; a list when someone needs more.
-	local row, high = { newButton(ui.pop.layouts, "From wheel", GE.FromWheel) }, list[1]:GetHeight()
-	for i, other in ipairs(GE.Others()) do if i <= 4 then row[i + 1] = newButton(ui.pop.layouts, other.name, function() GE.CopyFrom(other.key) end) end end
-	ui.pop.layouts.from = row
-	local wide = flow(ui.pop.layouts, ns.Dp(PAD), high + ns.Dp(2 * PAD + ROW / 2), row)
-	ui.pop.layouts.wide, ui.pop.layouts.high = math.max(x - ns.Dp(SPACE), wide), high + ns.Dp(ROW + 3 * PAD)
-end
-
+-- The grid's own parts of the row.
 local function buildTool()
-	local tool = panel(ui.layer)
-	tool:SetPoint("TOP", ui.bar, "BOTTOM", 0, -ns.Dp(3))
-	tool.pic = CreateFrame("Frame", nil, tool)
-	tool.pic:SetSize(ns.Dp(ROW), ns.Dp(ROW))
-	tool.pic.icon = Slot.Skin(tool.pic).icon
-	tool.pic:EnableMouse(false)
-	Slot.Size(tool.pic, ns.Dp(ROW))
-	tool.title = text(tool, "")
-	tool.size = stepper(tool, nil, GE.Grow)
-	tool.shape = shapes(tool, GE.Shape)
-	tool.target = newButton(tool, "Target only", GE.Target)
-	tool.change = newButton(tool, "Change", function() GE.OpenChange(P.sel) end)
-	tool.remove = newButton(tool, "Remove", GE.Remove)
-	tool.warn = text(tool, "Small for a finger", "GameFontNormal")
-	tool.warn:SetTextColor(1, 0.7, 0.25)
+	local row = B.row
+	local warn = text(row, "Small for a finger", "GameFontNormal")
+	warn:SetTextColor(1, 0.7, 0.25)
+	local tool = { shape = look.shapes(row, GE.Shape), target = newButton(row, "Target only", GE.Target), change = newButton(row, "Change", function() GE.OpenChange(P.sel) end), warn = warn }
+	for _, it in pairs(tool) do it:Hide() end
 	return tool
 end
 
-local function build()
+function GE.Build()
 	if ui then return end
 
-	ui = { marks = {}, badges = {} }
+	ui = { marks = {}, badges = {}, lines = {} }
+	-- The lines, over the world and under everything else.
+	local field = CreateFrame("Frame", "ForeverywhereTouchGridLines", UIParent)
+	ui.field = field
+	field:SetAllPoints(UIParent)
+	field:SetFrameStrata("BACKGROUND")
+	field:SetFrameLevel(5)
+	field:EnableMouse(false)
+	field:Hide()
+	field:SetScript("OnReceiveDrag", onField)
+	field:SetScript("OnMouseDown", function() P.down = {} P.down.x, P.down.y = EM.Cursor() end)
+	field:SetScript("OnMouseUp", onField)
+	field:SetScript("OnUpdate", fieldTick)
+	-- The marks and the picture under the finger, over the buttons.
+	ui.over = CreateFrame("Frame", nil, UIParent)
+	ui.over:SetAllPoints(UIParent)
+	ui.over:SetFrameStrata("HIGH")
+	ui.over:SetFrameLevel(30)
+	ui.over:EnableMouse(false)
+	ui.ghost = CreateFrame("Frame", nil, ui.over)
+	ui.ghost:SetFrameLevel(40)
+	ui.ghost.icon = Slot.Skin(ui.ghost).icon
+	Slot.Empty(ui.ghost, true)
+	ui.ghost:EnableMouse(false)
+	ui.ghost:Hide()
+	GE.ui = ui
+end
+
+-- What only Edit Mode needs.
+local function buildLayer()
+	GE.Build()
+	if ui.layer then return end
+
 	local layer = CreateFrame("Frame", "ForeverywhereTouchGridEdit", UIParent)
 	ui.layer = layer
 	layer:SetAllPoints(UIParent)
@@ -750,16 +653,7 @@ local function build()
 	layer:SetScript("OnMouseDown", onDown)
 	layer:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then GE.EndDrag(true) end end)
 	layer:SetScript("OnUpdate", drag)
-	layer:SetScript("OnKeyDown", onKey)
-	ui.ghost = CreateFrame("Frame", nil, layer)
-	ui.ghost.icon = Slot.Skin(ui.ghost).icon
-	Slot.Empty(ui.ghost, true)
-	ui.ghost:EnableMouse(false)
-	ui.ghost:Hide()
-	ui.bar = buildBar()
 	ui.pop, ui.tool = buildPop(), buildTool()
-	for i, f in ipairs({ ui.ghost, ui.bar, ui.pop, ui.tool }) do f:SetFrameLevel(20 + 20 * i) end
-	GE.ui = ui
 end
 
 local function nameOf(id)
@@ -791,46 +685,33 @@ local function allSquare()
 end
 
 local function paintPop()
-	local style, layouts = P.pop == "style", P.pop == "layouts"
-	ui.pop:SetShown(P.pop ~= nil)
-	ui.pop.style:SetShown(style)
-	ui.pop.layouts:SetShown(layouts)
-	if layouts then
-		buildLayouts()
-		for _, b in ipairs(ui.pop.layouts.list) do b:Set(b.layout == Grid.Data().layout) end
-		ui.pop:SetSize(ui.pop.layouts.wide + ns.Dp(PAD), ui.pop.layouts.high)
-	end
-	if not style then return end
+	local s, grid = ui.pop, Grid.Data()
+	s:SetShown(P.pop)
+	if not P.pop then return end
 
-	local s, grid = ui.pop.style, Grid.Data()
-	local size = percent()
+	local size, square = percent(), allSquare()
 	s.size.Paint(size .. "%", size > SIZE_MIN, size < SIZE_MAX)
 	s.gap.Paint(grid.gap, grid.gap > 0, grid.gap < GAP_MAX)
 	s.opacity.Paint(grid.opacity .. "%", grid.opacity > OPACITY_MIN, grid.opacity < 100)
-	s.shape:Paint(allSquare())
+	s.shape:Light(square == false and 1 or square and 2 or nil)
 	s.warn:SetShown(small(Grid.UNIT))
 	flow(s, ns.Dp(PAD), ns.Dp(2 * PAD + 1.5 * ROW), { s.shape, WIDE, s.warn })
-	ui.pop:SetSize(s.wide + ns.Dp(PAD), ns.Dp(2 * ROW + 3 * PAD))
+	s:SetSize(s.wide + ns.Dp(PAD), ns.Dp(2 * ROW + 3 * PAD))
 end
 
 local function paintTool()
 	local id, t = P.sel, ui.tool
-	t:SetShown(id ~= nil)
-	if not id then return end
+	if not id then return not EM.Selected() and B.HideRow() end
 
-	local p, grid = Grid.Live().set[id], Grid.Data()
-	GE.PaintIcon(t.pic.icon, id)
-	Slot.Shape(t.pic, Grid.Square(id))
-	t.pic:SetShown(t.pic.icon:IsShown())
-	t.title:SetText(nameOf(id))
-	t.size.Paint(("%d×%d"):format(p[5], p[6]), GE.CanGrow(id, -1), GE.CanGrow(id, 1))
-	t.shape:Paint(Grid.Square(id))
-	t.target:Set(grid.targetOnly[id])
-	t.change:SetShown(GE.OpenChange ~= nil and (spellIndex(id) or id:match("^q%d")) ~= nil)
-	t.remove:Set(false, GE.CanRemove(id))
-	t.warn:SetShown(small(math.min(p[5], p[6])))
-	local w = flow(t, ns.Dp(PAD), ns.Dp(PAD + ROW / 2), { t.pic, t.title, WIDE, t.size.less, t.size.value, t.size.more, WIDE, t.shape, t.target, WIDE, t.change, t.remove, WIDE, t.warn })
-	t:SetSize(w + ns.Dp(PAD), ns.Dp(ROW + 2 * PAD))
+	local p, square, parts = Grid.Live().set[id], Grid.Square(id), { t.shape }
+	if id ~= "menu" then parts[2] = t.target end
+	if hasSpell(id) or spellIndex(id) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.change end
+	if id ~= "menu" then parts[#parts + 1] = B.row.remove end
+	if small(math.min(p[5], p[6])) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.warn end
+	t.shape:Light(square and 2 or 1)
+	t.target:Set(Grid.Data().targetOnly[id])
+	B.row.remove:Set(false, GE.CanRemove(id))
+	B.ShowRow({ frame = Grid.Frame(id), square = square, name = nameOf(id), size = { ("%d×%d"):format(p[5], p[6]), GE.CanGrow(id, -1), GE.CanGrow(id, 1) }, Size = GE.Grow, Remove = GE.Remove, parts = parts })
 end
 
 -- A small target on "Target only" buttons: they always show while editing.
@@ -866,10 +747,8 @@ function GE.Paint()
 	if not (P.open and Grid.On()) or P.press and P.press.moved then return end
 	if P.sel and not Grid.Live().set[P.sel] then P.sel = nil end
 
-	ui.bar.switch:Paint()
-	ui.bar.style:Set(P.pop == "style")
-	ui.bar.layouts:Set(P.pop == "layouts")
-	ui.bar.undo:Set(false, EM.CanUndo())
+	B.bar.style:Set(P.pop)
+	B.bar.pages:Light(Grid.Pages())
 	paintPop()
 	paintTool()
 	paintBadges()
@@ -879,27 +758,19 @@ end
 -- EditMode.lua opens and closes the view.
 function GE.Show(on)
 	GE.EndDrag()
-	if on then build() end
+	if on then buildLayer() end
 	P.open = on
 	if not on then
-		P.sel, P.pop, P.drop = nil, nil, 0
-		if GE.CloseChoose then GE.CloseChoose() end
+		P.sel, P.pop = nil, false
+		if ui and ui.layer then GE.CloseChoose() end
 	end
-	if not ui then return end
+	if not (ui and ui.layer) then return end
 
 	ui.layer:SetShown(on)
-	ui.layer:EnableKeyboard(on)
-	ui.bar:SetShown(on)
-	if not on then return end
-
-	placeBars()
+	clearMarks()
+	GE.SyncField()
 	GE.Paint()
 end
 
--- Applied: another size, screen or stance. The lines are the session's own (EditMode.lua).
-ns.Listen("FWT_GRID", function()
-	if not (P.open and Grid.On()) then return end
-
-	EM.LayoutGrid()
-	GE.Paint()
-end)
+-- Applied: another size, screen or stance.
+ns.Listen("FWT_GRID", function() GE.Paint() end)

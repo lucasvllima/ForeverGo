@@ -43,7 +43,7 @@ local function build(page, ui)
 	ui.Button("Edit Mode", function() EM.Enter() end)
 	ui.Info("", nil, { desc = EDIT_HINT })
 
-	-- Size, gap, places and layouts of the grid are in its Edit Mode.
+	-- Size, gap, places and pages of the grid are in its Edit Mode.
 	if onGrid() then return blizzardButton(ui, page.content:GetParent()) end
 
 	ui.Section("Global")

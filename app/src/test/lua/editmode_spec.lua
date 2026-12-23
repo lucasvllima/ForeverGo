@@ -3,6 +3,7 @@ dofile("app/src/test/lua/guard.lua")
 local ADDON = "app/src/main/assets/wow/addons/ForeverGo/"
 local TOUCH = "app/src/main/assets/wow/addons/ForeverGo_Touch/"
 local W, H = 1664, 768
+unpack = unpack or table.unpack
 
 local stub
 stub = setmetatable({}, { __call = function() return stub end })
@@ -19,6 +20,7 @@ local function frame()
 			if k == "SetChecked" then return function(self, v) self.checked = v end end
 			if k == "SetSize" then return function(self, w, h) self.w, self.h = w, h end end
 			if k == "SetPoint" then return function(self, ...) local list = rawget(self, "points") or {}; self.points = list; list[#list + 1] = { ... } end end
+			if k == "SetColorTexture" then return function(self, ...) self.color = { ... } end end
 			if k == "SetScript" then return function(self, n, fn) self[n] = fn end end
 			if type(k) == "string" and k:find("^Get") then return function() return 1 end end
 			if type(k) == "string" and k:find("^Create") then return function() return frame() end end
@@ -84,8 +86,8 @@ ns.Link = {
 }
 
 ForeverGoUI = ns
-
-ForeverGoUI = ns
+ns.Slot = { Skin = function() return { icon = frame() } end, Size = function() end, Shape = function() end }
+assert(loadfile(TOUCH .. "EditBar.lua"))("x", ns)
 assert(loadfile(TOUCH .. "EditMode.lua"))("x", ns)
 local EM = ns.EditMode
 
@@ -109,25 +111,18 @@ EM.Enter()
 assert(not EM.IsOpen() and prints[#prints] == "You can't edit the HUD in combat.")
 combat = false
 
--- Top bar (M2): 300 x 27 dp, top centre; Exit, Save, Cancel, Undo chained from the right edge (so Undo · Cancel · Save · Exit
--- read left to right), 40 x 20 dp red menu buttons. The element panel adds Reset position and Remove.
+-- The bar and the row of the selected element (EditBar.lua), as the wheel uses them.
 local function named(name) for _, f in ipairs(made) do if f.name == name then return f end end end
+local function button(label) for _, f in ipairs(made) do if f.kind == "Button" and f.label.text == label then return f end end end
+local function lit(b) return b.edge.color[1] == 1 end
 EM.Enter()
-local bar, box = named("ForeverywhereTouchEditBar"), named("ForeverywhereTouchEditBox")
-assert(bar.shown and bar.w == 300 and bar.h == 27 and bar.points[1][1] == "TOP" and bar.points[1][5] == -5, "bar 300 x 27 dp, 5 dp from the top")
-local red = {}
-for _, f in ipairs(made) do if f.template == "GameMenuButtonTemplate" then red[#red + 1] = f end end
-assert(#red == 6, "4 bar buttons + Reset and Remove in the panel, got " .. #red)
-local order = {}
-for i = 1, 4 do
-	assert(red[i].w == 40 and red[i].h == 20, "bar button " .. i .. " is 40 x 20 dp")
-	order[i] = red[i].text
-end
-assert(table.concat(order, ",") == "Exit,Save,Cancel,Undo", table.concat(order, ","))
-assert(red[1].points[1][1] == "RIGHT" and red[2].points[1][2] == red[1] and red[4].points[1][2] == red[3], "one row from the right")
-assert(box.reset.w == 152 and box.remove.w == 152 and box.reset.h == 20, "panel buttons span the panel")
-assert(not red[2].enabled and not red[3].enabled and not red[4].enabled, "nothing to save, cancel or undo yet")
+local bar, row = named("ForeverywhereTouchEditBar"), named("ForeverywhereTouchEditRow")
+local exitB, saveB, cancelB, undoB = button("Exit"), bar.save, bar.cancel, bar.undo
+local visible, reset = button("Visible"), button("Reset position")
+assert(bar.shown and exitB.shown and lit(bar.switch.list[1]) and not lit(bar.switch.list[2]), "the wheel's view")
+assert(not saveB.enabled and not cancelB.enabled and not undoB.enabled, "nothing to save, cancel or undo yet")
 EM.Exit()
+assert(not bar.shown)
 
 -- Move: stored against the nearest anchor, clamped, and Undo / Cancel restore.
 layout.wheel = { point = "BOTTOMRIGHT", x = 10, y = 10, scale = 1, visible = true }
@@ -146,9 +141,7 @@ assert(EM.IsOpen() and layout.wheel.x == 10, "Cancel reverts in place")
 EM.Exit()
 assert(not EM.IsOpen())
 
--- Undo stack: push through the box handlers is UI-bound, so drive the stack with scale and reset steps.
 EM.Enter()
-EM.ShowBox(ns.Elements()[1])
 EM.MoveTo("wheel", 20, 20)
 EM.Undo()
 EM.Discard()
@@ -240,10 +233,8 @@ saved = {}
 EM.Save()
 assert(#saved == 1 and saved[1].link == "wheel" and saved[1].x == -64, "wheel move re-syncs the linked mic")
 -- Per-element Reset in the panel.
-EM.ShowBox(menuDef)
-local resetButton = box.reset
-assert(resetButton.text == "Reset position" and rawget(resetButton, "OnClick"), "Reset position button")
-resetButton.OnClick()
+EM.Select("menu")
+reset.OnClick()
 assert(layout.menu == nil and ns.Place("menu").x == 59 and ns.Place("menu").y == -79, "reset: back to the default cluster spot")
 EM.Discard()
 
@@ -260,10 +251,6 @@ local function pick(x, y, boxes)
 end
 assert(pick(1500, 620, { { m = movers[1], l = 1400, t = 500, w = 200, h = 200 }, { m = movers[2], l = 1480, t = 600, w = 32, h = 32 } }) == "menu", "the tap reaches the small box")
 
--- M3: the panel sits at a fixed spot on the left (9, 40 dp, 170 x 210) and mirrors to the right while the element is under it.
-assert(EM.SideFor(20, 60, W, 380) == "right" and EM.SideFor(1500, 100, W, 380) == "left", "under the left spot: panel goes right")
-assert(EM.SideFor(0, W, W, 380) == "left", "as much under either side: stays left")
-assert(box.w == 170 and box.h == 210, "panel 170 x 210 dp")
 local hub = { opened = {}, closed = 0 }
 ns.Hub = { Open = function(id) hub.opened[#hub.opened + 1] = id end, Close = function() hub.closed = hub.closed + 1 end }
 local leftDef = { id = "left", name = "Left", frame = frame(), default = { point = "TOPLEFT", x = 20, y = 100, scale = 1, visible = true }, minScale = 0.6, maxScale = 1.4 }
@@ -273,24 +260,25 @@ EM.Exit()
 local closedBefore = hub.closed
 EM.Enter()
 assert(EM.IsOpen() and bar.shown and hub.closed == closedBefore + 1, "Edit Mode replaces the hub on screen")
-local exitB, saveB, cancelB, undoB = red[1], red[2], red[3], red[4]
-local function at() local p = box.points[#box.points] return p[1], p[4], p[5] end
 EM.Select("left")
-EM.ShowBox(leftDef)
-local point, px, py = at()
-assert(box.shown and box.title.text == "Left" and point == "TOPRIGHT" and px == -9 and py == -40, "element under the left spot: panel on the right")
-assert(box.remove.enabled == false and box.note.shown, "Remove only for quick buttons, with the note")
-EM.ShowBox(jump)
-point, px, py = at()
-assert(point == "TOPLEFT" and px == 9 and py == -40, "otherwise the left spot")
-rects.left = { 20, 300, 80, 360 }
-EM.ShowBox(leftDef)
-assert(at() == "TOPLEFT", "left element below the spot: the panel stays left")
-rects.left = { 20, 100, 80, 160 }
+assert(row.shown and row.title.text == "Left" and not row.remove.shown and visible.shown and lit(visible) and reset.shown and not row.label.shown, "size, Visible, Reset position")
+assert(row.size.value.text.text == "100%")
+row.size.more.OnClick()
+assert(layout.left.scale == 1.05 and row.size.value.text.text == "105%", "5 % larger")
+row.size.less.OnClick() row.size.less.OnClick()
+assert(layout.left.scale == 0.95)
+visible.OnClick()
+assert(layout.left.visible == false and not lit(visible))
+visible.OnClick()
+assert(layout.left.visible == true and lit(visible))
+EM.SetScale("left", 60)
+assert(not row.size.less.enabled and row.size.more.enabled, "the smallest")
+EM.Discard()
+assert(layout.left == nil)
 named("ForeverywhereTouchEditRoot").OnMouseDown()
-assert(EM.Selected() == nil and not box.shown, "tapping empty space deselects and hides the panel")
+assert(EM.Selected() == nil and not row.shown, "tapping empty space deselects")
 
--- Scale, Visible, Undo through the panel's functions; the bar enables Undo, Cancel and Save as work appears.
+-- Scale, Visible, Undo; the bar enables Undo, Cancel and Save as work appears.
 EM.Select("left")
 EM.SetScale("left", 400)
 assert(layout.left.scale == 1.4 and EM.IsDirty() and EM.CanUndo(), "scale clamped to the element range")
@@ -381,8 +369,7 @@ list[#list + 1] = quick2
 ns.Fire("FWT_LAYOUT", "quick:2")
 assert(moverOf(quick2), "a quick button added outside Edit Mode gets a mover")
 EM.Select("quick:2")
-EM.ShowBox(quick2)
-assert(EM.Selected() == quick2 and box.remove.enabled and not box.note.shown, "quick buttons can be removed")
+assert(EM.Selected() == quick2 and row.remove.shown and row.remove.enabled, "quick buttons can be removed")
 list[#list] = nil
 ns.Fire("FWT_LAYOUT", "quick:2")
 assert(not moverOf(quick2) and EM.Selected() == nil, "a removed quick button leaves no mover and no selection")
@@ -428,21 +415,18 @@ ns.Set = function(k, v) setCalls = setCalls + 1; settings[k] = v; ns.Fire("FWT_S
 local stick = { id = "key:STICK", name = "Movement stick", frame = frame(), option = { key = "stickLock", label = "Lock stick" }, default = { point = "BOTTOMLEFT", x = 0, y = 0, scale = 1, visible = true } }
 defs["key:STICK"], rects["key:STICK"] = stick, { 0, 445, 632, 768 }
 list[#list + 1] = stick
-local function resetY() return box.reset.points[#box.reset.points][3] end
 EM.Enter()
 EM.Select("key:STICK")
-EM.ShowBox(stick)
-assert(box.option.shown and box.optionText.shown and box.optionText.text == "Lock stick" and box.option.checked == false, "Lock stick, unchecked")
-assert(not box.remove.shown and not box.note.shown and resetY() == -118, "no Remove for the stick; Reset moves under the check")
-box.option.checked = true
-box.option.OnClick(box.option)
+local option = button("Lock stick")
+assert(option.shown and not lit(option) and not row.remove.shown, "Lock stick, off")
+option.OnClick()
 assert(settings.stickLock == true and setCalls == 1 and not EM.IsDirty() and layout["key:STICK"] == nil, "a setting, not a layout edit")
 settings.stickLock = false
 ns.Fire("FWT_SETTING", "stickLock")
-assert(box.option.checked == false, "the hub's change shows in the open panel")
-EM.ShowBox(jump)
-assert(not box.option.shown and not box.optionText.shown and box.remove.shown and resetY() == -104, "other elements: no option, Remove back")
-box.option.OnClick(box.option)
+assert(not lit(option), "the hub's change shows in the row")
+EM.Select("key:JUMP")
+assert(row.title.text == "Jump" and not option.shown, "other elements: no option")
+EM.SetOption("key:JUMP", true)
 assert(setCalls == 1, "no option on this element: nothing set")
 EM.Exit()
 list[#list] = nil
@@ -453,20 +437,16 @@ do
 		default = { link = "wheel", x = -155, y = -39, scale = 1, visible = true } }
 	defs.stance, setCalls = stance, 0
 	list[#list + 1] = stance
-	-- A row of three just below the panel, or a column up from the same corner, reaching under it.
 	local function shape() rects.stance = layout.stance and layout.stance.vertical and { 170, 194, 200, 300 } or { 94, 270, 200, 300 } end
 	table.insert(handlers.FWT_LAYOUT, 1, shape)
 	shape()
-	local function tick(on) box.option.checked = on box.option.OnClick(box.option) end
+	local function tick(on) assert(lit(option) ~= on) option.OnClick() end
 	local function vertical() return layout.stance and layout.stance.vertical end
-	local function open() EM.Enter() EM.Select("stance") EM.ShowBox(stance) end
-	local function side() return box.points[#box.points][1] end
+	local function open() EM.Enter() EM.Select("stance") end
 	open()
-	assert(box.option.shown and box.optionText.text == "Vertical layout" and box.option.checked == false and not box.remove.shown, "Vertical layout, unchecked")
-	assert(side() == "TOPLEFT", "the row is below the panel")
+	assert(option.shown and option.label.text == "Vertical layout" and not lit(option), "Vertical layout, off")
 	tick(true)
 	assert(vertical() == true and EM.IsDirty() and EM.CanUndo(), "on: in the place, a layout edit")
-	assert(side() == "TOPRIGHT", "the column reaches under the panel: it moves aside")
 	local mover
 	for _, f in ipairs(made) do if rawget(f, "def") == stance and rawget(f, "OnMouseDown") then mover = f end end
 	assert(mover.w == 30 and mover.h == 106, "the selection box takes the column's shape at once")
@@ -474,15 +454,14 @@ do
 	assert(vertical() == true and layout.stance.scale == 1.2, "scaling keeps the column")
 	EM.MoveTo("stance", 300, 100)
 	assert(vertical() == true, "so does moving")
-	EM.ShowBox(stance)
-	assert(box.option.checked == true, "the panel shows the flag")
+	assert(lit(option), "the row shows the flag")
 	tick(false)
 	assert(vertical() == nil and layout.stance.scale == 1.2, "off: the flag is cleared, the rest stays")
 	EM.Undo()
-	assert(vertical() == true and box.option.checked == true, "Undo brings it back, in the panel too")
+	assert(vertical() == true and lit(option), "Undo brings it back, in the row too")
 	EM.Undo()
 	EM.Undo()
-	assert(layout.stance == nil and box.option.checked == false, "Undo to the start: a row")
+	assert(layout.stance == nil and not lit(option), "Undo to the start: a row")
 	tick(true)
 	EM.Cancel()
 	assert(layout.stance == nil and not EM.IsDirty(), "Cancel: a row again")
@@ -495,12 +474,13 @@ do
 	tick(true)
 	assert(EM.Exit() == true and ns.char.draft.layout.stance.vertical == true and vertical() == nil, "a draft with only this change is kept")
 	open()
-	assert(vertical() == true and box.option.checked == true, "and resumed")
+	assert(vertical() == true and lit(option), "and resumed")
 	EM.Save()
 	EM.Cancel()
 	assert(vertical() == true and ns.db.layouts["Realm-Me"].layout.stance.vertical == true, "Save keeps it, for other characters too")
+	EM.Select("stance")
 	EM.Reset("stance")
-	assert(layout.stance == nil and box.option.checked == false, "Reset position: a row")
+	assert(layout.stance == nil and not lit(option), "Reset position: a row")
 	EM.Undo()
 	assert(vertical() == true, "and Undo of it")
 	EM.Exit()
@@ -513,7 +493,7 @@ do
 	ns.db.layouts["Realm-Column"], layout.stance, ns.char.draft, list[#list] = nil, nil, nil, nil
 end
 
--- The quest box: the slider is its background opacity (questBg, a setting in 0..1), the option its faded edges, a note says it
+-- The quest box: the size is its background opacity (questBg, a setting in 0..1), the option its faded edges, a note says it
 -- does not move; a drag leaves it where it is, Reset puts both settings back to their defaults.
 ns.DEFAULTS = { questBg = 0.35, questBgFade = true }
 settings.questBg, settings.questBgFade, setCalls = 0.35, true, 0
@@ -521,19 +501,15 @@ local quests = { id = "quests", name = "Quest box", frame = frame(), default = {
 	setting = { key = "questBg", label = "Background" }, option = { key = "questBgFade", label = "Faded edges" }, resets = { "questBg", "questBgFade" } }
 defs.quests, rects.quests = quests, { 40, 200, 340, 500 }
 list[#list + 1] = quests
-local inits = {}
-box.slider.Init = function(_, v, lo, hi) inits[#inits + 1] = { v, lo, hi } end
 EM.Enter()
 EM.Select("quests")
-EM.ShowBox(quests)
-local init = inits[#inits]
-assert(box.sliderLabel.text == "Background" and init[1] == 35 and init[2] == 0 and init[3] == 100, "slider: Background 35% of 0..100")
-assert(box.optionText.text == "Faded edges" and box.option.checked == true and box.note.shown and box.note.text == quests.fixed, "Faded edges on, the note")
+local note
+for _, it in ipairs(row.items) do if type(it) == "table" and it.text == quests.fixed then note = it end end
+assert(row.label.shown and row.label.text == "Background" and row.size.value.text.text == "35%" and option.label.text == "Faded edges" and lit(option) and note.shown, "Background 35 %, Faded edges, the note")
 EM.SetScale("quests", 62)
-assert(settings.questBg == 0.6 and layout.quests == nil and not EM.IsDirty(), "the slider sets questBg on the 5% grid, not the layout")
+assert(settings.questBg == 0.6 and layout.quests == nil and not EM.IsDirty(), "the size sets questBg on the 5% grid, not the layout")
 EM.SetScale("quests", 0)
-assert(settings.questBg == 0, "0 = off")
--- The panel holds the def too; the mover is the one with the press scripts.
+assert(settings.questBg == 0 and row.size.value.text.text == "0%" and not row.size.less.enabled, "0 = off")
 local mover
 for _, f in ipairs(made) do if rawget(f, "def") == quests and rawget(f, "OnMouseDown") then mover = f end end
 local cx = 0
@@ -545,8 +521,8 @@ mover.OnMouseUp(mover)
 assert(layout.quests == nil and not EM.IsDirty(), "a drag does not move it")
 EM.Reset("quests")
 assert(settings.questBg == 0.35 and settings.questBgFade == true, "Reset: the defaults")
-EM.ShowBox(jump)
-assert(box.sliderLabel.text == "Scale" and inits[#inits][2] == 70 and box.note.text ~= quests.fixed, "other elements: Scale again")
+EM.Select("key:JUMP")
+assert(not row.label.shown and not note.shown, "other elements: the scale, no note")
 GetCursorPosition = function() return 0, 0 end
 EM.Exit()
 list[#list] = nil

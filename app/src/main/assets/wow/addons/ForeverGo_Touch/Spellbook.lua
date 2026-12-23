@@ -12,7 +12,8 @@ if not (ns and ns.app) then return end
 -- Drag from the book: the engine's own drag (a cell's OnDragStart picks the entry up), so the release reaches the wheel
 -- button's OnReceiveDrag (Slotless.lua reads the book entry, Book.DragEntry). Our ghost follows the finger, the slot under it
 -- gets a hover ring (a quick button too), a page dot held 0.5 s turns the wheel. A release on open world makes a quick button,
--- on the Remove pill cancels; anywhere else the cursor is cleared.
+-- on the Remove pill cancels; anywhere else the cursor is cleared. On the button grid the lines and the place show instead, and a free
+-- place takes the spell (GridEdit.lua GE.Drop); a tap on a spell and then on the grid does the same (Book.Picked).
 -- Lift from the wheel (Wheel.lua FWT_LIFT) or a quick button: nothing goes on the cursor, the drag is ours (Book.LiftTick).
 -- The book hides (our frame's Hide, no fade) and a small dark Remove pill with a red edge shows at the top centre (armed:
 -- solid dark red, 1.08x), under the lifted action's ghost. On the pill the action is removed, on a wheel slot it moves or
@@ -234,10 +235,10 @@ local query, press, drag, lifted, tipOwner, swallowUntil = "", nil, nil, nil, ni
 -- hover: where the cursor last was with the button up (the finger's landing point); fling: the coast's speed (book units / s);
 -- heldCell: the cell a long press is on (the app's right click), so the move after it drags whatever its direction.
 local hover, fling, heldCell
-local chosen
+local chosen, picked
 -- The active spell buttons: the wheel or the grid's (GridButtons.lua), which answer the same questions.
 local function spellBar() return ns.SpellBar and ns.SpellBar() or ns.Wheel end
-local function onGrid() return ns.GridSpot ~= nil and ns.GridSpot("wheel") ~= nil end
+local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
 
 function Book.Chosen(button) return chosen == button end
 
@@ -248,11 +249,26 @@ local function cancelChoice()
 	Actions.Pick()
 end
 
+-- The spell tapped in the book with the grid on: it waits for its place.
+function Book.Picked() return picked end
+
+function Book.Pick(entry)
+	picked = entry ~= picked and entry or nil
+	Book.Paint()
+	ns.Fire("FWT_SPELLBOOK")
+end
+
 -- Choose an actual wheel slot while the touch book is open. Keep the book open for repeated edits and Undo.
 function Book.ChooseSlot(button)
 	if not Book.IsOpen() or InCombatLockdown() then return false end
 	local wheel = spellBar()
 	if drag or lifted or not wheel.Own() or (Actions.Picking() and not chosen) then return true end
+	if picked then
+		local entry = ns.Slotless.FromBook(picked)
+		Book.Pick()
+		if entry then wheel.SetEntry(wheel.Ap(), button.fwtIndex, entry) end
+		return true
+	end
 	local repeatTap = chosen == button
 	cancelChoice()
 	if repeatTap then return true end
@@ -388,24 +404,18 @@ end
 
 local function fail(text) UIErrorsFrame:AddMessage(text, 1, 0.1, 0.1) end
 
-local function quickSize() return onGrid() and ns.Grid.NormalSize() or ns.Dp(ns.Buttons.QuickGrid().slot) end
+local function quickSize() return ns.Dp(ns.Buttons.QuickGrid().slot) end
 
--- The grid's cell there: a new quick button takes the nearest free place. nil on the wheel (moveQuick puts it there).
-local function cellAt(x, y) return onGrid() and ns.Grid.CellAt(x, y) or nil end
-
--- Open world under the finger: no frame takes the mouse there (WorldFrame or nothing), and it is not the book.
+-- Open world under the finger: no frame takes the mouse there (WorldFrame, the grid's lines or nothing), and it is not the book.
 local function overWorld()
 	if book and book:IsShown() and book:IsMouseOver() then return false end
 
 	local focus = GetMouseFoci and (GetMouseFoci() or {})[1] or GetMouseFocus and GetMouseFocus()
-	return focus == nil or focus == WorldFrame
+	return focus == nil or focus == WorldFrame or onGrid() and ns.GridEdit.IsField(focus)
 end
 
 -- Quick button i centred on (x, y): EditMode.MoveTo clamps it on screen and saves it, the same path as Edit Mode's own moves.
--- On the grid buttons move in Edit Mode only.
 local function moveQuick(i, x, y)
-	if onGrid() then return end
-
 	local id = "quick:" .. i
 	local l, t, r, b = ns.Rect(id)
 	local w, h = l and r and r > l and r - l or quickSize(), t and b and b > t and b - t or quickSize()
@@ -419,8 +429,9 @@ local function dropQuick(was)
 
 	local entry = ns.Slotless.FromBook(was.entry)
 	if not entry then return fail(T.quickFailed) end
+	if onGrid() then return ns.GridEdit.Drop(entry, was.x, was.y) end
 
-	local i = ns.AddQuick(entry, cellAt(was.x, was.y))
+	local i = ns.AddQuick(entry)
 	if not i then return fail(T.quickFull) end
 
 	moveQuick(i, was.x, was.y)
@@ -465,9 +476,9 @@ local function endDrag(landed)
 	spot:Hide()
 	Book.ShowPill(false)
 	if was.world and was.up > 0 and not was.armed then dropQuick(was) end
-	if landed and hot:IsShown() and not was.armed then
+	if landed and was.hot and not was.armed then
 		ghost:ClearAllPoints()
-		ghost:SetPoint("CENTER", hot, "CENTER", 0, 0)
+		ghost:SetPoint("CENTER", was.hot, "CENTER", 0, 0)
 		ghost.fade:Play()
 	else
 		ghost:Hide()
@@ -587,6 +598,7 @@ local function makeCell()
 		if Actions.Use(entry) then return Book.Close() end
 
 		describe(self)
+		if onGrid() and not InCombatLockdown() then Book.Pick(entry) end
 	end)
 
 	return cell
@@ -738,6 +750,7 @@ function Book.Paint()
 			cell.checkShadow:SetShown(isPlaced)
 			cell.border:SetColorTexture(edge[1], edge[2], edge[3], 1)
 			paintPill(cell.pill, entry)
+			if entry == picked then cell:LockHighlight() else cell:UnlockHighlight() end
 			cell:Show()
 		end
 	end
@@ -785,9 +798,9 @@ local function trackDrag(dt)
 		-- Over open world a faint quick-button outline marks where a release makes one.
 		drag.world = not drag.hot and not drag.armed and ns.Buttons ~= nil and overWorld()
 	end
-	local button = drag.hot
-	hot:SetShown(button ~= nil)
-	spot:SetShown(drag.world)
+	local button, marks = drag.hot, not onGrid()
+	hot:SetShown(marks and button ~= nil)
+	spot:SetShown(marks and drag.world)
 	if drag.world then
 		spot:ClearAllPoints()
 		spot:SetPoint("CENTER", UIParent, "TOPLEFT", drag.x, -drag.y)
@@ -918,8 +931,8 @@ end
 
 -- The Remove pill, for a lift or a book drag: placed at rest and disarmed.
 function Book.ShowPill(on)
-	if not pill then return end
-	if not on then return pill:Hide() end
+	if not on then return pill and pill:Hide() end
+	if not pill then Book.Frame() end
 
 	placePill(1)
 	armPill(false)
@@ -1113,6 +1126,7 @@ local function build()
 	book:SetScript("OnHide", function()
 		ns.BindEscape(book)
 		cancelChoice()
+		picked = nil
 		press, hover, fling, heldCell = nil, nil, nil, nil
 		hideTip()
 		ns.Fire("FWT_SPELLBOOK")
@@ -1164,6 +1178,7 @@ local function place()
 end
 
 -- Quick buttons and wheel lifts ---------------------------------------------------------------------------------------------
+-- On the button grid a lift moves the button instead: GridEdit.lua.
 
 -- A quick button held then dragged outside Edit Mode and out of combat, or a wheel action lifted (hold then drag by default): nothing
 -- goes on the cursor. The quick wrapper on its OnDragStart only marks "lift" with its number, the wheel's fires FWT_LIFT
@@ -1193,13 +1208,13 @@ local quickHeader = _G.ForeverywhereTouchQuick
 local lifter = CreateFrame("Frame")
 
 local function removeLifted(lift)
-	if lift.wheel then return spellBar().SetEntry(lift.set, lift.i, nil) end
+	if lift.wheel then return ns.Wheel.SetEntry(lift.set, lift.i, nil) end
 
 	ns.RemoveQuick(lift.i)
 end
 
 local function dropOnWheel(lift, button)
-	local wheel = spellBar()
+	local wheel = ns.Wheel
 	local set, j = wheel.Ap(), button.fwtIndex
 	if not (wheel.Own() and j) or lift.wheel and lift.set == set and lift.i == j then return end
 
@@ -1209,7 +1224,7 @@ local function dropOnWheel(lift, button)
 	if held then
 		if not ns.Buttons.SetQuick(lift.i, held) then return end
 	else
-		old.removed, old.place = true, onGrid() and ns.Grid.Data().items["q" .. lift.i] or ns.Place("quick:" .. lift.i)
+		old.removed, old.place = true, ns.Place("quick:" .. lift.i)
 		if not ns.RemoveQuick(lift.i) then return end
 	end
 	wheel.SetEntry(set, j, lift.entry, old)
@@ -1219,18 +1234,18 @@ end
 local function wheelToQuick(lift, j)
 	local held = ns.Buttons.QuickEntry(j)
 	if not ns.Buttons.SetQuick(j, lift.entry) then return end
-	spellBar().SetEntry(lift.set, lift.i, held, { quick = j, entry = held })
+	ns.Wheel.SetEntry(lift.set, lift.i, held, { quick = j, entry = held })
 end
 
 -- A wheel lift on open world: a new quick button there takes it and the slot empties. Full: a native error, nothing moves.
 local function wheelToWorld(lift)
 	if not (ns.AddQuick and ns.Buttons and ns.EditMode) or ns.EditMode.IsOpen() then return end
 
-	local i = ns.AddQuick(lift.entry, cellAt(lift.x, lift.y))
+	local i = ns.AddQuick(lift.entry)
 	if not i then return fail(T.quickFull) end
 
 	moveQuick(i, lift.x, lift.y)
-	spellBar().SetEntry(lift.set, lift.i, nil, { quick = i, added = true })
+	ns.Wheel.SetEntry(lift.set, lift.i, nil, { quick = i, added = true })
 end
 
 function Book.LiftTick()
@@ -1296,7 +1311,7 @@ local function startLift(lift)
 end
 
 ns.Listen("FWT_LIFT", function(i)
-	local wheel = spellBar()
+	local wheel = ns.Wheel
 	local set = wheel and wheel.Own() and wheel.Ap()
 	local entry = set and wheel.Entry(set, i)
 	if not entry or lifted or drag or InCombatLockdown() then return end
@@ -1321,7 +1336,9 @@ if quickHeader and quickHeader.WrapScript and ns.Buttons then
 	quickHeader:HookScript("OnAttributeChanged", function(_, name, value)
 		if not (name == "lift" and value) then return end
 
-		if not lifted then
+		if onGrid() then
+			ns.GridEdit.Lift("q" .. value)
+		elseif not lifted then
 			-- The button being dragged dims where it is (SetAlpha: allowed on a protected frame).
 			local source = _G["ForeverywhereTouchQuick" .. value]
 			startLift({ i = value, entry = ns.Buttons.QuickEntry(value), source = source })
@@ -1397,6 +1414,7 @@ function Book.frames() return { book = book, scroll = scroll, grid = grid, tool 
 ns.Listen("FWT_WHEEL", function() if Book.IsOpen() then Book.Paint() end end)
 ns.Listen("PLAYER_REGEN_DISABLED", function()
 	cancelChoice()
+	if picked then Book.Pick() end
 	if drag then endDrag(false) end
 	if book then paintCombat() end
 end)

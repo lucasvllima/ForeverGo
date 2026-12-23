@@ -30,7 +30,7 @@ local function wheelChar()
 end
 
 local FRAME = { main = "ForeverywhereTouchMain", enemy = "ForeverywhereTouchTargetEnemy", friend = "ForeverywhereTouchTargetFriend", clear = "ForeverywhereTouchTargetClear",
-	page = "ForeverywhereTouchGridPage" }
+	page = "ForeverywhereTouchGridPage", menu = "ForeverywhereTouchMenu", bags = "ForeverywhereTouchBags" }
 local ns
 local function frameOf(id)
 	if id == "main" then return ns.Wheel.main end
@@ -66,8 +66,8 @@ local function checkPlaces(what)
 	return n
 end
 
--- What is on the grid: interact, targets, page, spells, quick buttons. Everything else has the same place, size and look on both.
-local ON_GRID = { "TouchGrid", "TouchWheel", "TouchMain", "TouchTarget", "TouchQuick" }
+-- What is on the grid: interact, targets, page, spells, quick buttons, bags and gear. Everything else has the same place, size and look on both.
+local ON_GRID = { "TouchGrid", "TouchWheel", "TouchMain", "TouchTarget", "TouchQuick", "TouchBags", "TouchMenu" }
 local function moves(name)
 	for _, part in ipairs(ON_GRID) do if name:find(part, 1, true) then return true end end
 	return false
@@ -88,7 +88,7 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 		assert(not ns.Grid.On() and ns.char.mode == nil and ns.char.grid == nil, "the wheel")
 		assert(not ns.Grid.Bar.header:IsShown())
 		local before, saved, others = world.snapshot(gridOnly), copy(ns.char), world.snapshot(moves)
-		for _, name in ipairs({ "KeyJUMP", "KeySTICK", "KeyMIC", "KeyCHAT", "KeyLATCH", "Bags", "Stance", "Stance1", "Pet", "Pet1", "MenuRail" }) do assert(others["ForeverywhereTouch" .. name], name) end
+		for _, name in ipairs({ "KeyJUMP", "KeySTICK", "KeyMIC", "KeyCHAT", "KeyLATCH", "Stance", "Stance1", "Pet", "Pet1" }) do assert(others["ForeverywhereTouch" .. name], name) end
 		local l, t, r, b = ns.Grid.BlockRect()
 		local wl, wt, wr, wb = ns.Rect("wheel")
 		assert(l == wl and t == wt and r == wr and b == wb, "the wheel's rectangle")
@@ -99,7 +99,7 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 			world.update()
 			assert(checkPlaces(class .. " ") >= 24 + 4)
 			compare(others, world.snapshot(moves), class .. " not on the grid")
-			for id in pairs(ns.Grid.Live().set) do assert(id == "main" or id == "enemy" or id == "friend" or id == "clear" or id == "page" or id:match("^[sq]%d+$"), id .. " on the grid") end
+			for id in pairs(ns.Grid.Live().set) do assert(id == "main" or id == "enemy" or id == "friend" or id == "clear" or id == "page" or id == "menu" or id == "bags" or id:match("^[sq]%d+$"), id .. " on the grid") end
 			assert(not world.named.ForeverywhereTouchWheelInner or not world.named.ForeverywhereTouchWheelInner:IsShown())
 			for i, button in ipairs(ns.Wheel.buttons) do assert(not button:IsVisible(), "wheel slot " .. i .. " is gone") end
 			assert(ns.Grid.SetMode("wheel") and not ns.Grid.On())
@@ -120,7 +120,7 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 		-- 4. A login on the grid shows the grid; the wheel is as before after that too.
 		later = copy(ns.char)
 		later.mode = "grid"
-		later.grid = later.grid or { v = 2 }
+		later.grid = later.grid or { v = 3 }
 		ns = world.boot({ char = later, forms = 3 })
 		checkPlaces("login ")
 		ns.Grid.SetMode("wheel")
@@ -135,7 +135,7 @@ ns = world.boot({ char = wheelChar(), forms = 3 })
 ns.Grid.SetMode("grid")
 local Grid = ns.Grid
 local grid = Grid.Data()
-grid.gap, grid.opacity = 12, 40
+grid.gap, grid.opacity, grid.pages = 12, 40, 2
 grid.items.s20 = nil
 grid.items.s24[5], grid.items.s24[6] = 2, 2
 grid.hidden.s5, grid.hidden.friend = true, true
@@ -144,13 +144,13 @@ checkPlaces("gap ")
 assert(not frameOf("s5"):IsVisible() and not frameOf("friend"):IsVisible() and not frameOf("s20"):IsVisible(), "removed buttons are hidden")
 local function shownAlpha(f) local a = 1 while f do a = a * (f.alpha or 1) f = rawget(f, "parent") end return a end
 Grid.Bar.SetEntry(Grid.Bar.Ap(), 1, spell(9))
-for _, id in ipairs({ "s1", "main", "enemy", "page", "q1" }) do near(shownAlpha(frameOf(id)), 0.4, id .. " opacity") end
-for _, name in ipairs({ "Bags", "KeyJUMP", "Stance1" }) do near(shownAlpha(world.named["ForeverywhereTouch" .. name]), 1, name .. " keeps its own") end
+for _, id in ipairs({ "s1", "main", "enemy", "page", "q1", "menu", "bags" }) do near(shownAlpha(frameOf(id)), 0.4, id .. " opacity") end
+for _, name in ipairs({ "KeyJUMP", "Stance1" }) do near(shownAlpha(world.named["ForeverywhereTouch" .. name]), 1, name .. " keeps its own") end
 near(shownAlpha(frameOf("s3")), 0, "an empty button stays invisible")
 
 -- "Target only": the game's own rule, so it also works in combat. A hidden one leaves its place to the camera.
 grid.hidden = {}
-local TARGET_ONLY = { "s1", "main", "enemy", "clear", "page", "q1" }
+local TARGET_ONLY = { "s1", "main", "enemy", "clear", "page", "q1", "bags" }
 for _, id in ipairs(TARGET_ONLY) do grid.targetOnly[id] = true end
 Grid.Changed() Grid.Apply() world.update()
 local function centre(id) local l, t, r, b = world.touch(frameOf(id)) return (l + r) / 2, (t + b) / 2 end
@@ -159,7 +159,7 @@ local function seen(want, what)
 		assert(frameOf(id):IsVisible() == want, what .. id)
 		assert((world.at(centre(id)) == frameOf(id)) == want, what .. id .. " taps")
 	end
-	assert(frameOf("s3"):IsVisible() and world.named.ForeverywhereTouchBags:IsVisible())
+	assert(frameOf("s3"):IsVisible() and world.named.ForeverywhereTouchMenu:IsVisible())
 end
 seen(false, "no target: ")
 assert(not ns.Wheel.Shown(), "no Use key either")
@@ -182,7 +182,7 @@ grid.targetOnly = {}
 Grid.Changed() Grid.Apply()
 -- Quick buttons keep their number and place; the wheel's are not touched.
 local wheelQuick = copy(ns.char.quick)
-local a, b = ns.AddQuick(spell(31)), ns.AddQuick(spell(32))
+local a, b = world.addQuick(spell(31)), world.addQuick(spell(32))
 assert(a and b and a ~= b and frameOf("q" .. a).attrs.spell and frameOf("q" .. b):IsVisible())
 checkPlaces("quick ")
 local place = copy(grid.items["q" .. b])
@@ -190,8 +190,8 @@ assert(ns.RemoveQuick(a) and not frameOf("q" .. a):IsVisible() and grid.items["q
 assert(not ns.RemoveQuick(a) and ns.Buttons.QuickEntry(b).id == 32)
 same(wheelQuick, ns.char.quick, "wheel quick")
 
--- A control that is moved onto grid buttons, or grows, moves none of them. New layouts and moves go around it.
-ns = world.boot({ char = { mode = "grid", grid = { v = 2 } }, forms = 3 })
+-- A control that is moved onto grid buttons, or grows, moves none of them. A new grid and moves go around it.
+ns = world.boot({ char = { mode = "grid", grid = { v = 3 } }, forms = 3 })
 Grid = ns.Grid
 local before = copy(Grid.Live().set)
 local s2 = Grid.At("s2")
@@ -205,12 +205,10 @@ Grid.Apply()
 same(before, Grid.Live().set, "nothing moves by itself")
 local jl, _, jr = world.rect(world.named.ForeverywhereTouchKeyJUMP)
 near((jl + jr) / 2, s2.l + s2.w / 2, "Jump is there")
-for _, name in ipairs(Grid.LAYOUT_NAMES) do
-	for id, p in pairs((Grid.Arrange(name))) do assert(Grid.Clear(Grid.Abs(p, Grid.Live().m), Grid.Live().m, Grid.Keep()), name .. " " .. id .. " goes around the moved Jump") end
-end
+for id, p in pairs((Grid.Arrange())) do assert(Grid.Clear(Grid.Abs(p, Grid.Live().m), Grid.Live().m, Grid.Keep()), id .. " goes around the moved Jump") end
 
 -- The block other things keep clear of: the right side's buttons, without the stick.
-ns = world.boot({ char = { mode = "grid", grid = { v = 2 } } })
+ns = world.boot({ char = { mode = "grid", grid = { v = 3 } } })
 Grid = ns.Grid
 local l, t, r, bottom = Grid.BlockRect()
 local W = ns.Screen()
@@ -232,12 +230,12 @@ end
 local saved = copy(ns.char.grid.items)
 local function whole(v) return math.abs(v - math.floor(v + 0.5)) < 1e-6 end
 for _, screen in ipairs({ { w = 1280, h = 720, density = 2, cutout = 0 }, { w = 2184, h = 1968, density = 2.6, cutout = 0 }, { w = 3120, h = 1440, density = 3.75, cutout = 30 } }) do
-	ns = world.boot({ char = { mode = "grid", grid = { v = 2, items = copy(saved), layout = "Rows" } }, screen = screen })
+	ns = world.boot({ char = { mode = "grid", grid = { v = 3, items = copy(saved) } }, screen = screen })
 	for id, p in pairs(saved) do for i = 1, 6 do assert(ns.char.grid.items[id][i] == p[i], "saved places stay") end end
 	for id in pairs(ns.Grid.Live().set) do assert(ns.Grid.At(id).shown and frameOf(id):IsShown(), id) end
 end
 -- The game draws fewer pixels than the screen has: the cells are whole ones of the game's.
-ns = world.boot({ char = { mode = "grid", grid = { v = 2 } }, pixels = { 2652, 1224 } })
+ns = world.boot({ char = { mode = "grid", grid = { v = 3 } }, pixels = { 2652, 1224 } })
 assert(ns.Grid.Live().m.h == 1224 and whole(ns.Grid.At("s1").l / ns.Grid.Live().k) and whole(ns.Grid.Live().m.cell))
 world.check()
 io.write("gridapply_spec ok\n")

@@ -49,7 +49,7 @@ CharacterFrame:Hide()
 world.tick(1)
 world.fight(false)
 near(Bar.header.alpha, 0.5, "back to its opacity") near(ns.Wheel.targets.enemy.alpha, 0.5, "target button") near(ns.Buttons.quick[1].alpha, 0.5, "quick button")
-near(world.named.ForeverywhereTouchBags.alpha, 1, "bags have no grid opacity")
+near(world.named.ForeverywhereTouchBags.alpha, 0.5, "bags")
 
 -- The chat fills the free strip at the bottom between the Chat key and Jump, and follows the buttons there.
 local function strip()
@@ -76,7 +76,7 @@ chatBetween(chatEnd, jumpAt, "default layout")
 near(ns.HudRects().chat.l, chat.l, "it starts where it does on the wheel")
 -- With a button in between it takes the wider side.
 local m, k = ns.Grid.Live().m, ns.Grid.Live().k
-local i = assert(ns.AddQuick({ kind = "spell", id = 9, name = "Nine" }))
+local i = world.addQuick({ kind = "spell", id = 9, name = "Nine" })
 local function quickAt(c, w)
 	grid.items["q" .. i] = ns.Grid.Pin({ c = c, r = m.rows - 3, w = w, h = 3 }, m)
 	ns.Grid.Changed() ns.Grid.Apply()

@@ -47,14 +47,14 @@ for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
 			check(ns, f, want(id), id)
 			n = n + 1
 		end
-		assert(n >= 24 + 6, "buttons: " .. n)
+		assert(n == 24 + 7, "buttons: " .. n)
 	end
 	-- 1. Round at first, then all square, then one of them round.
 	all(function() return false end)
 	grid.shape = "square"
 	Grid.Changed() Grid.Apply()
 	all(function() return true end)
-	for _, name in ipairs({ "Bags", "Stance1", "Pet1" }) do check(ns, world.named["ForeverywhereTouch" .. name], false, name .. " is not on the grid") end
+	for _, name in ipairs({ "Stance1", "Pet1" }) do check(ns, world.named["ForeverywhereTouch" .. name], false, name .. " is not on the grid") end
 	grid.items.s1[7], grid.items.main[7] = "round", "round"
 	Grid.Changed() Grid.Apply()
 	all(function(id) return id ~= "s1" and id ~= "main" end)

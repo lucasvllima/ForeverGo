@@ -1525,7 +1525,7 @@ local function apply(place)
 end
 
 ns.Element({
-	id = "wheel", name = "Spellwheel", frame = header,
+	id = "wheel", name = "Spellwheel", frame = header, icon = main,
 	default = { point = "BOTTOMRIGHT", x = 0, y = 0, scale = 1, visible = true },
 	minScale = LIMITS.scale[1], maxScale = LIMITS.scale[2], apply = apply, removable = false,
 })

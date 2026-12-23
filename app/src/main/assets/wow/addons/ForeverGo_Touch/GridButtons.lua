@@ -1,14 +1,14 @@
 local ns = ForeverGoUI
 if not (ns and ns.app and ns.Wheel) then return end
--- The grid's 24 spell buttons and its page button, all made at load. Built like the wheel (Wheel.lua): a header whose page and
+-- The grid's 36 spell buttons and its page button, all made at load. Built like the wheel (Wheel.lua): a header whose page and
 -- main bar states run a restricted snippet that puts the stored attributes on the buttons, in combat too.
--- A grid page holds the wheel's pages in order: with 24 buttons page 1 is wheel pages 1 and 2 (buttons 1-12 follow the stance or
--- form), page 2 is 3 and 4; with 12 buttons every wheel page is a grid page. The spells are the grid's own (ns.char.grid.sets).
---
--- Bar answers what the wheel answers for the spellbook (Ap, Own, PageSet, Entry, SetEntry, CanUndo, Undo, buttons, dots, page). Its
--- "set" is page * 100 + the first half's set, because main bar page 5 is also a set of page 2.
+-- The spells are the grid's own (ns.char.grid.sets, 12 to a set). Buttons 1-12 of page 1 follow the stance or form, so theirs is one of
+-- sets 1-10, as on the wheel; SETS names all the others. A Bar "set" (what the wheel's Ap is to the spellbook) is page * 100 + the first
+-- of the page's sets, because main bar page 5 is also a set of page 2.
 local Wheel, Grid = ns.Wheel, ns.Grid
-local BUTTONS, HALF, OWN_SETS, KEYS = 24, 12, 10, { "type", "spell", "item", "macro" }
+local BUTTONS, DOZEN, OWN_SETS, KEYS = Grid.BUTTONS, 12, 10, { "type", "spell", "item", "macro" }
+local SETS = { { nil, 6, 21 }, { 5, 3, 22 }, { 23, 24, 25 }, { 26, 27, 28 } }
+local STORED = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 21, 22, 23, 24, 25, 26, 27, 28 }
 
 local Bar = { buttons = {}, dots = {}, page = 1 }
 Grid.Bar = Bar
@@ -16,21 +16,19 @@ Grid.Bar = Bar
 -- The active block of spell buttons.
 function ns.SpellBar() return Grid.On() and Bar or Wheel end
 
-local function wheelPages() return Grid.PerPage() / HALF end
-
 -- "open" 1 (editing, the spellbook, something on the cursor): empty buttons take the finger too. Otherwise it goes through them to
 -- the camera. An empty button keeps its place and only loses its mouse, so the "Target only" driver stays the one that hides it.
 Bar.PAGE_SNIPPET = [[
-local view, halves = tonumber(self:GetAttribute("state-page")) or 1, self:GetAttribute("halves") or 2
+local view = tonumber(self:GetAttribute("state-page")) or 1
 local open = self:GetAttribute("open") == 1 and self:GetAttribute("state-combat") ~= "1"
 local first, mine
-for half = 0, halves - 1 do
-	local page = (view - 1) * halves + half + 1
+for dozen = 1, 3 do
+	local page = view == 1 and dozen == 1 and 1 or 0
 	]] .. Wheel.SET_SNIPPET .. ([[
 
-	if ap > %d then own = false end
+	if page == 0 then ap = self:GetAttribute("set" .. view .. "-" .. dozen) elseif ap > %d then own = false end
 	for i = 1, %d do
-		local b, key, kind = self:GetFrameRef("b" .. (half * %d + i)), "s" .. ap .. "-" .. i .. "-", "action"
+		local b, key, kind = self:GetFrameRef("b" .. ((dozen - 1) * %d + i)), "s" .. ap .. "-" .. i .. "-", "action"
 		if own then
 			kind = self:GetAttribute(key .. "type")
 			b:SetAttribute("action", nil)
@@ -47,11 +45,11 @@ for half = 0, halves - 1 do
 		end
 		b:EnableMouse(open or kind ~= nil)
 	end
-	if half == 0 then first, mine = ap, own end
+	if dozen == 1 then first, mine = ap, own end
 end
 self:SetAttribute("ap", first)
 self:SetAttribute("own", mine and 1 or 0)
-]]):format(OWN_SETS, HALF, HALF, HALF)
+]]):format(OWN_SETS, DOZEN, DOZEN, DOZEN)
 
 Bar.NEXT_SNIPPET = [[
 local grid = self:GetFrameRef("wheel")
@@ -59,7 +57,7 @@ local page, n = tonumber(grid:GetAttribute("state-page")) or 1, tonumber(grid:Ge
 grid:SetAttribute("state-page", page % n + 1)
 ]]
 
--- A swipe to the left brings the next page, to the right the one before. Hold, then drag, lifts the spell (Spellbook.lua); with
+-- A swipe to the left brings the next page, to the right the one before. Hold, then drag, lifts the button (GridEdit.lua); with
 -- hold-to-move off a drag up or down does too. The press is the wheel's own snippet: hold and touch-down point.
 Bar.DRAG_SNIPPET = [[
 if IsModifiedClick("PICKUPACTION") then return end
@@ -118,7 +116,7 @@ ns.Slot.Empty(pager, true)
 Bar.pager = pager
 
 -- Dot centres as shares of the drawn size, per number of pages.
-local SPOTS = { [2] = { { -0.18, 0 }, { 0.18, 0 } }, [4] = { { -0.17, 0.17 }, { 0.17, 0.17 }, { -0.17, -0.17 }, { 0.17, -0.17 } } }
+local SPOTS = { [2] = { { -0.18, 0 }, { 0.18, 0 } }, [3] = { { -0.23, 0 }, { 0, 0 }, { 0.23, 0 } }, [4] = { { -0.17, 0.17 }, { 0.17, 0.17 }, { -0.17, -0.17 }, { 0.17, -0.17 } } }
 local PIP, PIP_ON, PIP_OFF_ALPHA = 0.16, 0.22, 0.55
 local pips = {}
 for p = 1, 4 do
@@ -164,20 +162,15 @@ end
 
 -- Spells -----------------------------------------------------------------------------------------------------------------------
 
-local function sets()
-	local grid = Grid.Data()
-	if not grid then return {} end
+local function sets() return Grid.Data() and Grid.Data().sets or {} end
 
-	grid.sets = grid.sets or {}
-	return grid.sets
-end
-
--- The stored set and number behind a Bar set and button.
+-- The stored set and number behind a Bar set and button. Page 1 has a set for each stance.
 local function real(set, i)
-	if not (set and i) or i < 1 or i > Grid.PerPage() then return nil end
-	if i <= HALF then return set % 100, i end
+	if not (set and i) or i < 1 or i > BUTTONS then return nil end
+	local page, dozen, s = math.floor(set / 100), math.ceil(i / DOZEN), set % 100
+	if dozen > 1 then s = SETS[page][dozen] elseif page == 1 and (s < 1 or s > OWN_SETS) then return nil end
 
-	return Wheel.PAGE_BARS[math.floor(set / 100) * 2], i - HALF
+	return s, (i - 1) % DOZEN + 1
 end
 
 function Bar.Ap()
@@ -186,19 +179,35 @@ function Bar.Ap()
 end
 
 function Bar.Own() return header:GetAttribute("own") == 1 end
-function Bar.PageSet(page) return page * 100 + Wheel.PageSet((page - 1) * wheelPages() + 1) end
+function Bar.PageSet(page) return page * 100 + (SETS[page][1] or Wheel.PageSet(1)) end
 function Bar.Pages() return Grid.Pages() end
 
 -- Removed spell buttons keep their spells but are not on the screen.
 function Bar.SlotShown(i)
-	local grid = Grid.Data()
-	return i <= Grid.PerPage() and not (grid and grid.hidden and grid.hidden["s" .. i])
+	local grid, id = Grid.Data(), "s" .. i
+	return grid ~= nil and grid.items[id] ~= nil and not grid.hidden[id]
 end
 
 function Bar.Entry(set, i)
 	local s, n = real(set, i)
 	local list = s and sets()[s]
 	return list and list[n]
+end
+
+-- A button for a new place: one with no spell on any page or in any stance, else one that is empty on this page. nil: none left.
+function Bar.Spare()
+	local second
+	for i = BUTTONS, 1, -1 do
+		if not Bar.SlotShown(i) and (i > DOZEN or Bar.page > 1 or Bar.Own()) then
+			local empty = true
+			for page = 1, Grid.MOST_PAGES do empty = empty and not Bar.Entry(Bar.PageSet(page), i) end
+			if i <= DOZEN then for s = 1, OWN_SETS do empty = empty and not Bar.Entry(100 + s, i) end end
+			if empty then return i end
+			if not Bar.Entry(Bar.Ap(), i) then second = i end
+		end
+	end
+
+	return second
 end
 
 local function writeAttrs(s, n, entry)
@@ -210,10 +219,10 @@ local function showSet()
 	local ap, own, set = tonumber(header:GetAttribute("ap")), Bar.Own(), Bar.Ap()
 	for i, button in ipairs(Bar.buttons) do
 		local entry
-		if own or i > HALF then
+		if own or i > DOZEN then
 			entry = Bar.Entry(set, i)
-		elseif ap and HasAction((ap - 1) * HALF + i) then
-			entry = { kind = "action", id = (ap - 1) * HALF + i }
+		elseif ap and HasAction((ap - 1) * DOZEN + i) then
+			entry = { kind = "action", id = (ap - 1) * DOZEN + i }
 		end
 		ns.Slotless.Show(button, entry)
 	end
@@ -225,74 +234,45 @@ local function reapply()
 	showSet()
 end
 
--- Every stored set onto the header, out of combat: at login, on a switch to Grid, on another layout.
+-- Every stored set onto the header, out of combat: at login, on a switch to Grid, on any change of the grid.
 function Bar.Load()
-	header:SetAttribute("halves", wheelPages())
 	header:SetAttribute("pages", Grid.Pages())
 	if (tonumber(header:GetAttribute("state-page")) or 1) > Grid.Pages() then header:SetAttribute("state-page", 1) end
-	for s = 1, OWN_SETS do
+	for _, s in ipairs(STORED) do
 		local list = sets()[s] or {}
-		for n = 1, HALF do writeAttrs(s, n, list[n]) end
+		for n = 1, DOZEN do writeAttrs(s, n, list[n]) end
 	end
 	reapply()
 end
 
+-- The state before the last change made while playing. Changes in Edit Mode are its own undo steps.
 local undo
-local function replace(set, i, entry)
-	local s, n = real(set, i)
-	local all = sets()
-	all[s] = all[s] or {}
-	local old = all[s][n]
-	all[s][n] = entry
-	Grid.Changed()
-	writeAttrs(s, n, entry)
-	return { set = set, i = i, entry = old }
-end
-
-local function valid(set, i)
-	local s = real(set, i)
-	return s and s >= 1 and s <= OWN_SETS
-end
-
--- partner: the other half of a swap, or the quick button's state before the same drop (as Wheel.SetEntry).
-function Bar.SetEntry(set, i, entry, partner)
-	if InCombatLockdown() or not Grid.Data() or not valid(set, i) then return false end
-	if partner and not partner.quick and not valid(partner.set, partner.i) then return false end
-
-	undo = replace(set, i, entry)
-	if partner and partner.quick then undo.quick = partner elseif partner then undo.other = replace(partner.set, partner.i, partner.entry) end
-	undo.version = Grid.Data().rev
-	reapply()
-	ns.Fire("FWT_WHEEL", set, i)
-	return true
-end
-
-function Bar.CanUndo()
-	return undo ~= nil and not InCombatLockdown() and Grid.On() and (not undo.quick or Grid.Data().rev == undo.version)
-end
+function Bar.Keep(before) undo = { before = before, rev = Grid.Data().rev } end
+function Bar.Forget() undo = nil end
+function Bar.CanUndo() return undo ~= nil and not InCombatLockdown() and Grid.On() and Grid.Data().rev == undo.rev end
 
 function Bar.Undo()
 	if not Bar.CanUndo() then return false end
 
-	local change, q = undo, undo.quick
-	if q then
-		local ok
-		if q.added then ok = ns.RemoveQuick(q.quick)
-		elseif q.removed then ok = ns.Buttons.RestoreQuick(q.quick, q.entry, q.place)
-		else ok = ns.Buttons.SetQuick(q.quick, q.entry) end
-		if not ok then return false end
-	end
-	undo = nil
-	replace(change.set, change.i, change.entry)
-	local other = change.other
-	if other then replace(other.set, other.i, other.entry) end
-	reapply()
-	ns.Fire("FWT_WHEEL", change.set, change.i)
+	ns.GridEdit.Restore(undo.before)
+	ns.Fire("FWT_WHEEL")
 	return true
 end
 
--- The data was replaced as a whole (another layout, Cancel, the copy).
-function Bar.Forget() undo = nil end
+function Bar.SetEntry(set, i, entry)
+	local s, n = real(set, i)
+	if InCombatLockdown() or not (Grid.Data() and s) then return false end
+
+	local before, all = ns.GridEdit.State(), sets()
+	all[s] = all[s] or {}
+	all[s][n] = entry
+	Grid.Changed()
+	Bar.Keep(before)
+	writeAttrs(s, n, entry)
+	reapply()
+	ns.Fire("FWT_WHEEL", set, i)
+	return true
+end
 
 ns.Listen("FWT_MACROS", function()
 	for s, list in pairs(Grid.Data() and sets() or {}) do
@@ -322,7 +302,7 @@ header:HookScript("OnAttributeChanged", function(_, name, value)
 		return
 	end
 	if name == "lift" and value then
-		ns.Fire("FWT_LIFT", value)
+		ns.GridEdit.Lift("s" .. value)
 		if not InCombatLockdown() then header:SetAttribute("lift", nil) end
 		return
 	end
@@ -342,8 +322,7 @@ end)
 header:SetAttribute("_onstate-page", Bar.PAGE_SNIPPET)
 header:SetAttribute("_onstate-main", Bar.PAGE_SNIPPET)
 header:SetAttribute("_onstate-combat", Bar.PAGE_SNIPPET)
-header:SetAttribute("halves", 2)
-header:SetAttribute("pages", 2)
+for view, list in ipairs(SETS) do for dozen = 1, 3 do header:SetAttribute(("set%d-%d"):format(view, dozen), list[dozen]) end end
 header:SetAttribute("state-page", 1)
 RegisterStateDriver(header, "main", Wheel.MAIN_DRIVER)
 RegisterStateDriver(header, "combat", "[combat] 1; 0")
@@ -428,10 +407,12 @@ function Grid.SetMode(mode)
 	if not ns.char then return false, "not loaded" end
 	if InCombatLockdown() then return false, "Switch after combat." end
 	if mode == "grid" and not Grid.Data() then
-		local grid, info = Grid.FromWheel()
-		if not grid then return false, info end
-		ns.char.grid = grid
-		Grid.TellLost(info)
+		if not Grid.Upgrade(ns.char.grid) then
+			local grid, info = Grid.FromWheel()
+			if not grid then return false, info end
+			ns.char.grid = grid
+			Grid.TellLost(info)
+		end
 	end
 
 	ns.char.mode = mode == "grid" and "grid" or nil
@@ -452,7 +433,7 @@ ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() end end)
 function Grid.Frame(id)
 	if id == "main" then return Wheel.main end
 	if id == "page" then return pager end
-	if Wheel.targets[id] then return Wheel.targets[id] end
+	if Wheel.targets[id] or ns.Buttons.corner[id] then return Wheel.targets[id] or ns.Buttons.corner[id] end
 
 	local kind, i = id:match("^(%a+)(%d+)$")
 	i = tonumber(i)

@@ -1,5 +1,5 @@
 -- Run from the repo root: lua app/src/test/lua/gridcopy_spec.lua
--- The wheel as a grid: what is copied and where it goes, once, when it has to wait, and only again when asked; another character's grid.
+-- The wheel as a grid: what is copied and where it goes, once, and when it has to wait; a grid of version 2 carried over.
 dofile("app/src/test/lua/guard.lua")
 local world = dofile("app/src/test/lua/grid_world.lua")
 local function spell(id) return { kind = "spell", id = id, name = "Spell " .. id } end
@@ -37,12 +37,18 @@ assert(ns.Grid.SetMode("grid"))
 local grid, now = Grid.Data(), Grid.Live()
 assert(grid.from == "wheel" and grid.shape == "round" and grid.gap == 3 and grid.opacity == 100 and next(grid.targetOnly) == nil, "plain look")
 for _, set in ipairs({ 1, 5, 6, 7 }) do for i = 1, 12 do assert(grid.sets[set][i].id == set * 100 + i, "every set") end end
-for i = 1, 12 do assert(Grid.Bar.Entry(1, i).id == 100 + i, "page 1 keeps its numbers") end
+for i = 1, 12 do assert(Grid.Bar.Entry(101, i).id == 100 + i, "page 1 keeps its numbers") end
 local second = ns.Wheel.PageSet(2)
 for i = 1, 12 do assert(Grid.Bar.buttons[12 + i].attrs.spell == ns.char.wheelSets[second][i].id or Grid.Bar.buttons[12 + i].attrs.spell == "Spell " .. second * 100 + i, "page 2 is beside it") end
 assert(grid.hidden.clear and grid.hidden.q7 and not grid.hidden.enemy and not grid.hidden.main, "off stays off")
 assert(grid.quick[7].id == 17 and grid.items.q7, "and is in Choose")
 assert(#now.lost == 0)
+assert(grid.pages == 2 and Grid.Bar.Entry(Grid.Bar.PageSet(2), 4).id == 504, "as many pages as hold all spells")
+-- Gear and bags beside their old places.
+for _, id in ipairs({ "menu", "bags" }) do
+	local a, want = Grid.Abs(now.set[id], now.m), Grid.WheelBox(id, now.m, now.k)
+	assert(a.w == 3 and math.abs(a.c - want.c) <= 3 and math.abs(a.r - want.r) <= 3 and Grid.Clear(a, now.m, Grid.Keep()), id)
+end
 
 -- Quick buttons: size, near the old place, off everything that stays put, none on another.
 local sizes = { q1 = 3, q2 = 4, q3 = 4, q4 = 5, q5 = 3, q6 = 3, q8 = 3 }
@@ -54,7 +60,7 @@ for id, n in pairs(sizes) do
 	assert(Grid.Clear(a, now.m, Grid.Keep()), id .. " is off what stays put")
 end
 local function middle(id) local s = Grid.At(id) return s.l + s.w / 2, s.t + s.h / 2 end
-local function far(id, x, y) local a, b = middle(id) return math.sqrt((a - x) ^ 2 + (b - y) ^ 2) / Grid.NormalSize() end
+local function far(id, x, y) local a, b = middle(id) return math.sqrt((a - x) ^ 2 + (b - y) ^ 2) / (Grid.UNIT * now.m.cell * now.k) end
 local side = 32 * 1.25
 assert(far("q2", ns.Dp(300 + side / 2), ns.Dp(200 + side / 2)) < 1.6 and far("q3", ns.Dp(300 + side / 2), ns.Dp(200 + side / 2)) < 1.6, "two on one spot stand side by side there")
 
@@ -67,7 +73,7 @@ ns.Grid.SetMode("wheel")
 assert(ns.Wheel.SetEntry(1, 1, spell(999)))
 ns.Grid.SetMode("grid")
 assert(Grid.Data() == mine and mine.sets[1][1].id == 101, "no second copy")
-Grid.Bar.SetEntry(1, 2, spell(888))
+Grid.Bar.SetEntry(101, 2, spell(888))
 assert(ns.char.wheelSets[1][2].id == 102, "the grid keeps its changes to itself")
 
 -- 3. In combat nothing happens; right after login it waits for the action bars, with a word about it.
@@ -92,6 +98,7 @@ assert(ns.Grid.SetMode("grid") and ns.char.grid.from == "wheel", "a character wi
 -- A character with no wheel of its own yet.
 ns = world.boot({})
 assert(ns.Grid.SetMode("grid") and next(ns.char.grid.quick) == nil and next(ns.char.grid.hidden) == nil)
+assert(ns.char.grid.pages == 1 and not ns.Grid.Bar.pager:IsShown(), "one page is enough")
 
 -- 4. No room: hidden and in Choose, not lost, and one line about it.
 local full = { quickSeed = 1, quick = { n = 24, slotless = 1, list = {} }, wheelSets = { v = 1, migrated = 1 }, layout = {} }
@@ -113,7 +120,7 @@ local big = wheelChar()
 big.layout["target:enemy"] = { link = "wheel", x = 0, y = 60, scale = 1.4, visible = true }
 ns = world.boot({ char = big, forms = 3 })
 assert(ns.Grid.SetMode("grid"))
-local base = ns.Grid.Arrange("Rows")
+local base = ns.Grid.Arrange()
 for id, p in pairs(ns.Grid.Live().set) do
 	if base[id] and id ~= "enemy" then for i = 1, 6 do assert(p[i] == base[id][i], id .. " stays") end end
 end
@@ -130,7 +137,7 @@ for id, p in pairs(live.set) do
 end
 for i = 1, 24 do assert(live.set["s" .. i] and live.set["s" .. i][5] == 3, "spell " .. i) end
 
--- 6. Edit Mode: Cancel takes a first copy back; "From wheel" makes a fresh one, and Undo the old one.
+-- 6. Edit Mode: Cancel takes a first copy back.
 local char = wheelChar()
 ns = world.boot({ char = char, forms = 3 })
 ns.Confirm = function(_, yes) yes() end
@@ -140,52 +147,46 @@ ns.EditMode.SetView("grid")
 assert(ns.Grid.On() and ns.char.grid.from == "wheel")
 ns.EditMode.Cancel()
 assert(not ns.char.grid and not ns.char.mode, "Cancel leaves no grid")
-ns.EditMode.Enter()
-ns.EditMode.SetView("grid")
-ns.EditMode.Save()
-assert(ns.Wheel.SetEntry(1, 3, spell(333)) and ns.char.grid.sets[1][3].id == 103)
-ns.EditMode.Enter()
-local GE = ns.GridEdit
-GE.ShapeAll("square")
-local changed = text(ns.char.grid.items)
-local rev = ns.char.grid.rev
-GE.FromWheel()
-assert(ns.char.grid.sets[1][3].id == 333 and ns.char.grid.shape == "round" and ns.char.grid.rev > rev, "a fresh copy")
-ns.EditMode.Undo()
-assert(ns.char.grid.sets[1][3].id == 103 and ns.char.grid.shape == "square" and text(ns.char.grid.items) == changed, "undone")
 
--- 7. Another character takes over places and look; its spells and quick buttons stay its own.
-GE.Layout("Small")
-GE.Gap(1)
-GE.Select("friend") GE.Remove()
-ns.EditMode.Save()
-local db = ns.db
-local entry = db.layouts["Realm-Me"]
-assert(entry.grid and not entry.grid.sets and not entry.grid.items.q1 and entry.grid.hidden.friend, "no spells in the account list")
-world.player = "Twin"
-ns = world.boot({ char = { quickSeed = 1, quick = { n = 2, slotless = 1, list = { spell(1), spell(2) } }, wheelSets = { v = 1, migrated = 1, [1] = bar(300) } }, db = db, forms = 0 })
-ns.Confirm = function(_, yes) yes() end
-ns.Hub = { Open = function() end, Close = function() end, IsOpen = function() return false end }
-ns.EditMode.Enter()
-ns.EditMode.SetView("grid")
-GE = ns.GridEdit
-assert(#GE.Others() == 1 and GE.Others()[1].name == "Me")
-local saved, start = text(entry.grid), text(ns.char.grid.items)
-GE.ui.bar.layouts.scripts.OnClick(GE.ui.bar.layouts)
-local row = GE.ui.pop.layouts.from
-assert(#row == 2 and row[2].label.text == "Me")
-world.click(row[2])
-grid = ns.char.grid
-assert(grid.layout == "Small" and grid.shape == "square" and grid.gap == entry.grid.gap and grid.hidden.friend and not grid.hidden.q1)
-assert(grid.sets[1][1].id == 301 and grid.quick[1].id == 1 and grid.quick[2].id == 2, "its own spells")
-now = ns.Grid.Live()
-for id in pairs({ q1 = 1, q2 = 1, main = 1 }) do assert(#ns.Grid.Under(now.set, ns.Grid.Abs(now.set[id], now.m), now.m, id) == 0, id) end
-GE.Move("main", { c = 20, r = 3, w = 6, h = 6 })
-assert(text(entry.grid) == saved, "the other's grid is not touched")
-ns.EditMode.Undo() ns.EditMode.Undo()
-assert(text(ns.char.grid.items) == start, "Undo")
-world.click(row[1])
-assert(ns.char.grid.layout == "Rows" and ns.char.grid.sets[1][1].id == 301)
-world.player = nil
+-- 7. A grid of version 2, both of its layouts: every place and spell as it was, gear and bags on free places, no new copy of the wheel.
+local function old(layout)
+	local now, char = ns.Grid.Here(), wheelChar()
+	local x, y = ns.Link.Center()
+	local items = ns.Grid.Build(now, x / select(2, ns.Grid.Here()), y / select(2, ns.Grid.Here()), {})
+	if layout == "Small" then for i = 13, 24 do items["s" .. i] = nil end end
+	items.q1 = { "L", "T", 20, 5, 4, 4, "square" }
+	char.mode = "grid"
+	char.grid = { v = 2, rev = 9, from = "wheel", layout = layout, cell = ns.Grid.CELL, shape = "round", gap = 5, opacity = 70, items = items, hidden = { friend = true }, targetOnly = { s2 = true }, quick = { spell(900) },
+		sets = { [1] = bar(100), [6] = bar(600), [5] = bar(500), [3] = bar(300), [7] = bar(700) } }
+	return char
+end
+for layout, first in pairs({ Rows = { 100, 500 }, Small = { 100, 600, 500, 300 } }) do
+	char = old(layout)
+	local places = text(char.grid.items)
+	ns = world.boot({ char = char, forms = 3 })
+	grid = ns.char.grid
+	local Bar, live = ns.Grid.Bar, ns.Grid.Live()
+	assert(ns.Grid.On() and grid.v == 3 and grid.pages == #first and grid.gap == 5 and grid.opacity == 70 and grid.hidden.friend and grid.targetOnly.s2 and grid.quick[1].id == 900 and grid.layout == nil)
+	for _, id in ipairs({ "menu", "bags" }) do
+		local a = ns.Grid.Abs(live.set[id], live.m)
+		assert(#ns.Grid.Under(live.set, a, live.m, id) == 0 and ns.Grid.Clear(a, live.m, ns.Grid.Keep()) and ns.Grid.Frame(id):IsVisible(), layout .. ": a free place for " .. id)
+		grid.items[id] = nil
+	end
+	assert(text(grid.items) == places, layout .. ": the player's places")
+	for p, from in ipairs(first) do
+		Bar.header:SetAttribute("state-page", p)
+		for i = 1, 12 do assert(Bar.buttons[i].fgEntry.id == from + i and Bar.buttons[i].attrs.spell, ("%s: page %d, %d"):format(layout, p, i)) end
+	end
+	Bar.header:SetAttribute("state-page", 1)
+	if layout == "Rows" then assert(Bar.buttons[13].fgEntry.id == 601 and Bar.Entry(Bar.PageSet(2), 13).id == 301) else assert(not Bar.buttons[13].fgEntry and not live.set.s13) end
+	world.setBonus(1)
+	assert(Bar.buttons[1].fgEntry.id == 701, "the stance's spells")
+	world.setBonus(0)
+end
+-- Bags that are off on the wheel stay off; the gear never.
+char = old("Rows")
+char.layout.bags, char.layout.menu = { link = "wheel", x = 20, y = -80, scale = 1, visible = false }, { link = "wheel", x = 60, y = -80, scale = 1, visible = false }
+ns = world.boot({ char = char, forms = 3 })
+assert(ns.char.grid.hidden.bags and not ns.char.grid.hidden.menu and ns.Grid.Live().set.menu)
 
 io.write("gridcopy_spec ok\n")

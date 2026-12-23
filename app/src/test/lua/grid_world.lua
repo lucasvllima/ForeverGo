@@ -363,6 +363,57 @@ function world.swipe(f, x1, y1, x2, y2, held)
 	world.check()
 end
 
+-- A custom button on the grid, as the copy from the wheel makes them. Its number.
+function world.addQuick(entry)
+	local Grid, i = ns.Grid, 1
+	local grid, now = Grid.Data(), Grid.Live()
+	while grid.quick[i] do i = i + 1 end
+	grid.quick[i], grid.items["q" .. i] = entry, Grid.Pin(Grid.Nearest(now.set, { c = 40, r = 10, w = 3, h = 3 }, now.m, nil, Grid.Keep()), now.m)
+	Grid.Changed() Grid.Apply()
+	return i
+end
+
+-- Hold, then drag, on any button: the app's right click on the still finger, then a press there and the way. stay: the finger is still down.
+-- The addon polls the button, so every shown frame's OnUpdate runs.
+local function handle(f, script, button)
+	local wrap, body = f.wraps[script], script == "OnMouseDown" and f.attrs._onmousedown
+	local go = true
+	if body then snippet(f, body, "self, button", f, button) end
+	if wrap then go = snippet(wrap.owner, wrap.body, "self, button", f, button) ~= false end
+	if f.scripts[script] and go then f.scripts[script](f, button) end
+end
+function world.hold(f, x, y)
+	world.mouse = { x, y }
+	handle(f, "OnEnter")
+	handle(f, "OnMouseDown", "RightButton")
+	if f.scripts.OnMouseUp then f.scripts.OnMouseUp(f, "RightButton") end
+	if table.concat(rawget(f, "clicks") or {}, " "):find("Right") or (rawget(f, "clicks") or {})[1] == "AnyUp" then
+		if f.attrs._onclick then snippet(f, f.attrs._onclick, "self, button, down", f, "RightButton", false) end
+		for _, script in ipairs({ "PreClick", "OnClick", "PostClick" }) do if f.scripts[script] then f.scripts[script](f, "RightButton") end end
+	end
+end
+function world.leave(f)
+	world.mouse = { 0, 0 }
+	handle(f, "OnLeave")
+	world.check()
+end
+function world.dragTo(f, x, y, stay)
+	local from = world.mouse
+	world.down = true
+	handle(f, "OnMouseDown", "LeftButton")
+	world.mouse = { from[1] + 12, from[2] + 3 }
+	handle(f, "OnDragStart", "LeftButton")
+	for i = 1, 3 do
+		world.mouse = { from[1] + (x - from[1]) * i / 3, from[2] + (y - from[2]) * i / 3 }
+		world.tick(0.02)
+	end
+	if not stay then world.lift() end
+end
+function world.lift()
+	world.down = false
+	world.tick(0.02)
+end
+
 function world.check()
 	assert(#world.blocked == 0, "blocked: " .. table.concat(world.blocked, "; "))
 	for _, line in ipairs(world.prints) do assert(not line:find("error skipped", 1, true), line) end
@@ -423,7 +474,7 @@ C_Timer = { After = function(_, fn) fn() end, NewTimer = function() return { Can
 C_Texture = { GetAtlasInfo = function() return { file = 1, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 } end }
 C_Spell = { GetSpellTexture = function(id) return "spell" .. tostring(id) end, GetSpellName = function(id) return "Spell " .. tostring(id) end, IsSpellUsable = function() return true, false end,
 	IsCurrentSpell = function() return false end, IsSpellInRange = noop, IsAutoRepeatSpell = function() return false end }
-C_Item = { GetItemIconByID = function(id) return "item" .. id end, GetItemCount = function() return 1 end }
+C_Item = { GetItemIconByID = function(id) return "item" .. id end, GetItemCount = function() return 1 end, GetItemSpell = function(id) return id < 1000 and "use" or nil end, IsEquippableItem = function(id) return id >= 2000 end }
 
 API = {
 	tonumber = tonumber, abs = math.abs, newtable = function() return {} end, tremove = table.remove, pairs = pairs, ipairs = ipairs,
@@ -442,7 +493,7 @@ local KEYS = {
 	{ rect = { 0.23, 0.8, 0.27, 0.87 }, key = "CHAT", point = "BOTTOMLEFT", x = 192, y = 45, scale = 1, size = 30 },
 	{ rect = { 0.23, 0.9, 0.26, 0.97 }, key = "MIC", point = "BOTTOMLEFT", x = 192, y = 10, scale = 1, size = 26 },
 }
-world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "GoActions", "Actions", "Spellbook", "EditMode", "GridEdit", "GridChoose" }
+world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "GoActions", "Actions", "Spellbook", "EditBar", "EditMode", "GridEdit", "GridChoose" }
 
 -- spec: char and db (saved variables), forms, screen = { w, h, density, cutout }, files, setup = function(ns) before login.
 function world.boot(spec)

@@ -1,7 +1,7 @@
 local ns = ForeverGoUI
 if not (ns and ns.app) then return end
 -- The button grid: a second layout next to the spellwheel, chosen per character (ns.char.mode = "grid"; missing = the wheel). Only the
--- wheel's own parts and the quick buttons are on it; every other control stays where the wheel has it.
+-- wheel's own parts, bags, the menu's gear and the quick buttons are on it; every other control stays where the wheel has it.
 -- A place is { side "L" | "R", edge "T" | "B", column, row, width, height, shape? } in cells from that corner, so it survives
 -- another screen shape. No two buttons overlap. The rules below draw nothing.
 --
@@ -15,9 +15,11 @@ ns.Grid = Grid
 local CELL, EDGE, SIDE, SMALL = 11.6, 6, 12, 32
 -- Cells: a normal button, interact, and the smallest and largest button.
 local UNIT, MAIN, LEAST, MOST = 3, 6, 2, 20
--- Another version's grid is not read: it is made again from the wheel.
-local VERSION = 2
-Grid.CELL, Grid.SMALL, Grid.UNIT, Grid.MAIN, Grid.VERSION = CELL, SMALL, UNIT, MAIN, VERSION
+-- Another version's grid is not read: version 2 is carried over, an older one is made again from the wheel (GridCopy.lua).
+local VERSION = 3
+-- Spell buttons, made at load; the first PLACES of them get a place in a new grid. A page is one set of spells for all of them.
+local BUTTONS, PLACES, MOST_PAGES = 36, 24, 4
+Grid.CELL, Grid.SMALL, Grid.UNIT, Grid.MAIN, Grid.LEAST, Grid.VERSION, Grid.BUTTONS, Grid.MOST_PAGES = CELL, SMALL, UNIT, MAIN, LEAST, VERSION, BUTTONS, MOST_PAGES
 
 local function round(v) return math.floor(v + 0.5) end
 
@@ -119,15 +121,15 @@ function Grid.Nearest(set, want, m, skip, keep, least)
 	end
 end
 
--- Whatever is off the screen or on another button moves to the nearest free place off keep, those nearest to interact first. A button
--- that only lies on keep stays, unless strict. Changes set and returns the ids without any room, which are taken out of it.
+-- Whatever is off the screen or on another button moves to the nearest free place off keep, the gear and those nearest to interact first.
+-- A button that only lies on keep stays, unless strict. Changes set and returns the ids without any room, which are taken out of it.
 function Grid.Settle(set, m, keep, strict)
 	local main = set.main and Grid.Abs(set.main, m) or { c = m.cols, r = m.rows, w = 0, h = 0 }
 	local ids, far, lost = {}, {}, {}
 	for id, p in pairs(set) do
 		local a = Grid.Abs(p, m)
 		ids[#ids + 1] = id
-		far[id] = id == "main" and -1 or (a.c + a.w / 2 - main.c - main.w / 2) ^ 2 + (a.r + a.h / 2 - main.r - main.h / 2) ^ 2
+		far[id] = id == "main" and -2 or id == "menu" and -1 or (a.c + a.w / 2 - main.c - main.w / 2) ^ 2 + (a.r + a.h / 2 - main.r - main.h / 2) ^ 2
 	end
 	table.sort(ids, function(a, b)
 		if far[a] ~= far[b] then return far[a] < far[b] end
@@ -212,7 +214,7 @@ function Grid.Resized(set, id, w, h, m, keep)
 	return nil, shown
 end
 
--- Layouts, in normal buttons from interact: column 1, 2, ... to its left, 0 and -1 over it, -2 on its right; row 0 and 1 beside it,
+-- A new grid's places, in normal buttons from interact: column 1, 2, ... to its left, 0 and -1 over it, -2 on its right; row 0 and 1 beside it,
 -- 2, 3, ... over it. On the left half of the screen the columns run the other way, near the top the rows do.
 local SPELLS = { { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, 2 }, { -1, 2 }, { 2, 0 }, { 2, 1 }, { 2, 2 }, { 2, 3 }, { 1, 3 }, { 0, 3 }, { -1, 3 } }
 for column = 3, 5 do for row = 0, 3 do SPELLS[#SPELLS + 1] = { column, row } end end
@@ -220,14 +222,10 @@ for column = 3, 5 do for row = 0, 3 do SPELLS[#SPELLS + 1] = { column, row } end
 for column = 6, 8 do for row = 0, 3 do SPELLS[#SPELLS + 1] = { column, row } end end
 for row = 4, 5 do for column = -1, 5 do SPELLS[#SPELLS + 1] = { column, row } end end
 local BESIDE = { { "clear", 0 }, { "friend", 1 }, { "enemy", 2 }, { "page", 3 } }
--- Spell buttons per page.
-Grid.LAYOUTS = { Rows = 24, Small = 12 }
-Grid.LAYOUT_NAMES = { "Rows", "Small" }
--- Rows needs this many columns.
-Grid.ROWS_COLS = 50
 
--- A layout's places (id -> place) with interact's middle at x, y pixels, off keep, and how many buttons had no room.
-function Grid.Build(name, m, x, y, keep)
+-- Places (id -> place) with interact's middle at x, y pixels, off keep, and how many buttons had no room. fixed: { id, box } that come
+-- before the spells.
+function Grid.Build(m, x, y, keep, fixed)
 	local set, lost = {}, 0
 	local function add(id, a, want)
 		a = a and fits(set, a, m, nil, keep) and a or Grid.Nearest(set, want or a, m, nil, keep, UNIT)
@@ -241,23 +239,24 @@ function Grid.Build(name, m, x, y, keep)
 	local function at(column, row)
 		return { c = left and main.c + UNIT * (column + 1) or main.c - UNIT * column, r = top and main.r + UNIT * row or main.r + UNIT * (1 - row), w = UNIT, h = UNIT }
 	end
+	for _, spec in ipairs(fixed or {}) do add(spec[1], nil, spec[2]) end
 	for _, spec in ipairs(BESIDE) do add(spec[1], at(-2, spec[2])) end
 	local n = 0
 	for _, spec in ipairs(SPELLS) do
 		local a = at(spec[1], spec[2])
-		if n < Grid.LAYOUTS[name] and fits(set, a, m, nil, keep) and (a.c + UNIT / 2 < m.cols / 2) == left then
+		if n < PLACES and fits(set, a, m, nil, keep) and (a.c + UNIT / 2 < m.cols / 2) == left then
 			n = n + 1
 			set["s" .. n] = Grid.Pin(a, m)
 		end
 	end
-	for i = n + 1, Grid.LAYOUTS[name] do add("s" .. i, nil, at(1, 0)) end
+	for i = n + 1, PLACES do add("s" .. i, nil, at(1, 0)) end
 
 	return set, lost
 end
 
 -- State ------------------------------------------------------------------------------------------------------------------------
--- ns.char.grid = { v, rev, from, layout, cell, shape, gap, opacity, items = { id = place }, hidden = { id = true },
--- targetOnly = { id = true }, sets (as wheelSets), quick = { [i] = entry } }. rev counts the changes.
+-- ns.char.grid = { v, rev, from, pages, cell, shape, gap, opacity, items = { id = place }, hidden = { id = true },
+-- targetOnly = { id = true }, sets (GridButtons.lua), quick = { [i] = entry } }. rev counts the changes.
 
 function Grid.Data()
 	local grid = ns.char and ns.char.grid
@@ -272,9 +271,7 @@ function Grid.Changed()
 	ns.Dirty(true)
 end
 
--- Spell buttons per page, and the pages: 48 spells in all.
-function Grid.PerPage() return Grid.LAYOUTS[(Grid.Data() or {}).layout or "Rows"] end
-function Grid.Pages() return 48 / Grid.PerPage() end
+function Grid.Pages() return (Grid.Data() or {}).pages or 1 end
 
 -- The lattice at a cell size (dp), and UIParent units per pixel. A pixel is one of the picture the game draws, which on a phone has
 -- fewer of them than the screen: only on those a line is sharp.
@@ -288,7 +285,7 @@ end
 Grid.Here = here
 
 -- What is on the grid. Item ids are short; the HUD's elements have their own names.
-local ELEMENTS = { wheel = "main", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear" }
+local ELEMENTS = { wheel = "main", menu = "menu", bags = "bags", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear" }
 Grid.ELEMENTS = ELEMENTS
 function Grid.Has(element) return ELEMENTS[element] ~= nil or element:match("^quick:") ~= nil end
 
@@ -342,45 +339,53 @@ function Grid.Keep()
 	return out
 end
 
--- A layout for this screen, interact where the wheel has it.
-function Grid.Arrange(name, cell)
+-- Cells across for a size on the wheel, and the box around the place an element has there.
+function Grid.Span(scale) return math.max(UNIT, round(UNIT * scale)) end
+
+function Grid.WheelBox(element, m, k)
+	local place = ns.Place(element)
+	local side, n = ns.Dp(SMALL) * (place.scale or 1), Grid.Span(place.scale or 1)
+	local l, t = ns.Buttons.placeRect(place, side, side)
+
+	return { c = round(((l + side / 2) / k - m.x) / m.cell - n / 2), r = round(((t + side / 2) / k - m.y) / m.cell - n / 2), w = n, h = n }
+end
+
+-- The places for this screen: interact, gear and bags where the wheel has them, the rest around interact.
+function Grid.Arrange(cell)
 	local m, k = here(cell)
 	local x, y = ns.Link.Center()
 
-	return Grid.Build(name, m, x / k, y / k, Grid.Keep())
+	return Grid.Build(m, x / k, y / k, Grid.Keep(), { { "menu", Grid.WheelBox("menu", m, k) }, { "bags", Grid.WheelBox("bags", m, k) } })
 end
 
--- A layout's button without room counts as removed: Choose has it.
+-- A button without room counts as removed: Choose has it.
 function Grid.HideLost(grid)
 	local function check(id) if not grid.items[id] then grid.items[id], grid.hidden[id] = { "R", "B", 0, 0, UNIT, UNIT }, true end end
 	for _, id in pairs(ELEMENTS) do check(id) end
 	check("page")
-	for i = 1, Grid.LAYOUTS[grid.layout] do check("s" .. i) end
+	for i = 1, PLACES do check("s" .. i) end
 end
 
 -- Settings of a new grid, and how many buttons had no room.
 function Grid.New()
-	local layout = here().cols < Grid.ROWS_COLS and "Small" or "Rows"
-	local items, lost = Grid.Arrange(layout)
-	local grid = { v = VERSION, rev = 0, from = "new", layout = layout, cell = CELL, shape = "round", gap = 3, opacity = 100, items = items, hidden = {}, targetOnly = {},
-		sets = {}, quick = {} }
+	local items, lost = Grid.Arrange()
+	local grid = { v = VERSION, rev = 0, from = "new", pages = 1, cell = CELL, shape = "round", gap = 3, opacity = 100, items = items, hidden = {}, targetOnly = {}, sets = {}, quick = {} }
 	Grid.HideLost(grid)
 
 	return grid, lost
 end
 
 -- Saved data can miss any of it (a hand edit).
-local function fill()
-	local grid = Grid.Data()
+local function fill(grid)
+	grid = grid or Grid.Data()
 	if not grid then return end
 
-	if not Grid.LAYOUTS[grid.layout] then grid.layout, grid.items = "Rows", nil end
 	for name, value in pairs(Grid.New()) do
-		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Arrange(grid.layout, grid.cell) or value end
+		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Arrange(grid.cell) or value end
 	end
 end
 Grid.Fill = fill
-ns.Listen("FWT_READY", fill)
+ns.Listen("FWT_READY", function() fill() end)
 
 function Grid.Square(id)
 	local grid = Grid.Data()
@@ -389,17 +394,13 @@ function Grid.Square(id)
 	return (p and p[7] or grid.shape) == "square"
 end
 
--- Whether this layout has the button: page and spell buttons depend on it.
-function Grid.Present(id)
-	local i = id:match("^s(%d+)$")
-
-	return not i or tonumber(i) <= Grid.PerPage()
-end
+-- The page button needs a second page. It keeps its place meanwhile.
+function Grid.Present(id, grid) return id ~= "page" or grid.pages > 1 end
 
 -- Copies of the places in use.
 local function reserved(grid)
 	local set = {}
-	for id, p in pairs(grid.items) do if not grid.hidden[id] and Grid.Present(id) then set[id] = { unpack(p) } end end
+	for id, p in pairs(grid.items) do if not grid.hidden[id] and Grid.Present(id, grid) then set[id] = { unpack(p) } end end
 
 	return set
 end
@@ -429,22 +430,11 @@ function Grid.Live()
 	return live
 end
 
--- The nearest free box of a normal button's size around cell a, or beside interact. nil when that size has no room.
-function Grid.Free(a)
-	local now = Grid.Live()
-	local n, main = UNIT, now.set.main and Grid.Abs(now.set.main, now.m)
-	local x, y = a and a.c + 0.5 or main and main.c + main.w / 2 or now.m.cols, a and a.r + 0.5 or main and main.r + main.h / 2 or now.m.rows
-
-	return Grid.Nearest(now.set, { c = x - n / 2, r = y - n / 2, w = n, h = n }, now.m, nil, Grid.Keep(), n)
-end
-
--- The cell at a point, and a normal button's side (UIParent units).
+-- The cell at a point (UIParent units).
 function Grid.CellAt(x, y)
 	local m, k = Grid.Live().m, Grid.Live().k
 	return { c = math.floor((x / k - m.x) / m.cell), r = math.floor((y / k - m.y) / m.cell), w = 1, h = 1 }
 end
-
-function Grid.NormalSize() return UNIT * Grid.Live().m.cell * Grid.Live().k end
 
 -- dp drawn less on every side for the gap; the touch area stays the whole place.
 local function padOf(grid, w, h) return math.min(ns.Dp(grid.gap or 0) / 2, math.min(w, h) * 0.2) end

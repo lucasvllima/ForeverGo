@@ -6,17 +6,16 @@ local EM, Grid, Bar, GE = ns.EditMode, ns.Grid, ns.Grid.Bar, ns.GridEdit
 local look = GE.look
 -- dp
 local X, Y, W, H, PAD, HEAD, TAB, COLS, CELL, ICON, SLOP = 20, 82, 270, 267, 6, 24, 24, 6, 42, 30, 8
-local FULL = "No room for another quick button"
 
 local window, list, content
 local cells, tabs, pages, items = {}, {}, {}, {}
 local current, at, press
 
--- Buttons the player removed. An empty spell button is not among them: a spell put on an empty place brings it back.
+-- Buttons the player removed. An empty spell button is not among them: a spell put on a free place brings one back.
 local function removed()
 	local out = {}
 	for id in pairs(Grid.Data().hidden) do
-		if not id:match("^s%d") and Grid.Present(id) then out[#out + 1] = { gone = id, name = GE.NameOf(id) } end
+		if not id:match("^s%d") and Grid.Present(id, Grid.Data()) then out[#out + 1] = { gone = id, name = GE.NameOf(id) } end
 	end
 	table.sort(out, function(a, b) return a.gone < b.gone end)
 	return out
@@ -56,7 +55,7 @@ local function paint()
 		c:ClearAllPoints()
 		c:SetPoint("TOPLEFT", (i - 1) % COLS * ns.Dp(CELL), -math.floor((i - 1) / COLS) * ns.Dp(CELL))
 		c.icon:SetTexCoord(0, 1, 0, 1)
-		if entry.gone then GE.PaintIcon(c.icon, entry.gone) else c.icon:SetTexture(entry.icon) c.icon:Show() end
+		if entry.gone then ns.EditBar.PaintIcon(c.icon, Grid.Frame(entry.gone)) else c.icon:SetTexture(entry.icon) c.icon:Show() end
 		c.rank:SetText(entry.max and ns.Book.Strings().max or entry.rank or "")
 		c.label:SetText(entry.name or "")
 		c:Show()
@@ -82,29 +81,6 @@ local function paint()
 	for i = #pages + 1, #tabs do tabs[i]:Hide() end
 end
 
--- A spell for a cell: a removed spell button comes back there, else a quick button is made. Both start as a normal button around it.
-local function onCell(entry)
-	local now, box = Grid.Live(), at.box
-	local id
-	for i = 1, Grid.PerPage() do
-		if Grid.Data().hidden["s" .. i] and not Bar.Entry(Bar.Ap(), i) then
-			id = "s" .. i
-			break
-		end
-	end
-	GE.Edit(true, function(grid)
-		if not id then
-			local i = ns.AddQuick(entry, nil, Grid.Pin(box, now.m))
-			id = i and "q" .. i
-			if not i then ns.Print(FULL) end
-			return
-		end
-		grid.hidden[id], grid.items[id] = nil, Grid.Pin(box, now.m)
-		Bar.SetEntry(Bar.Ap(), tonumber(id:sub(2)), entry)
-	end)
-	return id
-end
-
 local function bringBack(id)
 	local now, p = Grid.Live(), Grid.Data().items[id]
 	local box = Grid.Nearest(now.set, { c = at.cell.c + 0.5 - p[5] / 2, r = at.cell.r + 0.5 - p[6] / 2, w = p[5], h = p[6] }, now.m, id, Grid.Keep())
@@ -125,7 +101,7 @@ local function choose(item)
 		local kind, i = (id or ""):match("^(%a)(%d+)$")
 		if kind == "s" then GE.Edit(false, function() Bar.SetEntry(Bar.Ap(), tonumber(i), entry) end)
 		elseif kind == "q" then GE.Edit(false, function() ns.Buttons.SetQuick(tonumber(i), entry) end)
-		else id = onCell(entry) end
+		else id = GE.AddSpell(at.box, entry) end
 	end
 	GE.CloseChoose()
 	GE.Select(id or nil)

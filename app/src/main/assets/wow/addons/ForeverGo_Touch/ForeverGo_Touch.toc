@@ -17,6 +17,7 @@ GridCopy.lua
 GoActions.lua
 Actions.lua
 Spellbook.lua
+EditBar.lua
 EditMode.lua
 GridEdit.lua
 GridChoose.lua

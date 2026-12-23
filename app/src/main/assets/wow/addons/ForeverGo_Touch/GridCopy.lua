@@ -1,7 +1,7 @@
 local ns = ForeverGoUI
 if not (ns and ns.app and type(ns.Grid) == "table" and ns.Grid.SetMode) then return end
 -- The wheel's spells, quick buttons and switched-off buttons as a new grid: once per character, at the first switch to Grid, and
--- after that only when the player asks for it ("From wheel" under Layouts). The wheel itself is only read.
+-- never again. The wheel itself is only read. A grid of the version before is carried over.
 local Grid, Wheel, Buttons = ns.Grid, ns.Wheel, ns.Buttons
 local UNIT, ELEMENTS = Grid.UNIT, Grid.ELEMENTS
 local SETS = 10
@@ -22,15 +22,12 @@ local function ready()
 	return true
 end
 
--- Cells across for a size on the wheel.
-local function span(scale) return math.max(UNIT, math.floor(UNIT * scale + 0.5)) end
-
--- Switched-off target buttons stay off. One the player made larger stays larger where there is room for it.
+-- Switched-off buttons stay off, but never the gear. One the player made larger stays larger where there is room for it.
 local function copyTargets(grid, set, m, keep)
 	for element, id in pairs(ELEMENTS) do
 		local place = ns.Place(element) or {}
-		local n = span(place.scale or 1)
-		if id ~= "main" and place.visible == false then
+		local n = Grid.Span(place.scale or 1)
+		if id ~= "main" and id ~= "menu" and place.visible == false then
 			grid.hidden[id], set[id] = true, nil
 		elseif id ~= "main" and set[id] and n > UNIT then
 			local box = Grid.Resized(set, id, n, n, m, keep)
@@ -45,7 +42,7 @@ local function copyQuick(grid, set, m, k, keep)
 	local main, list, lost = set.main and Grid.Abs(set.main, m) or { c = m.cols, r = m.rows }, {}, 0
 	for i = 1, ns.char.quick.n or 0 do
 		local entry, x, y, scale, shown = Buttons.QuickSpot(i)
-		local n = span(scale)
+		local n = Grid.Span(scale)
 		local want = { c = (x / k - m.x) / m.cell - n / 2, r = (y / k - m.y) / m.cell - n / 2, w = n, h = n }
 		if entry then list[#list + 1] = { i = i, entry = entry, want = want, shown = shown, far = (want.c - main.c) ^ 2 + (want.r - main.r) ^ 2 } end
 	end
@@ -78,6 +75,8 @@ function Grid.FromWheel()
 		for i = 1, 12 do list[i] = Wheel.Entry(set, i) end
 		grid.sets[set] = next(list) and list or nil
 	end
+	-- Wheel pages 1 and 2 are page 1, 3 and 4 page 2.
+	grid.pages = (grid.sets[5] or grid.sets[3]) and 2 or 1
 	local m, k = Grid.Here()
 	local set, keep = Grid.Reserved(grid), Grid.Keep()
 	copyTargets(grid, set, m, keep)
@@ -90,7 +89,29 @@ function Grid.TellLost(lost)
 	if lost > 1 then ns.Print(("%d buttons had no room on the grid. In Edit Mode, tap an empty place to add them."):format(lost)) end
 end
 
--- A grid of an older version is made again, unless the wheel has to wait: then the wheel it is. By now every control has its size.
+-- Version 2: two pages of 24 ("Rows") or four of 12 ("Small"), without gear and bags. Places and spells stay as they are; gear and bags
+-- take the free places nearest to where the wheel has them. nil for any other grid.
+function Grid.Upgrade(grid)
+	if type(grid) ~= "table" or grid.v ~= 2 or type(grid.items) ~= "table" then return nil end
+
+	local small, s = grid.layout == "Small", type(grid.sets) == "table" and grid.sets or {}
+	if small then s[5], s[23], s[26], s[6], s[3] = s[6], s[5], s[3], nil, nil end
+	grid.v, grid.layout, grid.sets, grid.pages = Grid.VERSION, nil, s, small and 4 or 2
+	Grid.Fill(grid)
+	local m, k = Grid.Here(grid.cell)
+	local set, keep = Grid.Reserved(grid), Grid.Keep()
+	Grid.Settle(set, m, keep)
+	for _, id in ipairs({ "menu", "bags" }) do
+		local want = Grid.WheelBox(id, m, k)
+		local box = Grid.Nearest(set, want, m, nil, keep, id == "menu" and Grid.LEAST or UNIT)
+		grid.items[id] = Grid.Pin(box or want, m)
+		if id == "bags" and (not box or ns.Place(id).visible == false) then grid.hidden[id] = true else set[id] = grid.items[id] end
+	end
+
+	return grid
+end
+
+-- A grid of an older version is carried over or made again, unless the wheel has to wait: then the wheel it is. By now every control has its size.
 ns.Listen("PLAYER_ENTERING_WORLD", function()
 	if ns.char.mode == "grid" and not Grid.On() then ns.AfterCombat("grid:remake", function() Grid.SetMode("grid") end) end
 end)

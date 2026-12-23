@@ -27,10 +27,12 @@ local function text(set)
 	return table.concat(out, ";")
 end
 
--- The wheel's middle, and Jump, menu and bags below it, on a screen in pixels.
+-- The wheel's middle, Jump below it, and where the wheel has the gear and bags, on a screen in pixels.
 local function default(w, h, d)
 	local function box(x, y, size) return { w - (x + size) * d, h - (y + size) * d, w - x * d, h - y * d } end
-	return w - 91 * d, h - 105 * d, { box(168.5, 22, 42), box(16, 10, 32), box(66, 12, 32) }
+	local m = G.Metrics({ w = w, h = h, d = d })
+	local function want(id, x, y) return { id, { c = math.floor((w - (x + 16) * d - m.x) / m.cell - 1), r = math.floor((h - (y + 16) * d - m.y) / m.cell - 1), w = 3, h = 3 } } end
+	return w - 91 * d, h - 105 * d, { box(168.5, 22, 42) }, { want("menu", 16, 10), want("bags", 66, 12) }
 end
 local SCREENS = {
 	{ "this phone", 3120, 1440, 3.75 }, { "at 85 %", 2652, 1224, 3.1875 }, { "at 90 %", 2808, 1296, 3.375 }, { "16:9 phone", 1920, 1080, 2.625 }, { "20:9 phone", 2400, 1080, 2.625 },
@@ -44,50 +46,50 @@ for _, s in ipairs(SCREENS) do
 		assert(m.x >= 0 and m.y >= 0 and m.x + m.cols * m.cell <= m.w and m.y + m.rows * m.cell <= m.h, name .. ": whole cells on the screen")
 	end
 	local m = G.Metrics({ w = w, h = h, d = d })
-	assert(m.cols >= G.ROWS_COLS, name .. ": room for Rows")
 	local normal = G.UNIT * m.cell / d
 	assert(normal >= G.SMALL and normal < 37, name .. ": about the wheel's button size, " .. normal)
-	local x, y, keep = default(w, h, d)
-	for layout, spells in pairs(G.LAYOUTS) do
-		local what = name .. " " .. layout
-		local set, lost = G.Build(layout, m, x, y, keep)
-		assert(lost == 0 and clean(set, m, what, keep) == spells + 5, what .. ": all there")
-		local before = text(set)
-		assert(#G.Settle(set, m, keep, true) == 0 and text(set) == before, what .. " fits as it is")
-		for id, p in pairs(set) do
-			local a = G.Abs(p, m)
-			assert(a.w == (id == "main" and G.MAIN or G.UNIT) and a.w == a.h, what .. ": size of " .. id)
-			assert(a.c >= m.cols / 2, what .. ": nothing on the left half")
-		end
-		-- Interact is where the wheel has it, less than a cell away.
-		local l, t, bw, bh = G.Pixels(G.Abs(set.main, m), m)
-		assert(math.abs(l + bw / 2 - x) <= m.cell / 2 and math.abs(t + bh / 2 - y) <= m.cell / 2, what .. ": interact")
+	local x, y, keep, corner = default(w, h, d)
+	local set, lost = G.Build(m, x, y, keep, corner)
+	assert(lost == 0 and clean(set, m, name, keep) == 24 + 7, name .. ": all there")
+	local before = text(set)
+	assert(#G.Settle(set, m, keep, true) == 0 and text(set) == before, name .. " fits as it is")
+	for id, p in pairs(set) do
+		local a = G.Abs(p, m)
+		assert(a.w == (id == "main" and G.MAIN or G.UNIT) and a.w == a.h, name .. ": size of " .. id)
+		assert(a.c >= m.cols / 2, name .. ": nothing on the left half")
+	end
+	-- Interact is where the wheel has it, less than a cell away; gear and bags are near theirs.
+	local l, t, bw, bh = G.Pixels(G.Abs(set.main, m), m)
+	assert(math.abs(l + bw / 2 - x) <= m.cell / 2 and math.abs(t + bh / 2 - y) <= m.cell / 2, name .. ": interact")
+	for _, spec in ipairs(corner) do
+		local a = G.Abs(set[spec[1]], m)
+		assert(math.abs(a.c - spec[2].c) <= G.UNIT and math.abs(a.r - spec[2].r) <= G.UNIT, name .. ": " .. spec[1] .. " near its place on the wheel")
 	end
 end
 
 local m = G.Metrics({ w = 3120, h = 1440, d = 3.75 })
 assert(m.cell == 44 and m.cols == 68 and m.rows == 31, "this phone")
 assert(G.Metrics({ w = 3120, h = 1440, d = 3.75, left = 139 }).x >= 139, "clear of the camera cutout on the left")
-local X, Y, KEEP = default(3120, 1440, 3.75)
+local X, Y, KEEP, CORNER = default(3120, 1440, 3.75)
 
 -- Straight rows: spells in line with interact; a wheel on the left half or near the top turns the layout round.
-local rows = G.Build("Rows", m, X, Y, KEEP)
+local rows = G.Build(m, X, Y, KEEP, CORNER)
 local main = G.Abs(rows.main, m)
 for i = 1, 24 do
 	local a = G.Abs(rows["s" .. i], m)
 	assert((a.c - main.c) % G.UNIT == 0 and (a.r - main.r) % G.UNIT == 0 and a.c < main.c + main.w and a.r < main.r + main.h, "spell " .. i .. " in a row")
 end
 for _, id in ipairs({ "enemy", "friend", "clear" }) do assert(G.Abs(rows[id], m).c == main.c + main.w, id .. " beside interact") end
-local turned = G.Build("Rows", m, 3120 - X, 1440 - Y, {})
+local turned = G.Build(m, 3120 - X, 1440 - Y, {})
 clean(turned, m, "turned")
 main = G.Abs(turned.main, m)
 for i = 1, 24 do local a = G.Abs(turned["s" .. i], m) assert(a.c >= main.c and a.r >= main.r and a.c + a.w <= m.cols / 2 + G.UNIT, "to the right of it and below") end
 
 -- Taken places: others stand in, in line, and none is lost.
-local wall = { KEEP[1], KEEP[2], KEEP[3], { 1500, 1000, 2300, 1300 } }
-local around, gone = G.Build("Rows", m, X, Y, wall)
+local wall = { KEEP[1], { 1500, 1000, 2300, 1300 } }
+local around, gone = G.Build(m, X, Y, wall)
 assert(gone == 0 and clean(around, m, "around", wall) == 29)
-local full, none = G.Build("Rows", m, X, Y, { { 0, 0, 3120, 1250 } })
+local full, none = G.Build(m, X, Y, { { 0, 0, 3120, 1250 } })
 assert(none > 0 and clean(full, m, "full", { { 0, 0, 3120, 1250 } }) == 29 - none, "without room they are counted")
 
 -- Pin and Abs are inverse, on every cell.
@@ -131,14 +133,14 @@ assert(G.Nearest({ all = { "L", "T", 0, 0, m.cols, m.rows } }, { c = 0, r = 0, w
 local crowded = { main = { "L", "T", 0, 0, m.cols, m.rows }, s1 = { "R", "B", 0, 0, 2, 2 } }
 local out = G.Settle(crowded, m)
 assert(#out == 1 and out[1] == "s1" and crowded.s1 == nil, "a button without room is named")
-local under, was = G.Build("Small", m, X, Y, KEEP), nil
+local under, was = G.Build(m, X, Y, KEEP, CORNER), nil
 was = text(under)
 G.Settle(under, m, { { 2000, 700, 2900, 1300 } })
 assert(text(under) == was, "nothing moves by itself")
 
 -- Another size: interact keeps its middle, within half a cell, and no button overlaps after it.
 for size = 75, 125, 5 do
-	local to, set = G.Metrics({ w = 3120, h = 1440, d = 3.75, cell = G.CELL * size / 100 }), G.Build("Rows", m, X, Y, KEEP)
+	local to, set = G.Metrics({ w = 3120, h = 1440, d = 3.75, cell = G.CELL * size / 100 }), G.Build(m, X, Y, KEEP, CORNER)
 	local a, b, c, d = G.Pixels(G.Abs(set.main, m), m)
 	G.Rescale(set, m, to)
 	local e, f, g, i = G.Pixels(G.Abs(set.main, to), to)
@@ -151,7 +153,7 @@ end
 local seed = 7
 local function random(n) seed = (seed * 1103515245 + 12345) % 2147483648 return math.floor(seed / 65536) % n end
 for run = 1, 200 do
-	local set, now = G.Build(run % 2 == 0 and "Rows" or "Small", m, X, Y, KEEP), m
+	local set, now = G.Build(m, X, Y, KEEP, run % 2 == 0 and CORNER or nil), m
 	for _ = 1, 25 do
 		local ids = {}
 		for id in pairs(set) do ids[#ids + 1] = id end
