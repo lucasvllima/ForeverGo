@@ -79,7 +79,6 @@ import androidx.compose.ui.platform.LocalContext
 import app.gamenative.ui.screen.wow.WoWLauncherState
 import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
 import app.gamenative.wow.product.WowProduct
-import app.gamenative.BuildConfig
 import app.gamenative.ui.util.rememberControllerConnected
 import app.gamenative.wow.ui.components.FwIcons
 import app.gamenative.wow.ui.components.FwChevron
@@ -295,7 +294,7 @@ private fun BoxScope.Shortcuts(
             detail = when {
                 launcher.isDownloadingAppUpdate -> stringResource(R.string.fw_app_update_progress, (launcher.appUpdateProgress * 100).toInt())
                 update != null -> stringResource(R.string.fw_app_1_s_available, update.version)
-                else -> BuildConfig.VERSION_NAME
+                else -> shownVersion
             },
             detailColor = if (launcher.isDownloadingAppUpdate || update != null) Fw.Link else Fw.Ash,
             height = rowHeight,
