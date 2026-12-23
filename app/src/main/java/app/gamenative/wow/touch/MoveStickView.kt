@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -29,11 +30,17 @@ class MoveStickView(
     private val holdClick: Boolean = true,
     private val deadzone: Float = TouchSpec.STICK_DEADZONE,
     private val locked: () -> Boolean = { false },
-) : View(context) {
+) : View(context), GridControl {
     private val density = resources.displayMetrics.density
     // The layout scale lives on the tag, so a zone resized in the addon's Edit Mode resizes the stick without a new view.
-    private val scale get() = (tag as? Placed)?.scale ?: 1f
-    private val radius get() = TouchSpec.STICK_R_DP * density * scale
+    private val scale get() = if (look != null) radius / (TouchSpec.STICK_R_DP * density) else (tag as? Placed)?.scale ?: 1f
+    // On the grid the ring fills most of its place and rests in the middle of it.
+    private val radius: Float get() = if (look != null) minOf(width, height) * TouchSpec.STICK_GRID_R_FRAC else TouchSpec.STICK_R_DP * density * scale
+    private val restX get() = width * (if (look != null) 0.5f else TouchSpec.STICK_REST_X_FRAC)
+    private val restY get() = height * (if (look != null) 0.5f else TouchSpec.STICK_REST_Y_FRAC)
+    override var look: GridLook? = null
+        set(value) { field = value; alpha = value?.alpha ?: 1f; invalidate() }
+    private val face = RectF()
     private val tapTravel = TouchSpec.TAP_MAX_TRAVEL_DP * density
     private val knobR get() = radius * TouchSpec.STICK_KNOB_FRAC
     private val travel get() = radius - knobR
@@ -101,7 +108,7 @@ class MoveStickView(
                 downX = event.x; downY = event.y; fingerX = downX; fingerY = downY
                 downTime = event.eventTime
                 maxTravel = 0f; pressedAny = false; held = false; stick = Stick(0f, 0f, 0f); showLock = false; armed = false; tilted = false
-                StickMath.origin(locked(), downX, downY, width * TouchSpec.STICK_REST_X_FRAC, height * TouchSpec.STICK_REST_Y_FRAC).let { (x, y) -> originX = x; originY = y }
+                StickMath.origin(locked(), downX, downY, restX, restY).let { (x, y) -> originX = x; originY = y }
                 engaged = 1f
                 if (holdClick) postDelayed(hold, TouchSpec.HOLD_RIGHT_CLICK_MS.toLong())
                 // Locked, the finger is already off the fixed centre: it drives from the first frame.
@@ -117,6 +124,8 @@ class MoveStickView(
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
+                // Let go already (the stick moved or the window lost focus): the lift is no tap.
+                if (pointerId < 0) return true
                 val isTap = !held && event.eventTime - downTime < TouchSpec.TAP_MAX_MS && maxTravel < tapTravel && !pressedAny
                 val lock = autorun && isArmed()
                 finish()
@@ -179,7 +188,6 @@ class MoveStickView(
         val animating = (!active && engaged > 0f) || lockVis != lockTarget || armedAmt != armedTarget
         lastFrame = if (animating) now else 0L
 
-        val (restX, restY) = width * TouchSpec.STICK_REST_X_FRAC to height * TouchSpec.STICK_REST_Y_FRAC
         val cx = restX + (originX - restX) * engaged
         val cy = restY + (originY - restY) * engaged
         val alpha = TouchSpec.STICK_REST_ALPHA + (1f - TouchSpec.STICK_REST_ALPHA) * engaged
@@ -198,13 +206,21 @@ class MoveStickView(
         if (animating) postInvalidateOnAnimation() else if (autoRunning) postDelayed(pulseTick, PULSE_FRAME_MS)
     }
 
+    private fun drawRing(canvas: Canvas, r: Float, paint: Paint) {
+        face.set(-r, -r, r, r)
+        canvas.drawFace(face, look?.square == true, paint)
+    }
+
+    // The lock badge can sit above the view; a faded view with overlapping rendering would be cut off at its bounds.
+    override fun hasOverlappingRendering() = false
+
     private fun drawBase(canvas: Canvas, x: Float, y: Float, alpha: Float) {
         canvas.save()
         canvas.translate(x, y)
         baseFill.alpha = (alpha * 0x40).toInt()
-        canvas.drawCircle(0f, 0f, radius, baseFill)
+        drawRing(canvas, radius, baseFill)
         ring.alpha = (alpha * 200).toInt()
-        canvas.drawCircle(0f, 0f, radius, ring)
+        drawRing(canvas, radius, ring)
         canvas.restore()
     }
 
@@ -212,9 +228,9 @@ class MoveStickView(
         canvas.save()
         canvas.translate(x, y)
         knobFill.alpha = (alpha * 0x99).toInt()
-        canvas.drawCircle(0f, 0f, knobR, knobFill)
+        drawRing(canvas, knobR, knobFill)
         knobRim.alpha = (alpha * 255).toInt()
-        canvas.drawCircle(0f, 0f, knobR, knobRim)
+        drawRing(canvas, knobR, knobRim)
         canvas.restore()
     }
 
