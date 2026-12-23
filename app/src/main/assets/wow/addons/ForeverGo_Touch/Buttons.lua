@@ -1252,6 +1252,18 @@ function api.latchEdges()
 	return at, at + w
 end
 
+-- For the grid: the same keys' box on the wheel (left, top, width, height), also when they are switched off there.
+function api.latchBox()
+	for _, key in ipairs(keyFrames) do
+		if key.key == "LATCH" then
+			local place = latchMoved and latchMoved.visible and latchMoved or key.app
+			local w, h = keySize(key, place)
+			local l, t = screenRect(place, w, h)
+			return math.max(l, ns.Cutout()), t, w, h
+		end
+	end
+end
+
 local function syncKeyPlaces()
 	local char = ns.char
 	if not char then return end

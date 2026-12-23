@@ -217,20 +217,27 @@ local function app() local out, list = {}, Grid.AppPlaces() for _, item in ipair
 local items, stamp, list = app()
 for _, id in ipairs(Grid.APP_ITEMS) do assert(items[id] and items[id].x >= 0 and items[id].x + items[id].w <= 1 and items[id].y + items[id].h <= 1 and not items[id].hidden and not items[id].square, id) end
 assert(list.gap == 3 and list.opacity == 100 and math.type(stamp) == "integer")
-assert(select(2, app()) == stamp, "asking changes nothing")
+assert(Grid.AppPlaces() == list, "the same table while nothing changes")
 grid = Grid.Data()
 grid.hidden.chat, grid.items.jump[7] = true, "square"
 Grid.Changed() Grid.Apply()
 items = app()
 assert(items.chat.hidden and items.jump.square and select(2, app()) > stamp)
 stamp = select(2, app())
+local before = items
 world.fight(true)
 ns.Fire("FWT_SHEET", true)
 items = app()
-assert(items.shift.hidden and items.ctrl.hidden and items.alt.hidden and not items.stick.hidden and not items.jump.hidden and select(2, app()) == stamp + 1, "modifiers go while a window is open, in combat too")
+local w, h = ns.Screen()
+for i, id in ipairs({ "shift", "ctrl", "alt" }) do
+	near(items[id].x * w, ns.Dp(3), id .. " at the left edge") near(items[id].w * w, ns.Dp(30), id) near(items[id].h * h, ns.Dp(30), id)
+	near(h - items[id].y * h, ns.Dp(8 + 114 - (i - 1) * 42), id .. " in a column")
+	assert(not items[id].hidden, id .. " stays usable")
+end
+assert(select(2, app()) == stamp + 1 and items.stick.x == before.stick.x, "in combat too, and only those three")
 ns.Fire("FWT_SHEET", false)
 items = app()
-assert(not items.shift.hidden and items.chat.hidden and select(2, app()) == stamp + 2)
+assert(items.shift.x == before.shift.x and items.chat.hidden and select(2, app()) == stamp + 2, "and back")
 world.fight(false)
 stamp = select(2, app())
 grid.gap = 5
@@ -256,6 +263,13 @@ ns = world.boot({ char = { mode = "grid", grid = { v = 1 } }, keys = { { rect = 
 Grid = ns.Grid
 items = app()
 assert(items.jump and not items.mic and not items.stick)
+
+-- Every control the app has is listed, also one that is missing from the saved places. The first answer is there at login.
+local first
+ns = world.boot({ char = { mode = "grid", grid = { v = 1, items = { main = { "R", "B", 2, 2, 4, 4 } } } }, setup = function(core)
+	core.Listen("PLAYER_ENTERING_WORLD", function() first = first or core.Grid.AppPlaces() end)
+end })
+assert(first and #first.items == 7, "listed and applied before the world is there")
 
 -- Another screen: the same saved places, and back again.
 local saved = copy(ns.char.grid.items)

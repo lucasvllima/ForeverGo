@@ -289,6 +289,11 @@ function Grid.New()
 		hidden = {}, targetOnly = {}, sets = {}, quick = {}, buttons = {} }
 end
 
+-- The app's controls, and the key it sends each one as (Buttons.keyFrames).
+local APP_ITEMS = { "stick", "jump", "chat", "shift", "ctrl", "alt", "mic" }
+local APP_KEY = { stick = "STICK", jump = "JUMP", chat = "CHAT", shift = "LATCH", ctrl = "LATCH", alt = "LATCH", mic = "MIC" }
+Grid.APP_ITEMS, Grid.APP_KEY = APP_ITEMS, APP_KEY
+
 -- Saved data can miss any of it (another version, a hand edit).
 local function fill()
 	local grid = Grid.Data()
@@ -298,6 +303,7 @@ local function fill()
 	for name, value in pairs(Grid.New()) do
 		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Build(grid.layout) or value end
 	end
+	for id in pairs(APP_KEY) do grid.items[id] = grid.items[id] or Grid.Build(grid.layout)[id] end
 end
 Grid.Fill = fill
 ns.Listen("FWT_READY", fill)
@@ -307,12 +313,7 @@ local ELEMENTS = {
 	wheel = "main", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear", menu = "menu", bags = "bags", pet = "pet",
 	["key:JUMP"] = "jump", ["key:STICK"] = "stick", ["key:CHAT"] = "chat", ["key:MIC"] = "mic",
 }
--- The app draws these, or takes their touches, and tells the game nothing about them: no "Target only". Nor for the way into the menu.
-local APP_ITEMS = { "stick", "jump", "chat", "shift", "ctrl", "alt", "mic" }
-local APP_KEY = { stick = "STICK", jump = "JUMP", chat = "CHAT", shift = "LATCH", ctrl = "LATCH", alt = "LATCH", mic = "MIC" }
-local MODIFIER = { shift = true, ctrl = true, alt = true }
-Grid.APP_ITEMS, Grid.APP_KEY = APP_ITEMS, APP_KEY
-
+-- The app's controls know nothing of targets, and gear is the way into the menu.
 function Grid.CanTarget(id) return not APP_KEY[id] and id ~= "menu" and id ~= "pet" end
 
 function Grid.Square(id)
@@ -513,8 +514,28 @@ function ns.GridBetween(top, bottom)
 	return left, right
 end
 
--- For the app: its controls' places. Made when a grid is applied, out of combat, and never while the editor is open. Only "hidden"
--- of the modifiers follows open windows at any time.
+-- Shift, Ctrl and Alt while a window is open: in a column at the left edge, where the wheel has them (id -> left, top, side in
+-- UIParent units). Windows start to its right.
+local MODIFIERS = { "shift", "ctrl", "alt" }
+local function latchColumn()
+	local l, t, w, h = ns.Buttons.latchBox()
+	local out = {}
+	for i, id in ipairs(l and MODIFIERS or {}) do
+		if Grid.Live().set[id] then out[id] = { l, t + (i - 1) * (h - w) / 2, w } end
+	end
+
+	return out
+end
+
+-- Left and right edge of that column; nil without one.
+function ns.GridLatch()
+	local _, at = next(latchColumn())
+	if at then return at[1], at[1] + at[3] end
+end
+
+-- For the app: its controls' places, one table with and one without an open window. Made when a grid is applied, out of combat, and
+-- never while the editor is open. A window can open in combat too: only the app's own drawing moves then. The app asks ten times a
+-- second, so the same table comes back until something changes.
 local published, stamp = nil, 0
 local sheet, covered = false, false
 ns.Listen("FWT_SHEET", function(open) sheet = not not open end)
@@ -525,37 +546,45 @@ local function windowOpen()
 	return sheet or book and book.IsOpen and book.IsOpen() or hub and hub.IsOpen and hub.IsOpen() or false
 end
 
+local function editorOpen() return ns.EditMode and ns.EditMode.IsOpen() end
+
+-- Every control the app has; one the player removed, or that has no room, is hidden.
+local function appItems(column)
+	local grid, now, have, items = Grid.Data(), Grid.Live(), keys(), {}
+	local m, W, H = now.m, ns.Screen()
+	for _, id in ipairs(APP_ITEMS) do
+		local p, at = now.set[id], column[id]
+		local l, t, w, h = Grid.Pixels(Grid.Abs(p or grid.items[id], m), m)
+		local item = { id = id, x = l / m.w, y = t / m.h, w = w / m.w, h = h / m.h, square = Grid.Square(id) or nil, hidden = not p or nil }
+		if at then item.x, item.y, item.w, item.h = at[1] / W, at[2] / H, at[3] / W, at[3] / H end
+		if have[APP_KEY[id]] then items[#items + 1] = item end
+	end
+
+	return items
+end
+
+local function stamped(open)
+	covered, stamp = open, stamp + 1
+	published[open].stamp = stamp
+end
+
 function Grid.Publish()
-	if ns.EditMode and ns.EditMode.IsOpen() then return end
+	if editorOpen() then return end
 	if not Grid.On() then
 		published = nil
 		return
 	end
 
-	local grid, now, have, items = Grid.Data(), Grid.Live(), keys(), {}
-	local m = now.m
-	for _, id in ipairs(APP_ITEMS) do
-		local p = now.set[id] or grid.items[id]
-		if have[APP_KEY[id]] and p then
-			local l, t, w, h = Grid.Pixels(Grid.Abs(p, m), m)
-			items[#items + 1] = { id = id, x = l / m.w, y = t / m.h, w = w / m.w, h = h / m.h, square = Grid.Square(id) or nil, hidden = not now.set[id] or nil }
-		end
-	end
-	stamp, covered = stamp + 1, false
-	published = { stamp = stamp, gap = grid.gap, opacity = grid.opacity, items = items }
+	local gap, opacity = Grid.Data().gap, Grid.Data().opacity
+	published = { [false] = { gap = gap, opacity = opacity, items = appItems({}) }, [true] = { gap = gap, opacity = opacity, items = appItems(latchColumn()) } }
+	stamped(windowOpen())
 end
 
 function Grid.AppPlaces()
 	if not published then return nil end
 
 	local open = windowOpen()
-	if open ~= covered then
-		covered, stamp = open, stamp + 1
-		published.stamp = stamp
-		for _, item in ipairs(published.items) do
-			if MODIFIER[item.id] then item.hidden = (open or not Grid.Live().set[item.id]) or nil end
-		end
-	end
+	if open ~= covered and not editorOpen() then stamped(open) end
 
-	return published
+	return published[covered]
 end

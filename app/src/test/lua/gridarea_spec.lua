@@ -30,17 +30,22 @@ ns.Grid.SetMode("grid")
 local l, t, r, b = ns.Grid.BlockRect()
 near(ns.Dock().right, l - ns.Dp(8), "the dock ends at the block")
 assert(ns.Dock().right < dock.right, "narrower than with the wheel")
-near(ns.LeftInset(), ns.Cutout() + ns.Dp(10), "no room kept for Shift, Ctrl and Alt")
+near(ns.LeftInset(), ns.Dp(3 + 30 + 6), "right of Shift, Ctrl and Alt at the left edge")
 CharacterFrame:Show()
 world.tick(1)
 local _, _, right = world.rect(CharacterFrame)
 assert(right <= l and CharacterFrame.scale <= wheelScale, "a window ends left of the block")
 
--- Behind the window the buttons fade with their opacity kept; an open window hides the modifiers for the app.
+-- Behind the window the buttons fade with their opacity kept; Shift, Ctrl and Alt go to the left edge for the app.
 local grid, Bar = ns.Grid.Data(), ns.Grid.Bar
 near(Bar.header.alpha, 0.25, "spells fade")
 near(ns.Wheel.main.alpha, 1, "main keeps its own") near(ns.Wheel.header.alpha, 0.25, "its header fades")
-for _, item in ipairs(ns.Grid.AppPlaces().items) do assert((item.id == "shift" or item.id == "ctrl" or item.id == "alt") == (item.hidden == true), item.id) end
+local W, H = ns.Screen()
+local winLeft = world.rect(CharacterFrame)
+for _, item in ipairs(ns.Grid.AppPlaces().items) do
+	assert(not item.hidden, item.id)
+	if item.id == "shift" or item.id == "ctrl" or item.id == "alt" then assert((item.x + item.w) * W <= winLeft, item.id .. " beside the window") end
+end
 grid.opacity = 50
 ns.Grid.Changed() ns.Grid.Apply()
 near(Bar.header.alpha, 0.125, "faded and half transparent") near(ns.Wheel.targets.enemy.alpha, 0.125, "target button")
@@ -49,7 +54,7 @@ CharacterFrame:Hide()
 world.tick(1)
 world.fight(false)
 near(Bar.header.alpha, 0.5, "back to its opacity") near(ns.Wheel.targets.enemy.alpha, 0.5, "target button") near(ns.Buttons.quick[1].alpha, 0.5, "quick button")
-for _, item in ipairs(ns.Grid.AppPlaces().items) do assert(not item.hidden, item.id) end
+for _, item in ipairs(ns.Grid.AppPlaces().items) do if item.id == "shift" then near(item.x * W, ns.GridSpot("shift") and ns.Grid.At("shift").l, "Shift back on the grid") end end
 
 -- The chat fills the free strip at the bottom between both sides, and follows the buttons there.
 local function strip()
@@ -84,6 +89,7 @@ for _, p in pairs(grid.items) do p[1] = "L" end
 for id in pairs(grid.items) do grid.hidden[id] = id ~= "main" or nil end
 ns.Grid.Changed() ns.Grid.Apply()
 assert(ns.Grid.BlockRect() == nil and ns.Dock().right > 1600)
+near(ns.LeftInset(), ns.Cutout() + ns.Dp(10), "no room kept for removed modifiers")
 
 -- Back on the wheel all of it is as before.
 ns.Grid.SetMode("wheel")
