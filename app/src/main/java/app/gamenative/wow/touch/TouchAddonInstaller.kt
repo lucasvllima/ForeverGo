@@ -7,6 +7,7 @@ import android.view.Display
 import android.view.InputDevice
 import app.gamenative.BuildConfig
 import app.gamenative.utils.writeTextSafely
+import app.gamenative.wow.GameScreen
 import app.gamenative.wow.debug.DevLog
 import app.gamenative.wow.product.WowProduct
 import com.winlator.core.FileUtils
@@ -50,11 +51,21 @@ object TouchAddonInstaller {
             // Last, so the addon never reads a half-synced folder with fresh settings.
             File(target, SETTINGS).writeText(TouchSettingsLua.render(context, touch, screenOf(context)))
             if (BuildConfig.DEV) DevLog.session("addon sync: ${TouchSpec.ADDON_FOLDER}/$SETTINGS written, cvars ${if (touch) "overridden" else "restored"} for $mode")
+            written = File(target, SETTINGS) to touch
             TouchHeartbeat.start(File(target, SETTINGS))
             if (touch) TouchKeySync.watch(context, wtf) else TouchKeySync.stop()
         } catch (e: Exception) {
             Timber.w(e, "Touch addon sync failed")
         }
+    }
+
+    /** The last Settings.lua written, and whether for touch. */
+    @Volatile private var written: Pair<File, Boolean>? = null
+
+    /** The phone was folded while the game runs: its new screen goes into Settings.lua, which the addon reads at its next load. */
+    fun screenChanged(context: Context) {
+        val (settings, touch) = written ?: return
+        runCatching { TouchHeartbeat.replace(settings, TouchSettingsLua.render(context, touch, screenOf(context))) }.onFailure { Timber.w(it, "Settings.lua not updated") }
     }
 
     /**
@@ -100,7 +111,7 @@ object TouchAddonInstaller {
         val metrics = context.resources.displayMetrics
         val (w, h) = maxOf(metrics.widthPixels, metrics.heightPixels) to minOf(metrics.widthPixels, metrics.heightPixels)
         val dpi = ((metrics.xdpi + metrics.ydpi) / 2).takeIf { it > 0f } ?: 160f
-        return TouchScreen(w, h, metrics.density, h / dpi, cutoutPx(context) / metrics.density)
+        return TouchScreen(w, h, metrics.density, h / dpi, cutoutPx(context) / metrics.density, GameScreen.follows(context), TouchLayoutStore.safeArea(context))
     }
 
     // The game draws under the cutout; any orientation puts it on one edge, so the deepest inset is the one to clear.
@@ -138,13 +149,20 @@ object TouchHeartbeat {
         task = null
     }
 
-    /** Only the heartbeat line changes, through a temp file and a rename, so the client never reads a half-written file. */
+    /** Only the heartbeat line changes. */
+    @Synchronized
     fun beat(settings: File, now: Long) {
         val text = settings.takeIf { it.isFile }?.readText() ?: return
         if (!LINE.containsMatchIn(text)) return
 
+        replace(settings, text.replaceFirst(LINE, "\theartbeat = $now,"))
+    }
+
+    /** Through a temp file and a rename, so the client never reads a half-written file. */
+    @Synchronized
+    fun replace(settings: File, text: String) {
         val tmp = File(settings.parentFile, "${settings.name}.tmp")
-        tmp.writeText(text.replaceFirst(LINE, "\theartbeat = $now,"))
+        tmp.writeText(text)
         Files.move(tmp.toPath(), settings.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 }

@@ -115,6 +115,11 @@ Java_com_winlator_renderer_VulkanRenderer_nativeGetXrTargetExtent(JNIEnv*, jobje
     return r ? (jlong)r->xrTargetExtentPacked() : 0;
 }
 extern "C" JNIEXPORT void JNICALL
+Java_com_winlator_renderer_VulkanRenderer_nativeSetScreenSize(JNIEnv*, jobject, jlong handle, jint w, jint h) {
+    auto* r=reinterpret_cast<VulkanRendererContext*>(handle); if (r) r->setScreenSize(w,h);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_renderer_VulkanRenderer_nativeSetTransform(
     JNIEnv*, jobject, jlong handle, jfloat ox, jfloat oy, jfloat sx, jfloat sy)
 {

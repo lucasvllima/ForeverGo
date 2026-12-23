@@ -119,6 +119,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
         short width, short height, short stride, int x, int y);
     private native void nativeUpdateWindowContentAHB(long handle, long id, long ahbPtr,
         short width, short height, int x, int y);
+    private native void nativeSetScreenSize(long handle, int width, int height);
     private native void nativeSetTransform(long handle, float ox, float oy, float sx, float sy);
     private native void nativeSetPointerPos(long handle, short x, short y);
     private native void nativeSetCursorVisible(long handle, boolean visible);
@@ -605,6 +606,20 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
     @Override
     public void onReplaceWindowContent(Window window, Drawable oldContent) {
         removeSurface(oldContent);
+    }
+
+    @Override
+    public void onScreenResized(int width, int height) {
+        xServerView.queueEvent(() -> {
+            viewTransformation.update(surfaceWidth, surfaceHeight, width, height);
+            synchronized (lock) {
+                if (nativeHandle != 0) {
+                    nativeSetScreenSize(nativeHandle, width, height);
+                    updateTransform();
+                }
+            }
+            queueSceneUpdate();
+        });
     }
 
     private void removeSurface(Drawable content) {

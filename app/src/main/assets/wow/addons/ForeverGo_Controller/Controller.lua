@@ -121,6 +121,7 @@ local function build()
 	bar = CreateFrame("Frame", "ForeverGoPadEditBar", UIParent)
 	bar:SetFrameStrata("DIALOG")
 	bar:SetSize(ns.Dp(BAR_W), ns.Dp(BAR_H))
+	bar.unit = ns.Dp(1)
 	bar:SetPoint("TOP", UIParent, "TOP", 0, -ns.Dp(GAP))
 	local back = bar:CreateTexture(nil, "BACKGROUND")
 	back:SetAllPoints()
@@ -149,6 +150,8 @@ function PadEdit.Open()
 	place = currentPlace(entry)
 	put()
 	mover:Show()
+	-- Built once, in dp: the phone may have been folded since.
+	if bar.unit ~= ns.Dp(1) then bar:SetScale(ns.Dp(1) / bar.unit) end
 	bar:Show()
 	open = true
 	-- Beacon bit 4: the app hides its own voice button while this mover stands in for it.

@@ -7,8 +7,12 @@ import app.gamenative.wow.debug.DebugLog
 import com.winlator.inputcontrols.ExternalController
 
 /** The game surface the rects are fractions of. A letterboxed render size would skew them, so the addon keeps an 8-unit margin. */
-/** [cutoutDp]: depth of the camera cutout from its screen edge, so the addon keeps side-edge frames clear of it. */
-data class TouchScreen(val width: Int, val height: Int, val density: Float, val heightIn: Float, val cutoutDp: Float = 0f)
+/** [cutoutDp]: depth of the camera cutout from its screen edge, so the addon keeps side-edge frames clear of it.
+ * [follows]: the game's screen changes with the phone's when it is folded (GameScreen). */
+data class TouchScreen(val width: Int, val height: Int, val density: Float, val heightIn: Float, val cutoutDp: Float = 0f, val follows: Boolean = false, val safe: SafeArea = SafeArea())
+
+/** A screen the game may change to while it runs, with its own touch [rects]. */
+data class OtherScreen(val screen: TouchScreen, val rects: Map<String, List<Float>>)
 
 /**
  * Everything Settings.lua carries. [values] holds the app's value for every APP and SHARED option (others are ignored), [at] the
@@ -34,6 +38,7 @@ data class AppSettingsFile(
     val session: SessionMode = SessionMode.TOUCH,
     val sessionAt: Long = 0,
     val debug: Boolean = false,
+    val others: List<OtherScreen> = emptyList(),
 )
 
 /** Renders the addon's Settings.lua (v = 4, hub design 3.3) exactly as Core.lua reads it. Pure text, so it is unit tested without Android. */
@@ -48,9 +53,7 @@ object TouchSettingsLua {
         val at = mine.filter { it.owner == TouchOwner.SHARED }.associateWith { TouchSettings.at(context, it) }
         // Until the addon confirms it, the player's old addon prefs ride along once so the hub starts from them.
         val import = if (TouchSettings.imported(context)) null else addon.filter { TouchSettings.isSet(context, it) }.associateWith { read(context, it) }.filter { (option, value) -> value != option.default }
-        // A layout problem must never stop the settings from being written.
-        val rects = runCatching { TouchLayoutStore.normalizedRects(context, screen.width, screen.height, screen.density) }.getOrNull() ?: emptyMap()
-        val lists = rects.mapValues { (_, r) -> listOf(r.left, r.top, r.right, r.bottom) }
+        val lists = rectsOf(context, screen)
         val profile = TouchLayoutStore.profile()
         // Hidden keys too, so the addon's Edit Mode can show them again; a key switched off in the app is left out.
         val keys = runCatching { TouchLayoutStore.load(context, profile).elements.filter { it.id in TouchLayoutStore.SYNCED.values && TouchLayoutStore.enabled(context, it.id) } }.getOrNull() ?: emptyList()
@@ -65,8 +68,15 @@ object TouchSettingsLua {
                 session = sessionMode(TouchSettings.uiMode(context), TouchSettings.bool(context, TouchOption.PAD_HANDOFF), pads),
                 sessionAt = beat,
                 debug = DebugLog.isEnabled(context),
+                others = if (screen.follows) TouchScreens.others(context, screen).map { OtherScreen(it, rectsOf(context, it)) } else emptyList(),
             ),
         )
+    }
+
+    // A layout problem must never stop the settings from being written.
+    private fun rectsOf(context: Context, screen: TouchScreen): Map<String, List<Float>> {
+        val rects = runCatching { TouchLayoutStore.normalizedRects(context, screen.width, screen.height, screen.density, screen.safe) }.getOrNull() ?: emptyMap()
+        return rects.mapValues { (_, r) -> listOf(r.left, r.top, r.right, r.bottom) }
     }
 
     fun render(file: AppSettingsFile): String = with(file) {
@@ -90,7 +100,7 @@ object TouchSettingsLua {
         sb.appendLine("\t},")
         table(sb, "defaults", defaults.filterKeys { it.owner == TouchOwner.ADDON })
         import?.let { table(sb, "import", it.filterKeys { option -> option.owner == TouchOwner.ADDON }) }
-        sb.appendLine("\tscreen = { w = ${screen.width}, h = ${screen.height}, density = ${num(screen.density)}, heightIn = ${num(screen.heightIn)}, cutout = ${num(screen.cutoutDp)} },")
+        sb.appendLine("\tscreen = { w = ${screen.width}, h = ${screen.height}, density = ${num(screen.density)}, heightIn = ${num(screen.heightIn)}, cutout = ${num(screen.cutoutDp)}${if (screen.follows) ", follows = true" else ""} },")
         sb.appendLine("\trects = {")
         RECT_ORDER.forEach { id -> rects[id]?.let { sb.appendLine("\t\t$id = ${rect(it)},") } }
         sb.appendLine("\t},")
@@ -100,11 +110,24 @@ object TouchSettingsLua {
             if (rects[id] != null || keys[id] != null) sb.appendLine(parts.joinToString(", ", "\t\t{ ", " },"))
         }
         sb.appendLine("\t},")
+        others.takeIf { it.isNotEmpty() }?.let { list ->
+            sb.appendLine("\tscreens = {")
+            list.forEach { sb.appendLine("\t\t{ ${other(it, "stick" in keys)} },") }
+            sb.appendLine("\t},")
+        }
         sb.appendLine("\tcvarRestore = {")
         cvarRestore.forEach { (name, value) -> sb.appendLine("\t\t$name = ${value?.let(::str) ?: "false"},") }
         sb.appendLine("\t},")
         sb.appendLine("}")
         sb.toString()
+    }
+
+    /** Everything Settings.lua says about a screen but the keys' places, which are the same on all: only the stick zone's size is not. */
+    private fun other(o: OtherScreen, stick: Boolean): String = with(o.screen) {
+        val rects = RECT_ORDER.mapNotNull { id -> o.rects[id]?.let { "$id = ${rect(it)}" } }.joinToString(", ")
+        val (w, h) = TouchLayoutStore.sizePx("stick", 1f, width.toFloat(), height.toFloat(), density)
+        val size = if (stick) ", stick = { size = ${num(w / density)}, height = ${num(h / density)} }" else ""
+        "w = $width, h = $height, density = ${num(density)}, heightIn = ${num(heightIn)}, cutout = ${num(cutoutDp)}, rects = { $rects }$size"
     }
 
     private fun table(sb: StringBuilder, name: String, values: Map<TouchOption, Any>) {

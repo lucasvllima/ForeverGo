@@ -28,7 +28,8 @@
 --                               ("touch", "pad" or "desktop") and when on the character. ns.SessionKind() reads it.
 --   ns.reloadWanted             beacon bit 24 asks the app for a reload: the mode's addon (ForeverGo_Touch or
 --                               ForeverGo_Controller) is not the loaded one, ns.saveWanted (a save only a reload applies)
---                               or ns.styleWritten (InputDeviceInterfaceStyle changed live). ns.UpdateReload() recomputes it.
+--                               or ns.screenWanted (the phone was folded), or
+--                               ns.styleWritten (InputDeviceInterfaceStyle changed live). ns.UpdateReload() recomputes it.
 -- Messages: FWT_READY (saved variables loaded), FWT_SETTING(key), FWT_ENABLED(on) (a master changed or /ftui on|off),
 -- FWT_SCREEN (UI scale or display size changed), FWT_DOCK_CHANGED, FWT_LAYOUT(id), FWT_EDIT(on), FWT_ALERT(kind), FWT_PAGE(n).
 local addonName, ns = ...
@@ -253,7 +254,7 @@ local function modeAddon(mode) return mode == "touch" and "ForeverGo_Touch" or "
 local loadedAddon
 
 function ns.UpdateReload()
-	ns.reloadWanted = not not (ns.saveWanted or ns.styleWritten or (loadedAddon ~= nil and modeAddon(kind) ~= loadedAddon))
+	ns.reloadWanted = not not (ns.saveWanted or ns.styleWritten or ns.screenWanted or (loadedAddon ~= nil and modeAddon(kind) ~= loadedAddon))
 end
 
 function ns.SetSession(on, mode)
@@ -305,6 +306,7 @@ function ns.BagsShown()
 	return shown
 end
 
+app.rects = type(app.rects) == "table" and app.rects or {}
 local screenInfo = type(app.screen) == "table" and app.screen or {}
 
 function ns.Dp(v)
@@ -387,9 +389,75 @@ ns.Listen("ADDON_LOADED", function(name)
 	for _, def in ipairs(ns.Elements and ns.Elements() or {}) do ns.Fire("FWT_LAYOUT", def.id) end
 end)
 
-for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
-	ns.Listen(event, function() ns.Fire("FWT_SCREEN") end)
+-- A phone that folds. After its window got another size the game keeps drawing at the smaller of both, stretched, until it is asked to
+-- look at the window again. No event tells that, so the app does (Control.lua SCREEN); a UI load looks too, as the phone may have been
+-- folded on a loading screen. Settings.lua carries the measures of the phone's other screens (app.screens) once the app has seen them.
+local SHAPE_SLACK = 0.08
+local MEASURES = { "w", "h", "density", "heightIn", "cutout" }
+local otherScreens = type(app.screens) == "table" and app.screens or {}
+
+local function rightShape(screen)
+	local w, h = GetPhysicalScreenSize()
+	local sw, sh = tonumber(screen.w) or 0, tonumber(screen.h) or 0
+	if w <= 0 or h <= 0 or sw <= 0 or sh <= 0 then return false end
+
+	return math.abs(w / h / (sw / sh) - 1) < SHAPE_SLACK
 end
+
+local function stickEntry()
+	for _, entry in ipairs(type(app.keys) == "table" and app.keys or {}) do if entry.key == "STICK" then return entry end end
+end
+
+-- Puts another screen's measures in place of the current ones, which take its place in the list. The tables stay the same ones: the
+-- modules hold them.
+local function change(i)
+	local other, was, stick = otherScreens[i], { rects = {} }, stickEntry()
+	for _, key in ipairs(MEASURES) do was[key], screenInfo[key] = screenInfo[key], other[key] end
+	for name, rect in pairs(app.rects) do was.rects[name] = rect end
+	for name in pairs(was.rects) do app.rects[name] = nil end
+	for name, rect in pairs(type(other.rects) == "table" and other.rects or {}) do app.rects[name] = rect end
+	if stick then
+		was.stick = { size = stick.size, height = stick.height }
+		if type(other.stick) == "table" then stick.size, stick.height = other.stick.size, other.stick.height end
+	end
+	otherScreens[i] = was
+end
+
+-- Whether the measures are those of the screen the game draws on now, taking the ones that are when it has them.
+local function fitScreen()
+	if not screenInfo.follows or rightShape(screenInfo) then return true end
+	for i, other in ipairs(otherScreens) do
+		if type(other) == "table" and rightShape(other) then change(i) return true end
+	end
+
+	return false
+end
+
+for _, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
+	ns.Listen(event, function() fitScreen() ns.Fire("FWT_SCREEN") end)
+end
+
+function ns.ScreenChanged()
+	if not (UpdateWindow and C_Timer) then return end
+
+	UpdateWindow()
+	C_Timer.After(1.5, function()
+		if fitScreen() then return ns.Fire("FWT_SCREEN") end
+
+		-- The first fold ever: only the file has this screen, and only a reload reads it.
+		ns.AfterCombat("screen", function()
+			ns.screenWanted = true
+			ns.UpdateReload()
+			ns.Fire("FWT_SCREEN")
+		end)
+	end)
+end
+
+ns.Listen("PLAYER_LOGIN", function()
+	if not (screenInfo.follows and UpdateWindow and C_Timer) then return end
+
+	C_Timer.After(1, function() if not rightShape(screenInfo) then UpdateWindow() end end)
+end)
 
 local function yes(fn, unit)
 	local ok, v = pcall(fn, unit)

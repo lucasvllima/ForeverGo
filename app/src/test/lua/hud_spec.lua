@@ -424,6 +424,14 @@ local function checkGrid(w, h)
 end
 checkGrid(1734, 768)
 checkGrid(1472, 652)
+-- A foldable opened: almost square, no room between the target and the minimap. SetScale refuses 0 and less.
+do
+	local old = ns.Screen
+	ns.Screen = function() return 852, 768 end
+	local open = ns.HudRects()
+	assert(open.buff.frameScale > 0 and open.debuff.frameScale > 0, "aura scale stays above 0 on a near-square screen")
+	ns.Screen = old
+end
 
 -- bar 1 reparent: hidden while wanted, parent restored after
 local parentOf = UIParent_

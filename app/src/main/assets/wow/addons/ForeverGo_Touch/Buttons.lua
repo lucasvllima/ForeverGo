@@ -1113,9 +1113,25 @@ end
 -- save. Edit Mode itself hands places off on Save.
 local function close(a, b) return math.abs((tonumber(a) or 0) - b) < 0.5 end
 local keysSynced = false
+-- The screen's size in dp when the places were read. A phone that is folded while playing changes it: a linked key then sits another
+-- distance from the left edge, which is no move of the key and must not be saved as one.
+local syncedW, syncedH
+
+local function screenDp()
+	local w, h = ns.Screen()
+	local unit = ns.Dp(1)
+
+	return w / unit, h / unit
+end
+
+local function screenMoved()
+	local w, h = screenDp()
+
+	return syncedW ~= nil and (math.abs(w - syncedW) > 1 or math.abs(h - syncedH) > 1)
+end
 
 function api.keyDrift(key, place)
-	if not (keysSynced and place.link) or (ns.EditMode and ns.EditMode.IsOpen()) then return end
+	if not (keysSynced and place.link) or screenMoved() or (ns.EditMode and ns.EditMode.IsOpen()) then return end
 
 	local want = api.keyScreen(key, place)
 	local pending = api.pendingKeys()
@@ -1158,7 +1174,7 @@ for _, entry in ipairs(type(appKeys) == "table" and appKeys or {}) do
 	if name and size and type(entry.point) == "string" then
 		local holder = CreateFrame("Frame", "ForeverywhereTouchKey" .. entry.key, ns.Secure)
 		holder:SetFrameStrata("LOW")
-		local key = { frame = holder, key = entry.key, size = size, h = tonumber(entry.height) or size, app = keyPlace(entry), face = KEY_ICONS[entry.key] and keyFace(holder, KEY_ICONS[entry.key]) }
+		local key = { frame = holder, key = entry.key, entry = entry, size = size, h = tonumber(entry.height) or size, app = keyPlace(entry), face = KEY_ICONS[entry.key] and keyFace(holder, KEY_ICONS[entry.key]) }
 		local default = keyDefault(entry)
 		key.linked = default.link ~= nil
 		if key.linked then linkAdd("key:" .. entry.key) end
@@ -1166,7 +1182,9 @@ for _, entry in ipairs(type(appKeys) == "table" and appKeys or {}) do
 			id = "key:" .. entry.key, name = name, frame = holder, icon = key.face, shape = key.face ~= nil, default = default, link = default.link,
 			minScale = tonumber(entry.minScale) or 0.7, maxScale = tonumber(entry.maxScale) or 1.2,
 			option = entry.key == "STICK" and { key = "stickLock", label = "Lock stick" } or nil,
-			apply = function(place) applyKey(key, place) end, onSave = function(place) api.saveKey(entry.key, api.keyScreen(key, place)) end,
+			apply = function(place) applyKey(key, place) end, onSave = function(place)
+				if not (place.link and screenMoved()) then api.saveKey(entry.key, api.keyScreen(key, place)) end
+			end,
 		})
 		keyFrames[#keyFrames + 1] = key
 	end
@@ -1239,7 +1257,22 @@ local function syncKeyPlaces()
 		char.layout[key.def.id] = place
 	end
 	keysSynced = true
+	syncedW, syncedH = screenDp()
 end
+
+-- The phone was folded: the app's places again, for the new screen. The stick zone, a share of it, has another size too.
+ns.Listen("FWT_SCREEN", function()
+	if not (keysSynced and screenMoved()) then return end
+
+	for _, key in ipairs(keyFrames) do
+		key.size = tonumber(key.entry.size) or key.size
+		key.h = tonumber(key.entry.height) or key.size
+	end
+	if ns.EditMode and ns.EditMode.IsOpen() then return end
+
+	syncKeyPlaces()
+	for _, key in ipairs(keyFrames) do ns.Fire("FWT_LAYOUT", key.def.id) end
+end)
 
 -- Saved places from before the cluster link (screen places) and of removed elements (the chat button, the top shortcut row and
 -- its Game Menu button) go once, with any draft holding them.

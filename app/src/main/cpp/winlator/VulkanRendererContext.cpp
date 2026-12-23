@@ -1691,6 +1691,11 @@ bool VulkanRendererContext::reattachSurface(ANativeWindow* newWindow) {
     return true;
 }
 
+void VulkanRendererContext::setScreenSize(int w, int h) {
+    { std::lock_guard<std::mutex> lk(renderMutex); containerWidth=w; containerHeight=h; }
+    needsRender.store(true); dirtyCV.notify_one();
+}
+
 void VulkanRendererContext::setTransform(float ox, float oy, float sx, float sy) {
     { std::lock_guard<std::mutex> lk(renderMutex); sceneOffsetX=ox;sceneOffsetY=oy;sceneScaleX=sx;sceneScaleY=sy; }
     needsRender.store(true); dirtyCV.notify_one();

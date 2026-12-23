@@ -103,6 +103,9 @@ jobs:
           sh tools/wow-session-bridge/build.sh "$RUNNER_TEMP/$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" \
             app/src/main/assets/wow-session-bridge.exe
           sha256sum app/src/main/assets/wow-session-bridge.exe
+          sh tools/wow-screen-size/build.sh "$RUNNER_TEMP/$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" \
+            app/src/main/assets/wow-screen-size.exe
+          sha256sum app/src/main/assets/wow-screen-size.exe
 
       - name: Configure signing and API keys
         env:

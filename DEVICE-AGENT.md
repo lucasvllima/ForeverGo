@@ -495,6 +495,8 @@ git switch -c device/my-change origin/beta4
   sh tools/wow-session-bridge/test.sh
   sh tools/wow-session-bridge/build.sh aarch64-w64-mingw32-clang app/src/main/assets/wow-session-bridge.exe
   test -s app/src/main/assets/wow-session-bridge.exe
+  sh tools/wow-screen-size/build.sh aarch64-w64-mingw32-clang app/src/main/assets/wow-screen-size.exe
+  test -s app/src/main/assets/wow-screen-size.exe
   ./gradlew --no-daemon --no-watch-fs -Pdev :app:assembleModernDebug
 )
 ```

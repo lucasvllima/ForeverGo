@@ -38,6 +38,7 @@ class DebugMaskTest {
         val xServer = mockk<XServer>(relaxed = true)
         val screen = ScreenInfo("1414x652")
         XServer::class.java.getField("screenInfo").apply { isAccessible = true }.set(xServer, screen)
+        XServer::class.java.getField("windowManager").apply { isAccessible = true }.set(xServer, mockk<com.winlator.xserver.WindowManager>(relaxed = true))
         every { xServer.renderer.isFullscreen } returns true
         WowTouchLayer.attach(host, xServer, mockk(relaxed = true), {}, {}, {}, {})
         shadowOf(Looper.getMainLooper()).idle()
@@ -67,6 +68,7 @@ class DebugMaskTest {
         val host = FrameLayout(activity)
         val xServer = mockk<XServer>(relaxed = true)
         XServer::class.java.getField("screenInfo").apply { isAccessible = true }.set(xServer, ScreenInfo("1466x628"))
+        XServer::class.java.getField("windowManager").apply { isAccessible = true }.set(xServer, mockk<com.winlator.xserver.WindowManager>(relaxed = true))
         val renderer = mockk<XServerRenderer>(relaxed = true)
         every { xServer.renderer } returns renderer
         every { renderer.isLetterboxed } returns true

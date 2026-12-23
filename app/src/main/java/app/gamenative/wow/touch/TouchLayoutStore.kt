@@ -103,9 +103,8 @@ object TouchLayoutStore {
     }
 
     /** Fractions of the game surface for every shown, switched-on control. */
-    fun normalizedRects(context: Context, widthPx: Int, heightPx: Int, density: Float): Map<String, RectF> {
+    fun normalizedRects(context: Context, widthPx: Int, heightPx: Int, density: Float, safe: SafeArea = safeArea(context)): Map<String, RectF> {
         val (w, h) = widthPx.toFloat() to heightPx.toFloat()
-        val safe = safeArea(context)
         return load(context, profile()).elements.filter { it.visible && enabled(context, it.id) }.associate { p ->
             val (left, top, right, bottom) = bounds(p, w, h, density, safe)
             p.id to RectF(left / w, top / h, right / w, bottom / h)

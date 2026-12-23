@@ -21,6 +21,7 @@ import app.gamenative.wow.FrameGenReport
 import app.gamenative.wow.FrameGeneration
 import app.gamenative.wow.GameGraphicsPresets
 import app.gamenative.wow.GraphicsDrivers
+import app.gamenative.wow.GameScreen
 import app.gamenative.wow.WrapperSettings
 import app.gamenative.wow.GAMENATIVE_WRAPPER
 import app.gamenative.wow.ProtonMouseFix
@@ -382,6 +383,17 @@ internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int
     return "${(width / 2).roundToInt() * 2}x${(height / 2).roundToInt() * 2}"
 }
 
+/**
+ * The most the game may draw. It never goes past the resolution in its config, even when its window grows, so this has
+ * room for any shape of the same pixel count from square to 2.5:1 (a foldable opened or closed while playing).
+ */
+internal fun largestScreenSize(screenSize: String): String {
+    val (width, height) = screenSize.split("x").map { it.toInt() }
+    val square = sqrt(width.toFloat() * height)
+    fun even(v: Float) = (v / 2).roundToInt() * 2
+    return "${maxOf(width, even(square * sqrt(2.5f)))}x${maxOf(height, even(square))}"
+}
+
 internal suspend fun prepareLaunch(
     context: Context,
     gameRoot: File,
@@ -422,7 +434,7 @@ internal suspend fun prepareLaunch(
     // Touch mode moves through the virtual pad's analog stick, which WoW only reads with gamepad input on.
     val gamePadEnable = if (touch || wasTouch) "1" else null
     try {
-        ensureGameConfig(gameRoot, product, screenSize, gamePadEnable)
+        ensureGameConfig(gameRoot, product, GameScreen.startSize(context, screenSize), gamePadEnable)
         if (GameGraphicsPresets.applyPendingIfAny(context, gameRoot, product) == GameGraphicsPresets.Result.FAILED) {
             app.gamenative.ui.util.SnackbarManager.show(context.getString(R.string.fw_preset_failed))
             app.gamenative.wow.ui.NextPlay.pending = true

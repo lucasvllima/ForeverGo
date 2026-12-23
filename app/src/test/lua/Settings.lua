@@ -25,6 +25,9 @@ ForeverGoAppSettings = {
 	},
 	defaults = {},
 	screen = { w = 3120, h = 1440, density = 3.75, heightIn = 2.89, cutout = 0 },
+	screens = {
+		{ w = 2184, h = 1968, density = 2.625, heightIn = 5.356, cutout = 0, rects = { stick = { 0.006, 0.58, 0.386, 1 }, latch = { 0.004, 0.837, 0.04, 0.989 } } },
+	},
 	rects = {
 		stick = { 0.000, 0.400, 0.380, 1.000 },
 		mic = { 0.014, 0.167, 0.060, 0.266 },

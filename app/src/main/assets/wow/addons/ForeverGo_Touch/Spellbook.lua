@@ -906,9 +906,11 @@ end
 -- At scale k about its centre: the anchor is in the pill's own (scaled) units.
 local function placePill(k)
 	local l, t, w, h = Book.PillRect(1)
-	pill:SetScale(k)
+	-- Built once, in the dp of that screen: the phone may have been folded since.
+	local s = k * ns.Dp(1) / pill.unit
+	pill:SetScale(s)
 	pill:ClearAllPoints()
-	pill:SetPoint("CENTER", UIParent, "TOPLEFT", (l + w / 2) / k, -(t + h / 2) / k)
+	pill:SetPoint("CENTER", UIParent, "TOPLEFT", (l + w / 2) / s, -(t + h / 2) / s)
 	pill.k = k
 end
 
@@ -996,6 +998,7 @@ local function buildPill()
 	pill:EnableMouse(false)
 	pill:Hide()
 	pill:SetSize(ns.Dp(PILL_W), ns.Dp(PILL_H))
+	pill.unit = ns.Dp(1)
 	local inset = ns.Dp(2)
 	local insets = { left = inset, right = inset, top = inset, bottom = inset }
 	pill:SetBackdrop({ bgFile = BADGE.bgFile, edgeFile = BADGE.edgeFile, edgeSize = ns.Dp(8), insets = insets })

@@ -30,6 +30,7 @@ class WowTouchLayerEditTest {
         TouchSettings.set(app, TouchOption.MIC, false)
         val xServer = mockk<XServer>(relaxed = true)
         XServer::class.java.getField("screenInfo").apply { isAccessible = true }.set(xServer, ScreenInfo(1280, 720))
+        XServer::class.java.getField("windowManager").apply { isAccessible = true }.set(xServer, mockk<com.winlator.xserver.WindowManager>(relaxed = true))
         try {
             WowTouchLayer.attach(FrameLayout(app), xServer, mockk(relaxed = true), {}, {}, {}, {})
             val voice = (WowTouchLayer.root as ViewGroup).children.single { it is VoiceTalkButton }

@@ -88,6 +88,7 @@ pluvia_crash_*.txt
 
 # Built from tools/wow-session-bridge by the release workflow (tools/wow-session-bridge/build.sh), never committed.
 app/src/main/assets/wow-session-bridge.exe
+app/src/main/assets/wow-screen-size.exe
 .cursor/runs/
 .claude/worktrees/
 

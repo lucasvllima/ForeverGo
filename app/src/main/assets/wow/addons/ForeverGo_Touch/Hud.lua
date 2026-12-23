@@ -89,12 +89,15 @@ local function auraLayout(frame)
 	return scale, type(pad) == "number" and pad or AURA_PAD, type(stride) == "number" and stride > 0 and stride or nil, not not (c and c.addIconsToRight)
 end
 
+local AURA_MIN_SCALE = 0.4
+
 -- An aura box: its frame scale (icons at AURA_SCALE, at most maxW wide), cell, row height and the rows that show.
 local function auraBox(frame, perRow, max, rows, right, top, maxW)
 	local iconScale, pad, stride, growRight = auraLayout(frame)
 	perRow = stride or perRow
 	local unit = AURA_W * iconScale + pad
-	local scale = math.min(AURA_SCALE / iconScale, maxW / (perRow * unit))
+	-- No room left of the minimap (a near-square screen): small icons, never a scale of 0 or less, which SetScale refuses.
+	local scale = math.max(AURA_MIN_SCALE, math.min(AURA_SCALE / iconScale, maxW / (perRow * unit)))
 	local cell, rowH = unit * scale, (AURA_H * iconScale + pad) * scale
 	local shown = math.min(math.ceil(max / perRow), rows)
 	local out = box(right - perRow * cell, top, perRow * cell, shown * rowH)
@@ -811,6 +814,7 @@ local function placeTracker(rect)
 	if not (clip and trackerChild) then return end
 
 	clip:SetSize(rect.w, rect.h)
+	if trackerFade then trackerFade:SetHeight(ns.Dp(16)) end
 	clip:ClearAllPoints()
 	clip:SetPoint("TOPLEFT", UIParent, "TOPLEFT", rect.l, -rect.t)
 	if clip.Show then clip:Show() end

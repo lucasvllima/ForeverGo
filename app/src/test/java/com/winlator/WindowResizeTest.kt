@@ -40,25 +40,31 @@ class WindowResizeTest {
     }
     private val drawables = DrawableManager(xServer)
     private val visual = drawables.visual
-    private val windows = WindowManager(ScreenInfo("1466x628"), drawables)
+    private val screen = ScreenInfo("1466x628")
+    private val windows = WindowManager(screen, drawables)
+    private val desktop = windows.createWindow(5, windows.rootWindow, 0, 0, 1466, 628, WindowAttributes.WindowClass.INPUT_OUTPUT, visual, visual.depth, null)
     private val game = windows.createWindow(
-        7, windows.rootWindow, 0, 0, 1466, 628, WindowAttributes.WindowClass.INPUT_OUTPUT, visual, visual.depth, null,
+        7, desktop, 0, 0, 1466, 628, WindowAttributes.WindowClass.INPUT_OUTPUT, visual, visual.depth, null,
     )
     private val replaced = mutableListOf<Drawable>()
+    private val screens = mutableListOf<Pair<Int, Int>>()
 
     init {
         windows.addOnWindowModificationListener(object : WindowManager.OnWindowModificationListener {
             override fun onReplaceWindowContent(window: Window, oldContent: Drawable) {
-                assertSame(game, window)
                 assertNotSame(oldContent, window.content)
-                replaced += oldContent
+                if (window === game) replaced += oldContent
+            }
+
+            override fun onScreenResized(width: Int, height: Int) {
+                screens += width to height
             }
         })
     }
 
-    private fun configure(mask: Int, vararg values: Int) {
+    private fun configure(mask: Int, vararg values: Int, window: Window = game) {
         val stream = mockk<XInputStream> { every { readInt() } returnsMany values.toList() }
-        windows.configureWindow(game, Bitmask(mask.toLong()), stream)
+        windows.configureWindow(window, Bitmask(mask.toLong()), stream)
     }
 
     @Test
@@ -78,5 +84,39 @@ class WindowResizeTest {
         configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1466, 628)
         assertSame(content, game.content)
         assertEquals(emptyList<Drawable>(), replaced)
+    }
+
+    @Test
+    fun theScreenFollowsTheGameAndWinesDesktopStays() {
+        windows.setScreenFollowsGame(true)
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1012, 912)
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1466, 628)
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1012, 912)
+        assertEquals(listOf(1012 to 912, 1466 to 628, 1012 to 912), screens)
+        assertEquals("1012x912", screen.toString())
+        val root = windows.rootWindow
+        assertEquals(listOf(1466, 628), listOf(root.width.toInt(), root.height.toInt()))
+        assertEquals(listOf(1466, 628), listOf(root.content.width.toInt(), root.content.height.toInt()))
+    }
+
+    @Test
+    fun aPhoneThatDoesNotFoldKeepsItsScreen() {
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1012, 912)
+        assertEquals(emptyList<Pair<Int, Int>>(), screens)
+        assertEquals("1466x628", screen.toString())
+    }
+
+    @Test
+    fun otherWindowsLeaveTheScreenAlone() {
+        windows.setScreenFollowsGame(true)
+        val io = WindowAttributes.WindowClass.INPUT_OUTPUT
+        val small = windows.createWindow(8, desktop, 0, 0, 400, 300, io, visual, visual.depth, null)
+        val inside = windows.createWindow(9, game, 0, 0, 1466, 628, io, visual, visual.depth, null)
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 500, 300, window = small)
+        assertEquals(emptyList<Pair<Int, Int>>(), screens)
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1012, 912, window = inside)
+        configure(Window.FLAG_WIDTH or Window.FLAG_HEIGHT, 1012, 912, window = desktop)
+        assertEquals(emptyList<Pair<Int, Int>>(), screens)
+        assertEquals("1466x628", screen.toString())
     }
 }

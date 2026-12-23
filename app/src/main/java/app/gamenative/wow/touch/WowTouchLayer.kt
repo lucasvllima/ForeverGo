@@ -17,6 +17,7 @@ import androidx.core.view.children
 import app.gamenative.wow.debug.DebugStrip
 import app.gamenative.wow.debug.DebugTimeline
 import com.winlator.widget.TouchpadView
+import com.winlator.xserver.WindowManager
 import com.winlator.xserver.XServer
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -85,10 +86,22 @@ object WowTouchLayer {
 
         host.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root = layer
+        val onResize = object : WindowManager.OnWindowModificationListener {
+            override fun onScreenResized(width: Int, height: Int) {
+                layer.post {
+                    layer.xWidth = width
+                    layer.xHeight = height
+                    BeaconReader.resized(width)
+                    layer.requestLayout()
+                }
+            }
+        }
+        xServer.windowManager.addOnWindowModificationListener(onResize)
         layer.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) {
                 unlisten()
+                xServer.windowManager.removeOnWindowModificationListener(onResize)
                 sync.release()
                 haptics.stop()
                 sink.releaseAll()

@@ -26,6 +26,7 @@ import com.winlator.winhandler.WinHandler;
 import com.winlator.xserver.Pointer;
 import com.winlator.xserver.ScreenInfo;
 import com.winlator.xserver.XKeycode;
+import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
 
 import java.util.ArrayList;
@@ -218,6 +219,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
     @Override
     protected void onDetachedFromWindow() {
+        xServer.windowManager.removeOnWindowModificationListener(screenListener);
         // Full cleanup on detach: cancels timers, refresh runnable, releases
         // any held drag/long-press/2F/3F-hold injections, and resets gesture
         // state. Avoids leaking pressed buttons/keys when the view is removed
@@ -319,6 +321,20 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         super.onSizeChanged(w, h, oldw, oldh);
         ScreenInfo screenInfo = this.xServer.screenInfo;
         updateXform(w, h, screenInfo.width, screenInfo.height);
+    }
+
+    /** The game's screen got another size inside this view. */
+    private final WindowManager.OnWindowModificationListener screenListener = new WindowManager.OnWindowModificationListener() {
+        @Override
+        public void onScreenResized(int width, int height) {
+            post(() -> updateXform(getWidth(), getHeight(), width, height));
+        }
+    };
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        xServer.windowManager.addOnWindowModificationListener(screenListener);
     }
 
     private void updateXform(int outerWidth, int outerHeight, int innerWidth, int innerHeight) {

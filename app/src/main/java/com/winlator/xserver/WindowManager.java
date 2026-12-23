@@ -23,6 +23,9 @@ import java.util.List;
 public class WindowManager extends XResourceManager {
     public enum FocusRevertTo {NONE, POINTER_ROOT, PARENT}
     public final Window rootWindow;
+    private final ScreenInfo screenInfo;
+    // Set for a phone that folds: the screen takes the size of the game's window (GameScreen).
+    private volatile boolean screenFollowsGame = false;
     private final SparseArray<Window> windows = new SparseArray<>();
     public final DrawableManager drawableManager;
     private Window focusedWindow;
@@ -43,6 +46,9 @@ public class WindowManager extends XResourceManager {
         /** A resized window got a new surface. {@code oldContent} is never drawn again. */
         default void onReplaceWindowContent(Window window, Drawable oldContent) {}
 
+        /** The part of the screen that is shown has a new size, because the game's window, which fills it, got one. */
+        default void onScreenResized(int width, int height) {}
+
         default void onUpdateWindowAttributes(Window window, Bitmask mask) {}
 
         default void onModifyWindowProperty(Window window, Property property) {}
@@ -52,6 +58,7 @@ public class WindowManager extends XResourceManager {
 
     public WindowManager(ScreenInfo screenInfo, DrawableManager drawableManager) {
         this.drawableManager = drawableManager;
+        this.screenInfo = screenInfo;
         int id = IDGenerator.generate();
         Drawable drawable = drawableManager.createDrawable(id, screenInfo.width, screenInfo.height, drawableManager.getVisual());
         rootWindow = new Window(id, drawable, 0, 0, screenInfo.width, screenInfo.height, null);
@@ -210,6 +217,11 @@ public class WindowManager extends XResourceManager {
             triggerOnReplaceWindowContent(window, oldContent);
         }
 
+        // Wine's desktop keeps the size it started with: the picture follows the program's window that fills it.
+        Window parent = window.getParent();
+        boolean filledScreen = screenFollowsGame && resized && parent != null && parent.getParent() == rootWindow && window.getX() == 0 && window.getY() == 0
+                && window.getWidth() == screenInfo.width && window.getHeight() == screenInfo.height;
+
         boolean moved = window.getX() != x || window.getY() != y;
 
         if (resized || window.getX() != x || window.getY() != y) {
@@ -226,6 +238,18 @@ public class WindowManager extends XResourceManager {
 
         if (resized && window.isInputOutput() && window.attributes.isMapped()) {
             window.sendEvent(new Expose(window));
+        }
+        if (filledScreen && x == 0 && y == 0) resizeScreen(width, height);
+    }
+
+    public void setScreenFollowsGame(boolean follows) {
+        screenFollowsGame = follows;
+    }
+
+    private void resizeScreen(short width, short height) {
+        screenInfo.set(width, height);
+        for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
+            onWindowModificationListeners.get(i).onScreenResized(width, height);
         }
     }
 

@@ -611,6 +611,39 @@ eq(ns.db.keys, nil, "Edit Mode hands places off only on Save")
 ns.EditMode = nil
 jumpKey.app = appJump
 
+-- The phone is folded while playing: the wheel keeps its distance from the right edge, so the mic's offset from it lands elsewhere
+-- from the left. Nothing is saved, and the mic is back on the app's place, also after folding again.
+do
+	local W, H = ns.Screen()
+	local oldScreen, oldX = ns.Screen, center[1]
+	for _, w in ipairs({ W * 0.5, W, W * 0.5, W }) do
+		ns.Screen = function() return w, H end
+		center[1] = oldX - W + w
+		ns.Fire("FWT_LAYOUT", "key:MIC")
+		eq(ns.db.keys, nil, "another screen width is no move of the mic")
+		ns.Fire("FWT_SCREEN")
+		eq(ns.db.keys, nil, "nothing saved after the change")
+		near(api.keyScreen(micKey, layout["key:MIC"]).x, micKey.app.x, "mic back on the app's place")
+	end
+	ns.Screen, center[1] = oldScreen, oldX
+end
+
+-- The other screen's stick zone has another size: the element takes it with the app's places.
+do
+	local oldScreen, key = ns.Screen, nil
+	for _, k in ipairs(api.keyFrames) do if k.key == "STICK" then key = k end end
+	local size, height = key.entry.size, key.entry.height
+	local W, H = ns.Screen()
+	ns.Screen = function() return W * 0.5, H end
+	key.entry.size, key.entry.height = 316, 315
+	ns.Fire("FWT_SCREEN")
+	eq(key.size, 316, "stick zone width") eq(key.h, 315, "stick zone height") near(key.frame.w, ns.Dp(316), "drawn at it")
+	eq(ns.db.keys, nil, "nothing saved")
+	ns.Screen, key.entry.size, key.entry.height = oldScreen, size, height
+	ns.Fire("FWT_SCREEN")
+	eq(key.size, size, "and back")
+end
+
 -- Menu: the settings cog on the black disc; Bags: the gamepad radial bag glyph. Both linked to the cluster.
 local menuPlace, menuDef = placed("menu")
 eq(menuPlace.visible, true) eq(menuPlace.link, "wheel", "menu linked") eq(menuPlace.x, 59) eq(menuPlace.y, -79)

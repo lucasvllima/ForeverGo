@@ -129,6 +129,61 @@ assert(binds[ctlOwner]["CTRL-SHIFT-\\"] == "ForeverywhereTouchCtl:OPEN_HUB", "op
 click(nil, "OPEN_HUB")
 assert(hubOpens == 1, "open hub")
 
+-- The phone was folded: the game is asked once to take its window's new size and the measures of that screen replace the current
+-- ones, without a reload. Only a screen the app has never seen needs one, after combat.
+do
+	local updates, later, screens = 0, {}, 0
+	local oldTimer, app = C_Timer, ns.app
+	local screen, rects, dp, cutout = app.screen, app.rects, ns.Dp(1), ns.Cutout()
+	local launchStick, w, h = app.rects.stick, 3120, 1440
+	local function run() local jobs = later later = {} for _, fn in ipairs(jobs) do fn() end end
+	GetPhysicalScreenSize = function() return w, h end
+	UpdateWindow = function() updates = updates + 1 end
+	C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+	screen.follows = true
+	ns.Listen("FWT_SCREEN", function() screens = screens + 1 end)
+	assert(binds[ctlOwner]["CTRL-SHIFT-F5"] == "ForeverywhereTouchCtl:SCREEN", "screen chord bound")
+
+	-- The game's event comes first (its caption makes the size it tells a little lower), the app's request may follow it.
+	w, h = 1010, 888
+	ns.Fire("DISPLAY_SIZE_CHANGED")
+	assert(app.screen == screen and screen.w == 2184 and screen.density == 2.625, "the other screen's measures, in the same table")
+	assert(app.rects == rects and rects.stick[2] == 0.58 and rects.latch[2] == 0.837, "and its touch rects")
+	assert(math.abs(ns.Dp(1) - 768 / (1968 / 2.625)) < 1e-6 and ns.Cutout() == 0, "dp follows")
+	click(nil, "SCREEN")
+	assert(updates == 1, "one request")
+	run()
+	assert(not ns.screenWanted and screens == 2, "no reload, the HUD is laid out again")
+
+	-- Half-way sizes while it changes are no screen of the phone.
+	w, h = 1010, 628
+	ns.Fire("DISPLAY_SIZE_CHANGED")
+	assert(screen.w == 2184, "kept while the window changes")
+	w, h = 1466, 676
+	ns.Fire("DISPLAY_SIZE_CHANGED")
+	assert(screen.w == 3120 and rects.stick == launchStick and ns.Dp(1) == dp and ns.Cutout() == cutout, "back as launched")
+	w, h = 1010, 910
+	ns.Fire("DISPLAY_SIZE_CHANGED")
+	assert(screen.w == 2184, "and open again")
+
+	-- A shape nobody told it about.
+	w, h = 1600, 900
+	click(nil, "SCREEN")
+	lockdown = true
+	run()
+	assert(not ns.screenWanted, "no reload in combat")
+	lockdown = false
+	ns.Fire("PLAYER_REGEN_ENABLED")
+	assert(ns.screenWanted and ns.reloadWanted, "an unknown screen asks for a reload after combat")
+
+	w, h = 3120, 1440
+	ns.Fire("DISPLAY_SIZE_CHANGED")
+	assert(screen.w == 3120, "as launched for the rest of this spec")
+	screen.follows, ns.screenWanted = nil, nil
+	ns.UpdateReload()
+	C_Timer, UpdateWindow, GetPhysicalScreenSize = oldTimer, nil, nil
+end
+
 -- padStyle off: style left alone.
 click(nil, "SESSION_TOUCH")
 ns.Set("padStyle", false)

@@ -234,6 +234,10 @@ object TouchSession {
     private var reducer: SessionReducer? = null
     private var pads = 0
     private var replug = PadReplug()
+    private var screenTries = 0
+    private var screenToldAt = 0L
+    private const val SCREEN_TRIES = 5
+    private const val SCREEN_RESEND_MS = 3000L
     private var play = SustainedPlay()
 
     private val ticker = object : Runnable {
@@ -245,6 +249,7 @@ object TouchSession {
             apply(current.onHandoffSetting(TouchSettings.bool(ctx, TouchOption.PAD_HANDOFF), now))
             val fresh = freshBeacon(beacon, beaconAt, BeaconReader.sampleAt, now)
             apply(current.tick(now, fresh))
+            if (screenTries > 0 && now - screenToldAt >= SCREEN_RESEND_MS) if (fresh == null) tellScreen(now) else screenTries = 0
             if (mode == SessionMode.TOUCH && replug.due(fresh?.noPad == true, now)) sink?.replugPad("auto")
             if (play.tick(now, inGame = fresh != null)) GraphicsRecovery.onWorking()
             handler.postDelayed(this, TICK_MS)
@@ -253,6 +258,7 @@ object TouchSession {
 
     fun attach(context: Context, sink: TouchSink) {
         detach()
+        screenTries = 0
         this.sink = sink
         this.context = context
         val now = SystemClock.uptimeMillis()
@@ -321,6 +327,21 @@ object TouchSession {
         sink?.control(if (on) Control.DEBUG_ON else Control.DEBUG_OFF)
         // The black mask over the addon's strips is taller and wider while debugging; only a layout pass resizes it.
         WowTouchLayer.root?.requestLayout()
+    }
+
+    /**
+     * The game's window has a new size: the addon asks the game to take it, then wants a reload for the new Settings.lua. The
+     * beacon can't be read until the game did, so it is told again until the beacon is back.
+     */
+    fun screenChanged() {
+        screenTries = SCREEN_TRIES
+        tellScreen(SystemClock.uptimeMillis())
+    }
+
+    private fun tellScreen(now: Long) {
+        screenTries--
+        screenToldAt = now
+        sink?.control(Control.SCREEN)
     }
 
     /** Mark problem: the addon writes its full state into the log. */

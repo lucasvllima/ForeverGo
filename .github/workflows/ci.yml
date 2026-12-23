@@ -41,4 +41,5 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           touch app/src/main/assets/wow-session-bridge.exe
+          touch app/src/main/assets/wow-screen-size.exe
           ./gradlew testModernDebugUnitTest compileModernReleaseKotlin --no-daemon

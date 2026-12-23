@@ -85,6 +85,11 @@ object BeaconReader {
         main.postDelayed(staleCheck, STALE_POLL_MS)
     }
 
+    /** Main thread. The game's screen got another size. */
+    fun resized(xScreenWidth: Int) {
+        if (screenWidth != 0) screenWidth = xScreenWidth
+    }
+
     fun disarm() {
         screenWidth = 0
         main.removeCallbacks(staleCheck)

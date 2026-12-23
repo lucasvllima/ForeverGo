@@ -88,6 +88,7 @@ import app.gamenative.ui.component.QuickMenu
 import app.gamenative.ui.component.QuickMenuAction
 import app.gamenative.ui.component.parseBooleanExtra
 import app.gamenative.ui.component.parsePositiveFpsLimit
+import app.gamenative.wow.GameScreen
 import app.gamenative.wow.touch.BatterySaver
 import app.gamenative.wow.touch.SessionMode
 import app.gamenative.wow.touch.TouchSession
@@ -1705,7 +1706,7 @@ fun XServerScreen(
                     ?.getComponent<XServerComponent>(XServerComponent::class.java)
                     ?.xServer
             val xServerToUse = existingXServer ?: XServer(
-                ScreenInfo(xServerState.value.screenSize),
+                ScreenInfo(GameScreen.startSize(context, xServerState.value.screenSize)),
                 usrGlibc,
                 false,
             )
@@ -1719,6 +1720,7 @@ fun XServerScreen(
             } else {
                 XServerView(context, xServerToUse, container.displayRenderer)
             }
+            (xServerViewInstance as? XServerView)?.let { GameScreen.attach(context, xServerToUse, xServerState.value.screenSize, it.holder) }
             val xServerView = xServerViewInstance.apply {
                 xServerView = this
                 // Before the setup below starts the game, so it never runs uncapped.
@@ -2062,6 +2064,7 @@ fun XServerScreen(
                                 )
                             }
 
+                            GameScreen.forget(context, File(ImageFs.find(context).rootDir, ImageFs.WINEPREFIX + "/user.reg"))
                             changeWineAudioDriver(xServerState.value.audioDriver, container, ImageFs.find(context))
                             setImagefsContainerVariant(context, container)
                             if (!GameLaunch.isCurrent(launch)) return@submit

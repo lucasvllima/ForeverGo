@@ -1,0 +1,60 @@
+package app.gamenative.wow
+
+import app.gamenative.ui.screen.wow.largestScreenSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Galaxy Z Fold: 2520x1080 closed, 2184x1968 open, the game started closed at 1466x628. */
+class ScreenPlanTest {
+    private val fitted = "1466x628"
+    private val largest = largestScreenSize(fitted)
+
+    @Test
+    fun nothingBeforeTheGameIsUp() {
+        val plan = ScreenPlan(fitted)
+        plan.onSurface(2520, 1080)
+        assertNull(plan.next(largest))
+        assertTrue(plan.onGameWindow())
+        assertFalse(plan.onGameWindow())
+        assertEquals(fitted, plan.next(largest))
+    }
+
+    @Test
+    fun followsEachFoldAndStopsWhenItFits() {
+        val plan = ScreenPlan(fitted).apply { onGameWindow() }
+        plan.onSurface(2520, 1080)
+        assertNull(plan.next(fitted))
+        plan.onSurface(2184, 1968)
+        val open = plan.next(fitted)!!
+        assertEquals("1010x910", open)
+        assertNull(plan.next(open))
+        plan.onSurface(2520, 1080)
+        assertEquals(fitted, plan.next(open))
+    }
+
+    @Test
+    fun aRefusedSizeIsTriedAgainOnlyAfterAnotherFold() {
+        val plan = ScreenPlan(fitted).apply { onGameWindow() }
+        plan.onSurface(2184, 1968)
+        plan.onFailed(plan.next(fitted)!!)
+        assertNull(plan.next(fitted))
+        plan.onSurface(2184, 1968)
+        assertNull(plan.next(fitted))
+        plan.onSurface(2520, 1080)
+        plan.onSurface(2184, 1968)
+        assertEquals("1010x910", plan.next(fitted))
+    }
+
+    @Test
+    fun everyFoldFitsTheSizeWineStartsWith() {
+        val (maxWidth, maxHeight) = largest.split("x").map { it.toInt() }
+        for ((w, h) in listOf(2520 to 1080, 2184 to 1968, 1968 to 2184, 2000 to 2000, 2160 to 1080)) {
+            val plan = ScreenPlan(fitted).apply { onGameWindow(); onSurface(w, h) }
+            val (width, height) = (plan.next("0x0")!!).split("x").map { it.toInt() }
+            assertTrue("$width x $height in $largest", width <= maxWidth && height <= maxHeight)
+        }
+    }
+}
