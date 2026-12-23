@@ -164,6 +164,18 @@ function api.quickDefault(i)
 	return { point = "BOTTOMRIGHT", x = QUICK.x + col * pitch, y = QUICK.y + row * pitch, scale = 1, visible = true }
 end
 
+-- Quick button i on the wheel: its entry, centre (UIParent units from the top left), size against the default, and whether it shows.
+function api.QuickSpot(i)
+	local id, q = quickId(i), ns.char.quick
+	local saved = ns.char.layout[id]
+	local place = type(saved) == "table" and saved or api.quickDefault(i)
+	local scale, slot = place.scale or 1, api.QuickGrid().slot
+	local side = ns.Dp(slot) * scale
+	local l, t = api.placeRect(place, side)
+
+	return (q.list or {})[i], l + side / 2, t + side / 2, scale * slot / QUICK.slot, ns.On("quickButtons") and place.visible ~= false
+end
+
 local function applyQuick(i, place)
 	local button = quick[i]
 	if onGrid(button, quickId(i), true) then return end
@@ -334,7 +346,8 @@ end)
 -- through the cursor; a Max Rank record goes with it. Buttons with nothing go. Recorded as ns.char.quick.slotless.
 function api.MigrateQuick()
 	local q = ns.char and ns.char.quick
-	if not q or q.slotless or InCombatLockdown() or GetCursorInfo() then return false end
+	-- On the grid quickList is the grid's.
+	if not q or q.slotless or gridSpot("main") or InCombatLockdown() or GetCursorInfo() then return false end
 	if not ns.Slotless.BarsLoaded() and quickCount() > 0 then return false end
 
 	-- The wheel reads its old slots first: slot 37-48 is also main bar page 4.
@@ -1101,6 +1114,12 @@ local function keySize(key, place)
 	local s = place.scale or 1
 
 	return ns.Dp(key.size) * s, ns.Dp(key.h) * s
+end
+
+function api.placeRect(place, side)
+	if place.link then return ns.Link.Rect(place, side, side) end
+
+	return screenRect(place, side, side)
 end
 
 -- The app's screen place as a linked place (the icon stays over the app's touch rect), and back for the app.

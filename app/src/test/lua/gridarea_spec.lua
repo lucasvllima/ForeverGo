@@ -2,7 +2,7 @@
 -- What keeps clear of the button grid: game windows, the dock, the chat, the menu strip; and the HUD fade behind a window.
 dofile("app/src/test/lua/guard.lua")
 local world = dofile("app/src/test/lua/grid_world.lua")
-local files = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "EditMode", "Windows", "Hud" }
+local files = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "EditMode", "Windows", "Hud" }
 
 local function boot(spec)
 	spec.files = files

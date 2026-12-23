@@ -218,7 +218,7 @@ assert(#controllerProblems("Beacon.lua", "local manager = EditModeManagerFrame\n
 
 -- The grid's files are among those read. What they do to protected buttons in a fight is run in combatdriver_spec and gridapply_spec.
 -- CloseAllWindows closes the bags too, which taints them as the calls in BAGS do.
-local GRID_FILES = { ["Grid.lua"] = 0, ["GridButtons.lua"] = 0, ["GridEdit.lua"] = 0 }
+local GRID_FILES = { ["Grid.lua"] = 0, ["GridButtons.lua"] = 0, ["GridEdit.lua"] = 0, ["GridChoose.lua"] = 0, ["GridCopy.lua"] = 0 }
 assertBad("X.lua", "CloseAllWindows()\n")
 
 local found = 0
@@ -235,6 +235,6 @@ for d, dir in ipairs(DIRS) do
 		if #bad > 0 then error(table.concat(bad, "\n")) end
 	end
 end
-assert(GRID_FILES["Grid.lua"] == 1 and GRID_FILES["GridButtons.lua"] == 1, "the grid's files are read")
+for name, read in pairs(GRID_FILES) do assert(read == 1, name .. " is read") end
 assert(found > 25, "addon lua in all three folders")
 print("forbidden_spec ok")

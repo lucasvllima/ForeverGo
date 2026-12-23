@@ -920,7 +920,7 @@ local function writeIndex()
 	local realm, name = GetRealmName(), UnitName("player")
 	if type(ns.db.layouts) ~= "table" then ns.db.layouts = {} end
 	local _, class = UnitClass("player")
-	ns.db.layouts[realm .. "-" .. name] = { name = name, realm = realm, class = class, level = UnitLevel("player"), layout = snapshotLayout() }
+	ns.db.layouts[realm .. "-" .. name] = { name = name, realm = realm, class = class, level = UnitLevel("player"), layout = snapshotLayout(), grid = ns.GridEdit and ns.GridEdit.Arrangement() }
 end
 
 -- Elements with onSave (the Android keys) hand a changed place to their module, a linked one also when its anchor moved.

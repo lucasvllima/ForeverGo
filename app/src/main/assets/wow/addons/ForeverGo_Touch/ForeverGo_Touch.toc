@@ -13,6 +13,7 @@ Wheel.lua
 Context.lua
 Buttons.lua
 GridButtons.lua
+GridCopy.lua
 GoActions.lua
 Actions.lua
 Spellbook.lua

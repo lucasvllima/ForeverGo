@@ -441,7 +441,7 @@ local KEYS = {
 	{ rect = { 0.23, 0.8, 0.27, 0.87 }, key = "CHAT", point = "BOTTOMLEFT", x = 192, y = 45, scale = 1, size = 30 },
 	{ rect = { 0.23, 0.9, 0.26, 0.97 }, key = "MIC", point = "BOTTOMLEFT", x = 192, y = 10, scale = 1, size = 26 },
 }
-world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GoActions", "Actions", "Spellbook", "EditMode", "GridEdit", "GridChoose" }
+world.FILES = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "GoActions", "Actions", "Spellbook", "EditMode", "GridEdit", "GridChoose" }
 
 -- spec: char and db (saved variables), forms, screen = { w, h, density, cutout }, files, setup = function(ns) before login.
 function world.boot(spec)
@@ -479,6 +479,8 @@ function world.boot(spec)
 	ns.Fire("ADDON_LOADED", "ForeverGo")
 	ns.Fire("PLAYER_LOGIN")
 	ns.Fire("PLAYER_ENTERING_WORLD")
+	-- Past the wait for the action bars, unless the spec is about it.
+	if not spec.fresh then world.now = world.now + 60 end
 	world.update()
 	world.check()
 	return ns

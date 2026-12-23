@@ -112,19 +112,86 @@ end
 
 -- The layout's places for its own buttons. Quick buttons stay where they are, or go to the nearest free place. Shapes, "Target only"
 -- and removed buttons stay as they are.
+-- The quick buttons of old go into the new places of set, near where they are.
+local function keepQuick(grid, set, old, m)
+	local quick = {}
+	for id in pairs(old) do if id:match("^q%d") then quick[#quick + 1] = id end end
+	table.sort(quick)
+	for _, id in ipairs(quick) do
+		local a = Grid.Abs(old[id], m)
+		if not Grid.Inside(a, m) or #Grid.Under(set, a, m) > 0 then a = Grid.Nearest(set, a, m, nil, Grid.KeepOff(Grid.Live().k)) end
+		if a then set[id] = Grid.Pin(a, m, old[id][7]) else set[id], grid.hidden[id] = old[id], true end
+	end
+end
+
 function GE.Layout(name)
 	edit(true, function(grid)
-		local m, set, quick, old = Grid.Live().m, Grid.Build(name), {}, grid.items
+		local set, old = Grid.Build(name), grid.items
 		Grid.Resplit(set, grid.split)
 		for id, p in pairs(set) do p[7] = old[id] and old[id][7] end
-		for id in pairs(old) do if id:match("^q%d") then quick[#quick + 1] = id end end
-		table.sort(quick)
-		for _, id in ipairs(quick) do
-			local a = Grid.Abs(old[id], m)
-			if #Grid.Under(set, a, m) > 0 then a = Grid.Nearest(set, a, m, nil, Grid.KeepOff(Grid.Live().k)) end
-			if a then set[id] = Grid.Pin(a, m, old[id][7]) else set[id], grid.hidden[id] = old[id], true end
-		end
+		keepQuick(grid, set, old, Grid.Live().m)
 		grid.items, grid.layout = set, name
+	end)
+end
+
+-- A fresh copy of the wheel in place of this grid.
+function GE.FromWheel()
+	local new, info = Grid.FromWheel()
+	if not new then return ns.Print(info) end
+
+	edit(false, function(grid)
+		new.rev = grid.rev
+		ns.char.grid = new
+	end)
+	Grid.TellLost(info)
+end
+
+local LOOK = { "layout", "cell", "split", "shape", "gap", "opacity" }
+local function noQuick(list)
+	local out = {}
+	for id, v in pairs(list or {}) do if not id:match("^q%d") then out[id] = copy(v) end end
+	return out
+end
+
+-- What another character can take over: places, sizes and look, no spells and no quick buttons.
+function GE.Arrangement()
+	local grid = Grid.Data()
+	if not grid then return nil end
+
+	local out = { items = noQuick(grid.items), hidden = noQuick(grid.hidden), targetOnly = noQuick(grid.targetOnly) }
+	for _, key in ipairs(LOOK) do out[key] = grid[key] end
+	return out
+end
+
+-- Characters that saved a grid: { key, name }.
+function GE.Others()
+	local out, me = {}, GetRealmName() .. "-" .. UnitName("player")
+	for key, entry in pairs(ns.db and ns.db.layouts or {}) do
+		if key ~= me and type(entry.grid) == "table" and entry.grid.items then out[#out + 1] = { key = key, name = entry.name or key } end
+	end
+	table.sort(out, function(a, b) return a.key < b.key end)
+
+	return out
+end
+
+function GE.CopyFrom(key)
+	local from = copy(ns.db.layouts[key].grid)
+	edit(true, function(grid)
+		local old, was = {}, grid.split
+		for id, p in pairs(grid.items) do if id:match("^q%d") then old[id] = p end end
+		for _, name in ipairs(LOOK) do grid[name] = from[name] end
+		grid.items = from.items
+		for _, name in ipairs({ "hidden", "targetOnly" }) do
+			for id in pairs(grid[name]) do if not id:match("^q%d") then grid[name][id] = nil end end
+			for id, on in pairs(from[name] or {}) do grid[name][id] = on end
+		end
+		Grid.Fill()
+		Grid.Resplit(old, grid.split / was)
+		local spec = Grid.Screen()
+		spec.cell, spec.split = grid.cell, grid.split
+		local set = Grid.Reserved(grid)
+		keepQuick(grid, set, old, Grid.Metrics(spec))
+		for id in pairs(old) do grid.items[id] = set[id] end
 	end)
 end
 
@@ -607,7 +674,12 @@ local function buildLayouts()
 		b.layout, list[#list + 1] = name, b
 		x = x + b:GetWidth() + ns.Dp(SPACE)
 	end
-	ui.pop.layouts.wide, ui.pop.layouts.high = x - ns.Dp(SPACE), list[1]:GetHeight() + 2 * ns.Dp(PAD)
+	-- ponytail: one row, so the first four characters; a list when someone needs more.
+	local row, high = { newButton(ui.pop.layouts, "From wheel", GE.FromWheel) }, list[1]:GetHeight()
+	for i, other in ipairs(GE.Others()) do if i <= 4 then row[i + 1] = newButton(ui.pop.layouts, other.name, function() GE.CopyFrom(other.key) end) end end
+	ui.pop.layouts.from = row
+	local wide = flow(ui.pop.layouts, ns.Dp(PAD), high + ns.Dp(2 * PAD + ROW / 2), row)
+	ui.pop.layouts.wide, ui.pop.layouts.high = math.max(x - ns.Dp(SPACE), wide), high + ns.Dp(ROW + 3 * PAD)
 end
 
 local function buildTool()

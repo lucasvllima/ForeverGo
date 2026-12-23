@@ -141,7 +141,7 @@ assert(not frameOf("s5"):IsVisible() and not frameOf("bags"):IsVisible() and not
 local function shownAlpha(f) local a = 1 while f do a = a * (f.alpha or 1) f = rawget(f, "parent") end return a end
 Grid.Bar.SetEntry(Grid.Bar.Ap(), 1, spell(9))
 for _, id in ipairs({ "s1", "main", "enemy", "menu", "page", "st1" }) do near(shownAlpha(frameOf(id)), 0.4, id .. " opacity") end
-near(shownAlpha(frameOf("s2")), 0, "an empty button stays invisible")
+near(shownAlpha(frameOf("s3")), 0, "an empty button stays invisible")
 
 -- "Target only": the game's own rule, so it also works in combat. A hidden one leaves its place to the camera. Gear, pet and the app's never.
 grid.hidden = {}

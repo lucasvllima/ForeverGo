@@ -279,6 +279,7 @@ local function screen()
 
 	return { w = w / k, h = h / k, d = ns.Dp(1) / k, left = ns.Cutout() / k }, k
 end
+Grid.Screen = screen
 
 -- Settings of a new grid.
 function Grid.New()
@@ -313,6 +314,7 @@ local ELEMENTS = {
 	wheel = "main", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear", menu = "menu", bags = "bags", pet = "pet",
 	["key:JUMP"] = "jump", ["key:STICK"] = "stick", ["key:CHAT"] = "chat", ["key:MIC"] = "mic",
 }
+Grid.ELEMENTS = ELEMENTS
 -- The app's controls know nothing of targets, and gear is the way into the menu.
 function Grid.CanTarget(id) return not APP_KEY[id] and id ~= "menu" and id ~= "pet" end
 
@@ -363,6 +365,18 @@ local function keepOff(k)
 end
 Grid.KeepOff = keepOff
 
+-- Copies of the places this character uses now, and those that can show but reserve nothing.
+local function split(grid)
+	local have, n, set, loose = keys(), forms(), {}, {}
+	for id, p in pairs(grid.items) do
+		local is = not grid.hidden[id] and present(id, have, n)
+		if is == "loose" then loose[id] = p elseif is then set[id] = { unpack(p) } end
+	end
+
+	return set, loose
+end
+Grid.Reserved = split
+
 -- What is on the screen now: { m, k, set = { id = place } }. Worked out from the saved places without changing them, so another
 -- screen and back gives the first arrangement again.
 local live, liveKey, busy
@@ -382,15 +396,12 @@ function Grid.Live()
 
 	local spec, k = screen()
 	spec.cell, spec.split = grid.cell, grid.split
-	local m, have, set, loose = Grid.Metrics(spec), keys(), {}, {}
+	local m = Grid.Metrics(spec)
 	-- More stances than the layout has places for: beside the last one.
 	for i = 1, n do
 		grid.items["st" .. i] = grid.items["st" .. i] or { "R", "B", 7 * UNIT * grid.split, 0, UNIT * grid.split, UNIT * grid.split }
 	end
-	for id, p in pairs(grid.items) do
-		local is = not grid.hidden[id] and present(id, have, n)
-		if is == "loose" then loose[id] = p elseif is then set[id] = { unpack(p) } end
-	end
+	local set, loose = split(grid)
 	-- The HUD's places ask for the grid's (GridSpot, GridBetween); the two that are needed here do not depend on them.
 	busy = true
 	local keep = keepOff(k)

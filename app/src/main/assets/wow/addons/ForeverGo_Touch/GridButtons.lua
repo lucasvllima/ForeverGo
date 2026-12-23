@@ -419,11 +419,16 @@ end
 
 function Grid.Apply() ns.AfterCombat("grid:apply", applyNow) end
 
--- "grid" or "wheel". Out of combat only: false and why.
+-- "grid" or "wheel". The first grid is a copy of the wheel. Out of combat only: false and why.
 function Grid.SetMode(mode)
 	if not ns.char then return false, "not loaded" end
 	if InCombatLockdown() then return false, "Switch after combat." end
-	if mode == "grid" and not Grid.Data() then ns.char.grid = Grid.New() end
+	if mode == "grid" and not Grid.Data() then
+		local grid, info = Grid.FromWheel()
+		if not grid then return false, info end
+		ns.char.grid = grid
+		Grid.TellLost(info)
+	end
 
 	ns.char.mode = mode == "grid" and "grid" or nil
 	ns.Dirty(true)
