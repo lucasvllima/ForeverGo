@@ -103,7 +103,7 @@ assert(custom.attrs.type == "macro" and custom.attrs["fwt-type"] == nil, "a newe
 local world = dofile("app/src/test/lua/grid_world.lua")
 local sets, list = {}, {}
 for s = 1, 10 do sets[s] = {} for i = 1, 12 do sets[s][i] = { kind = "spell", id = s * 100 + i, name = "Spell" } end end
-local char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 1, sets = sets, targetOnly = { s3 = true, s15 = true, q1 = true, enemy = true, main = true } } }
+local char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 2, sets = sets, targetOnly = { s3 = true, s15 = true, q1 = true, enemy = true, main = true } } }
 local fg = world.boot({ char = char, forms = 3 })
 fg.AddQuick({ kind = "spell", id = 5, name = "Spell" })
 fg.Grid.Data().targetOnly.q1 = true

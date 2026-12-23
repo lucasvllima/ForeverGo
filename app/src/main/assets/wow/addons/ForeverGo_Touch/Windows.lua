@@ -330,11 +330,10 @@ end
 -- Left edge of the button grid's block, nil on the wheel.
 local function gridLeft() return ns.GridArea and (ns.GridArea()) end
 
--- Where a window starts: clear of the camera cutout, and of the app's Shift/Ctrl/Alt keys on that edge (they stay up over a window; on
--- the grid they go there while one is open).
+-- Where a window starts: clear of the camera cutout, and of the app's Shift/Ctrl/Alt keys on that edge (they stay up over a window).
 local function leftInset()
 	local left = ns.Cutout() + ns.Dp(10)
-	local keys = gridLeft() and ns.GridLatch or ns.Buttons and ns.Buttons.latchEdges
+	local keys = ns.Buttons and ns.Buttons.latchEdges
 	local from, to = nil, nil
 	if keys then from, to = keys() end
 	if not from or from > left + ns.Dp(KEYS_NEAR_DP) then return left end

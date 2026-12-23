@@ -408,16 +408,15 @@ function ns.GridFade(share, book)
 	end
 end
 
--- Everything on its place, for either layout. Each element's own apply asks ns.GridSpot; on the wheel they do what they always did.
+-- The grid's buttons on their places, for either layout. Each one's own apply asks ns.GridSpot; on the wheel they do what they always did.
 local applied
 local function applyNow()
 	applied = Grid.On() and Grid.Live() or nil
 	applySpells()
 	ns.Buttons.SwitchLayout()
 	for _, def in ipairs(ns.Elements()) do
-		if not def.blizz then ns.Fire("FWT_LAYOUT", def.id) end
+		if Grid.Has(def.id) then ns.Fire("FWT_LAYOUT", def.id) end
 	end
-	Grid.Publish()
 	ns.Fire("FWT_GRID")
 	if ns.BeaconRefresh then ns.BeaconRefresh() end
 end
@@ -443,11 +442,11 @@ end
 
 -- A character on the wheel needs nothing here.
 ns.Listen("FWT_READY", function() if Grid.On() then Grid.Apply() end end)
--- New stances, another screen: places can move, also those of other buttons.
+-- Another screen: places can move.
 local function check() if Grid.On() and Grid.Live() ~= applied then Grid.Apply() end end
-for _, event in ipairs({ "FWT_SCREEN", "UPDATE_SHAPESHIFT_FORMS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, check) end
--- "Target only" buttons show while editing; the app's places are held back until it ends.
-ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() else Grid.Publish() end end)
+for _, event in ipairs({ "FWT_SCREEN", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, check) end
+-- "Target only" buttons show while editing.
+ns.Listen("FWT_EDIT", function() if Grid.On() then Grid.Apply() end end)
 
 -- The frame of an item, for its icon.
 function Grid.Frame(id)
@@ -457,9 +456,5 @@ function Grid.Frame(id)
 
 	local kind, i = id:match("^(%a+)(%d+)$")
 	i = tonumber(i)
-	if kind == "s" then return Bar.buttons[i] end
-	if kind == "q" then return ns.Buttons.quick[i] end
-	if kind == "st" then return ns.Buttons.stance[i] end
-	for _, key in ipairs(ns.Buttons.keyFrames) do if key.key == Grid.APP_KEY[id] then return key.face end end
-	for _, def in ipairs(ns.Elements()) do if def.id == id and id ~= "pet" then return def.frame end end
+	return kind == "s" and Bar.buttons[i] or kind == "q" and ns.Buttons.quick[i] or nil
 end

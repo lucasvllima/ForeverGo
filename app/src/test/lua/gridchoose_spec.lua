@@ -7,7 +7,7 @@ local function spell(id) return { kind = "spell", id = id, name = "Spell " .. id
 
 local list = { class = {}, racial = {}, professions = {}, macros = {}, go = {}, items = { { key = "item:55", name = "Potion", icon = "p", item = 55 } } }
 for i = 1, 60 do list.class[i] = { key = "spell:" .. i, name = "Spell " .. i, icon = "i" .. i, section = "Arms", spell = i } end
-local ns = world.boot({ forms = 3, char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 1, sets = { [1] = { spell(101), spell(102) }, [6] = { [3] = spell(603) } } } } })
+local ns = world.boot({ forms = 3, char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 2, sets = { [1] = { spell(101), spell(102) }, [6] = { [3] = spell(603) } } } } })
 ns.Actions.Load = function() return list end
 ns.BindEscape, ns.WindowStrata = function() end, function() end
 local Grid, EM, GE, Bar = ns.Grid, ns.EditMode, ns.GridEdit, ns.Grid.Bar
@@ -49,7 +49,7 @@ pick(7)
 assert(not C.window():IsShown() and GE.Selected() == "q1" and saved ~= nil)
 local q = Grid.Live().set.q1
 local a = Grid.Abs(q, Grid.Live().m)
-assert(a.w == 2 and a.c <= 15 and a.c + 2 > 15 and a.r <= 5 and a.r + 2 > 5 and ns.char.grid.quick[1].id == 7, "2x2 around the cell")
+assert(a.w == 3 and a.c <= 15 and a.c + 3 > 15 and a.r <= 5 and a.r + 3 > 5 and ns.char.grid.quick[1].id == 7, "3x3 around the cell")
 assert(ns.Buttons.quick[1].attrs.spell and ns.Buttons.quick[1]:IsShown())
 noOverlap()
 EM.Undo()
@@ -83,17 +83,17 @@ assert(GE.ui.tool.title.text == "Item 55")
 
 -- Removed buttons are listed first; the one picked comes back at its size. A removed empty spell button comes back with the spell.
 GE.Select("main") GE.Remove()
-GE.Select("shift") GE.Remove()
+GE.Select("friend") GE.Remove()
 GE.Select("s9") GE.Remove()
 assert(not Grid.Live().set.main and not Grid.Live().set.s9)
 x, y = cell(16, 6)
 tap(x, y)
 assert(#C.items() == 3, "the items page is still open, after two removed buttons")
-assert(C.cells[1].label.text == "Interact" and C.cells[2].short.text == "Sft")
-pick(1)
-assert(Grid.Live().set.main and Grid.Live().set.main[5] == 4 and GE.Selected() == "main" and ns.Wheel.main:IsShown())
+assert(C.cells[1].label.text == "Target friend" and C.cells[2].label.text == "Interact")
+pick(2)
+assert(Grid.Live().set.main and Grid.Live().set.main[5] == 6 and GE.Selected() == "main" and ns.Wheel.main:IsShown())
 noOverlap()
-x, y = cell(13, 3)
+x, y = cell(6, 3)
 tap(x, y)
 assert(not C.window():IsShown() and GE.Selected() == nil, "the first tap beside a selected button deselects")
 tap(x, y)
@@ -120,12 +120,12 @@ end
 lift(1, centre("s14"))
 assert(Bar.Entry(Bar.Ap(), 14).id == 101 and Bar.Entry(Bar.Ap(), 1) == nil, "to a spell button of the other half")
 assert(Bar.Undo() and Bar.Entry(Bar.Ap(), 1).id == 101 and Bar.Entry(Bar.Ap(), 14) == nil)
-lift(1, cell(14, 4))
+lift(1, cell(32, 4))
 local i
 for n = 1, 24 do if grid.quick[n] and grid.quick[n].id == 101 then i = n end end
 assert(i and Grid.Live().set["q" .. i] and Bar.Entry(Bar.Ap(), 1) == nil, "to the world: a quick button there")
 local at = Grid.Abs(Grid.Live().set["q" .. i], Grid.Live().m)
-assert(math.abs(at.c + 1 - 14.5) <= 1.5 and math.abs(at.r + 1 - 4.5) <= 1.5, "near the finger")
+assert(math.abs(at.c + 1.5 - 32.5) <= 1.5 and math.abs(at.r + 1.5 - 4.5) <= 1.5, "near the finger")
 noOverlap()
 assert(Bar.Undo() and not Grid.Live().set["q" .. i] and Bar.Entry(Bar.Ap(), 1).id == 101)
 local j = ns.AddQuick(spell(33))

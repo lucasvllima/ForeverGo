@@ -25,7 +25,6 @@ import app.gamenative.PluviaApp
 import app.gamenative.wow.debug.DevLog
 import com.winlator.xenvironment.components.MicrophoneComponent
 import com.winlator.xserver.XKeycode
-import kotlin.math.roundToInt
 
 private const val BRIDGE_RESUME_MS = 5000L
 
@@ -35,7 +34,7 @@ private const val BRIDGE_RESUME_MS = 5000L
  * bubble draws outside it (the touch layer does not clip), above the button or below it near the top edge, growing toward
  * the screen centre.
  */
-class VoiceTalkButton(context: Context, private val sink: TouchSink, private val typeText: (String) -> Unit, scale: Float = 1f) : View(context), GridControl {
+class VoiceTalkButton(context: Context, private val sink: TouchSink, private val typeText: (String) -> Unit, scale: Float = 1f) : View(context) {
     private val dp = resources.displayMetrics.density * scale
     private val radius get() = minOf(width, height) / 2f
     private val bubbleH = 40f * dp
@@ -43,16 +42,6 @@ class VoiceTalkButton(context: Context, private val sink: TouchSink, private val
     private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC101018.toInt() }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 15f * dp }
     private val rect = RectF()
-    private val face = RectF()
-    // Only the button fades with the grid's opacity; what the player said stays readable.
-    override var look: GridLook? = null
-        set(value) {
-            field = value
-            val alpha = value?.alpha ?: 1f
-            discPaint.alpha = (0xB3 * alpha).roundToInt()
-            glyphPaint.alpha = (0xFF * alpha).roundToInt()
-            invalidate()
-        }
     private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB3000000.toInt() }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); strokeCap = Paint.Cap.ROUND }
 
@@ -106,8 +95,7 @@ class VoiceTalkButton(context: Context, private val sink: TouchSink, private val
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (pointerId != -1) return false
                 val i = event.actionIndex
-                // On the grid the whole place reacts, corners too.
-                if (look == null && Math.hypot((event.getX(i) - cx()).toDouble(), (event.getY(i) - cy()).toDouble()) > radius) return false
+                if (Math.hypot((event.getX(i) - cx()).toDouble(), (event.getY(i) - cy()).toDouble()) > radius) return false
                 pointerId = event.getPointerId(i)
                 startTalking()
                 return true
@@ -204,9 +192,8 @@ class VoiceTalkButton(context: Context, private val sink: TouchSink, private val
 
     // A dark disc with a microphone: capsule, cradle arc and stand, in fractions of the radius.
     private fun drawMic(canvas: Canvas) {
-        look?.face(width, height, face) ?: face.set(width / 2f - radius, height / 2f - radius, width / 2f + radius, height / 2f + radius)
-        val (cx, cy, r) = Triple(width / 2f, height / 2f, minOf(face.width(), face.height()) / 2)
-        canvas.drawFace(face, look?.square == true, discPaint)
+        val (cx, cy, r) = Triple(width / 2f, height / 2f, radius)
+        canvas.drawCircle(cx, cy, r, discPaint)
         glyphPaint.style = Paint.Style.FILL
         rect.set(cx - 0.2f * r, cy - 0.55f * r, cx + 0.2f * r, cy + 0.15f * r)
         canvas.drawRoundRect(rect, 0.2f * r, 0.2f * r, glyphPaint)

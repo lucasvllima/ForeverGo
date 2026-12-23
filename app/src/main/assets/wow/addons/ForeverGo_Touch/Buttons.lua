@@ -171,7 +171,7 @@ function api.QuickSpot(i)
 	local place = type(saved) == "table" and saved or api.quickDefault(i)
 	local scale, slot = place.scale or 1, api.QuickGrid().slot
 	local side = ns.Dp(slot) * scale
-	local l, t = api.placeRect(place, side)
+	local l, t = api.placeRect(place, side, side)
 
 	return (q.list or {})[i], l + side / 2, t + side / 2, scale * slot / QUICK.slot, ns.On("quickButtons") and place.visible ~= false
 end
@@ -205,7 +205,7 @@ local function registerQuick(i)
 	return def
 end
 
--- After a switch between wheel and grid: every quick button gets that layout's action and place, and the fixed buttons theirs.
+-- After a switch between wheel and grid: every quick button gets that layout's action and place.
 function api.SwitchLayout()
 	for i, button in ipairs(quick) do
 		local grid = gridSpot(quickId(i))
@@ -214,7 +214,6 @@ function api.SwitchLayout()
 			if grid or not quickRegistered[i] then applyQuick(i, { visible = false }) end
 		end
 	end
-	api.ApplyActions()
 end
 
 local function refreshQuick()
@@ -493,41 +492,7 @@ function api.petCondition(wanted, forced)
 	return forced and "show" or "[pet] show; hide"
 end
 
--- On the grid: the portrait on the left, five by two buttons beside it.
-local function gridPet(spot)
-	local unit = spot.h / 2
-	local d = unit - (spot.h - spot.d)
-	local head = { l = spot.l, t = spot.t + unit / 2, w = unit, h = unit, d = d, square = spot.square }
-	ns.Grid.Put(petRoot, head)
-	petRoot:SetAlpha(ns.Grid.Opacity())
-	for i, button in pairs(pet) do
-		local col, row = (i - 1) % 5 + 1, math.floor((i - 1) / 5)
-		Slot.Shape(button, spot.square)
-		sizeSlot(button, d)
-		button:SetHitRectInsets((d - unit) / 2, (d - unit) / 2, (d - unit) / 2, (d - unit) / 2)
-		button:ClearAllPoints()
-		button:SetPoint("CENTER", petRoot, "CENTER", col * unit, (0.5 - row) * unit)
-		button.fgOnGrid = true
-	end
-	petHold:SetSize(unit, unit)
-	petHold:SetShown(not editing)
-	petRing:SetShown(editing or not (ns.char and ns.char.petCollapsed))
-	-- While editing the editor draws the block itself, so an empty ring does not need to show.
-	RegisterStateDriver(petRoot, "visibility", api.petCondition(spot.shown, false))
-end
-
 local function applyPet(place)
-	local spot = gridSpot("pet")
-	if spot then return gridPet(spot) end
-	if ns.GridLeave then
-		ns.GridLeave(petRoot)
-		for _, button in pairs(pet) do
-			local alpha = button:GetAlpha()
-			ns.GridLeave(button)
-			button:SetAlpha(alpha)
-		end
-	end
-
 	local d = ns.Dp(PET.slot)
 	local box = 2 * ns.Dp(PET.r) + d
 	petRoot:SetSize(box, box)
@@ -619,8 +584,6 @@ local function linkedElement(id, name, button, size, spot)
 		id = id, name = name, frame = button, minScale = 0.6, maxScale = 1.4, link = "wheel",
 		default = { link = "wheel", x = spot[1], y = spot[2], scale = 1, visible = true },
 		apply = function(place)
-			if onGrid(button, id, true) then return end
-
 			sizeSlot(button, ns.Dp(size), button.iconInset)
 			put(button, place)
 			button:SetShown(place.visible ~= false)
@@ -937,13 +900,6 @@ local function layoutRail()
 	local side = dp(MENU_DP) * (place.scale or 1)
 	local _, cogTop = ns.Link.Rect(place, side, side)
 	local top, bottom = g.T + dp(RAIL.top), cogTop - dp(RAIL.bottom)
-	-- On the grid the cog can stand high: then the column opens below it.
-	local cog = gridSpot("menu")
-	if cog and cog.shown then
-		bottom = cog.t - dp(RAIL.bottom)
-		local below = cog.t + cog.h + dp(RAIL.bottom)
-		if bottom - top < g.h - g.B - below then top, bottom = below, g.h - g.B end
-	end
 	local d, step, width = dp(RAIL.size), dp(RAIL.size + RAIL.gap), dp(RAIL.size + RAIL.labelGap + RAIL.label)
 	scroll:SetSize(width, bottom - top)
 	scroll:ClearAllPoints()
@@ -1048,7 +1004,7 @@ end)
 
 local function queueRail() ns.AfterCombat("menurail:build", layoutRail) end
 queueRail()
-for _, event in ipairs({ "FWT_READY", "FWT_SCREEN", "PLAYER_ENTERING_WORLD", "FWT_GRID" }) do ns.Listen(event, queueRail) end
+for _, event in ipairs({ "FWT_READY", "FWT_SCREEN", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, queueRail) end
 
 -- Android key buttons (Jump, Use, mic) and the stick zone ----------------------------------------------------------------
 -- The app owns their touch rects and sends each key's own place in Settings.lua (TouchLayoutStore: point, x, y dp toward the
@@ -1117,10 +1073,10 @@ local function keySize(key, place)
 	return ns.Dp(key.size) * s, ns.Dp(key.h) * s
 end
 
-function api.placeRect(place, side)
-	if place.link then return ns.Link.Rect(place, side, side) end
+function api.placeRect(place, w, h, point)
+	if place.link then return ns.Link.Rect(place, w, h, point) end
 
-	return screenRect(place, side, side)
+	return screenRect(place, w, h)
 end
 
 -- The app's screen place as a linked place (the icon stays over the app's touch rect), and back for the app.
@@ -1164,24 +1120,6 @@ function api.keyDrift(key, place)
 end
 
 local function applyKey(key, place)
-	local spot = gridSpot("key:" .. key.key)
-	if spot then
-		ns.Grid.Put(key.frame, spot)
-		key.frame:SetHitRectInsets(0, 0, 0, 0)
-		key.frame:SetSize(spot.w, spot.h)
-		key.frame:SetAlpha(ns.Grid.Opacity())
-		if key.face then
-			Slot.Shape(key.face, spot.square)
-			key.face:SetSize(spot.d, spot.d)
-			Slot.Size(key.face, spot.d, KEY_ICONS[key.key].inset)
-		end
-		return key.frame:SetShown(spot.shown and key.key ~= "LATCH")
-	end
-	if ns.GridLeave then
-		ns.GridLeave(key.frame)
-		if key.face then Slot.Shape(key.face, false) end
-	end
-
 	local size = ns.Dp(key.size)
 	key.frame:SetSize(size, ns.Dp(key.h))
 	put(key.frame, place)
@@ -1276,25 +1214,6 @@ function api.latchEdges()
 	return at, at + w
 end
 
--- For the grid: the same keys' box on the wheel (left, top, width, height), also when they are switched off there. The app shifts them
--- off the cutout only at their default place (TouchLayoutStore.atDefault); its own rect counts until a place was saved since the launch.
-local LATCH_HOME = { point = "BOTTOMLEFT", x = 3, y = 8 }
-
-function api.latchBox()
-	local l, t, r, b = ns.Rect("latch")
-	if l and not latchMoved then return l, t, r - l, b - t end
-
-	for _, key in ipairs(keyFrames) do
-		if key.key == "LATCH" then
-			local place = latchMoved and latchMoved.visible and latchMoved or key.app
-			local w, h = keySize(key, place)
-			local home = place.point == LATCH_HOME.point and place.x == LATCH_HOME.x and place.y == LATCH_HOME.y
-			l, t = screenRect(place, w, h)
-			return home and math.max(l, ns.Cutout()) or l, t, w, h
-		end
-	end
-end
-
 local function syncKeyPlaces()
 	local char = ns.char
 	if not char then return end
@@ -1341,7 +1260,6 @@ local STANCE = { slot = 30, max = 10, chatH = 48, cluster = 16 }
 local stanceRoot = CreateFrame("Frame", "ForeverywhereTouchStance", ns.Secure, "SecureHandlerStateTemplate")
 stanceRoot:SetSize(1, 1)
 local stance = {}
-api.stance = stance
 api.stance, api.stanceRoot = stance, stanceRoot
 
 for i = 1, STANCE.max do
@@ -1403,35 +1321,16 @@ local function paintStance()
 	end
 end
 
-local STANCE_DRIVER = "[petbattle][vehicleui][overridebar] hide; show"
-
-local function setForm(button, form)
-	button.formIndex = form and form.index
-	button:SetAttribute("spell", form and form.spell)
-end
-
 local function applyStance(place)
 	local forms = api.stanceForms()
-	if gridSpot("st1") then
-		stanceRoot:SetScale(1)
-		for i, button in ipairs(stance) do
-			setForm(button, forms[i])
-			onGrid(button, "st" .. i)
-		end
-		RegisterStateDriver(stanceRoot, "visibility", STANCE_DRIVER)
-		return paintStance()
-	end
-
-	if ns.GridLeave then
-		for _, button in ipairs(stance) do ns.GridLeave(button, true) end
-	end
 	local d, gap = ns.Dp(STANCE.slot), ns.Grid().gap
 	local n = #forms
 	local long, vertical = math.max(1, n * d + math.max(0, n - 1) * gap), place.vertical
 	stanceRoot:SetSize(vertical and d or long, vertical and long or d)
 	for i, button in ipairs(stance) do
 		local form = forms[i]
-		setForm(button, form)
+		button.formIndex = form and form.index
+		button:SetAttribute("spell", form and form.spell)
 		sizeSlot(button, d)
 		button:ClearAllPoints()
 		local offset = (n - i) * (d + gap)
@@ -1440,7 +1339,7 @@ local function applyStance(place)
 	end
 	put(stanceRoot, place, "BOTTOMRIGHT")
 	local shown = place.visible ~= false and (n >= 2 or editing)
-	RegisterStateDriver(stanceRoot, "visibility", shown and STANCE_DRIVER or "hide")
+	RegisterStateDriver(stanceRoot, "visibility", shown and "[petbattle][vehicleui][overridebar] hide; show" or "hide")
 	paintStance()
 end
 
@@ -1465,7 +1364,6 @@ local own = {}
 local function buttonConfig()
 	local char = ns.char
 	if not char then return {} end
-	if gridSpot("main") then return ns.Grid.Data().buttons end
 	if type(char.buttons) ~= "table" then char.buttons = {} end
 
 	return char.buttons
@@ -1509,17 +1407,11 @@ local function applyAction(id)
 	ns.Fire("FWT_LAYOUT", id)
 end
 
--- Both layouts keep their own (SwitchLayout).
-function api.ApplyActions()
-	for id in pairs(CUSTOM) do applyAction(id) end
-end
-
 -- cfg nil puts the button's own action back.
 function api.SetButtonAction(id, cfg)
 	if not (CUSTOM[id] and ns.char) then return false end
 
 	buttonConfig()[id] = cfg
-	if gridSpot("main") then ns.Grid.Changed() end
 	ns.Dirty(true)
 	ns.AfterCombat("button:action:" .. id, function() applyAction(id) end)
 

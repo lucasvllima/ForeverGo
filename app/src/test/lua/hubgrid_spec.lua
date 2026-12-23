@@ -42,12 +42,15 @@ assert(layout.gridMode.set("grid") and ns.Grid.On() and ns.char.grid.sets[1][1].
 layout, wheel, buttons = rows("layout"), rows("wheel"), rows("buttons")
 assert(layout.gridMode and layout["Edit Mode"] and not layout["Quick button size"] and not layout["Reset whole layout"] and not layout["+ Quick button"])
 assert(pages.wheel.title == "Button grid" and wheel["Assign spells"] and wheel["Hold to move spells"].key == "wheelHoldMove" and not wheel["Arc start"] and not wheel["Sync from Action Bars"])
-assert(buttons.Bags and buttons["Edit Mode"] and not buttons["How many"] and not buttons["Pet ring"])
+assert(buttons.Bags and buttons["Pet ring"] and not buttons["How many"] and not buttons["Quick buttons"])
 buttons.Bags.click()
+buttons = rows("buttons")
+assert(buttons["Choose spell or macro"] and buttons.Size and buttons.Visible, "what is not on the grid is set as ever")
+buttons["Target enemy"].click()
 buttons = rows("buttons")
 assert(buttons["Choose spell or macro"] and not buttons.Size and not buttons.Visible, "what it does, not its wheel size")
 ns.Buttons.SetButtonAction("bags", { kind = "spell", spell = 5, name = "Five" })
-assert(ns.char.grid.buttons.bags.spell == 5 and not (ns.char.buttons or {}).bags, "the grid's own")
+assert(ns.char.buttons.bags.spell == 5 and ns.Buttons.ButtonAction("bags").spell == 5, "one action for both layouts")
 
 -- 3. In combat the switch says why.
 world.fight(true)

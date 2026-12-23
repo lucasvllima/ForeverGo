@@ -68,7 +68,7 @@ local function card(ui, def)
 		return ui.Button("Close", function() select(nil) end)
 	end
 
-	if not onGrid() then
+	if not (onGrid() and ns.Grid.Has(id)) then
 		ui.Stepper("button:scale", "Size", {
 			min = def.minScale * 100, max = def.maxScale * 100, step = 5, unit = "%", fmt = "%.0f",
 			get = function() return (ns.Place(id).scale or 1) * 100 end, set = function(v) setPlace(id, "scale", v / 100) end,
@@ -111,21 +111,22 @@ local function list(ui, kind)
 	end
 end
 
--- The grid's buttons are placed, sized, filled and removed on the screen; here only what bags and the targets do.
-local function buildGrid(ui)
-	ui.Section("Buttons")
-	for _, def in ipairs(ns.Elements()) do if Buttons.Customizable(def.id) then ui.Button(def.name, function() select(def.id) end) end end
-	ui.Info("", nil, { desc = "Move, size, add and remove buttons in Edit Mode." })
-	ui.Button("Edit Mode", function() ns.EditMode.Enter() end)
+local function buildPet(ui)
+	ui.Section("Pet")
+	ui.Toggle("petCluster", "Pet ring")
+	list(ui, "pet")
 end
 
 local function build(_, ui)
 	local def = selected and defOf(selected)
-	if def and not (onGrid() and not Buttons.Customizable(def.id)) then card(ui, def) end
-	if onGrid() then return buildGrid(ui) end
+	if def and not (onGrid() and cluster(selected, def) == "quick") then card(ui, def) end
 
-	ui.Section("Spellwheel cluster")
+	ui.Section(onGrid() and "Buttons" or "Spellwheel cluster")
 	list(ui, "wheel")
+	if onGrid() then
+		ui.Info("", nil, { desc = "Spells and quick buttons are added, sized and removed in Edit Mode." })
+		return buildPet(ui)
+	end
 
 	ui.Section("Quick buttons")
 	ui.Toggle("quickButtons", "Quick buttons")
@@ -139,10 +140,7 @@ local function build(_, ui)
 		end,
 	})
 	list(ui, "quick")
-
-	ui.Section("Pet")
-	ui.Toggle("petCluster", "Pet ring")
-	list(ui, "pet")
+	buildPet(ui)
 end
 
 local SPEC = { title = "Buttons", icon = "Interface\\AddOns\\ForeverGo\\Art\\tab_buttons", order = 30, hint = HINT, build = build }

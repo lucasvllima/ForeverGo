@@ -32,8 +32,6 @@ local function newCell()
 	c.back:SetColorTexture(look.EDGE[1], look.EDGE[2], look.EDGE[3], 1)
 	c.back:SetPoint("TOPLEFT", c.icon, "TOPLEFT", -1, 1)
 	c.back:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 1, -1)
-	c.short = look.text(c, "", "GameFontNormalLarge")
-	c.short:SetPoint("CENTER", c.icon)
 	c.rank = look.text(c, "", "NumberFontNormal")
 	c.rank:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", -1, 1)
 	c.label = look.text(c, "", "GameFontHighlightSmall")
@@ -59,7 +57,6 @@ local function paint()
 		c:SetPoint("TOPLEFT", (i - 1) % COLS * ns.Dp(CELL), -math.floor((i - 1) / COLS) * ns.Dp(CELL))
 		c.icon:SetTexCoord(0, 1, 0, 1)
 		if entry.gone then GE.PaintIcon(c.icon, entry.gone) else c.icon:SetTexture(entry.icon) c.icon:Show() end
-		c.short:SetText(entry.gone and GE.STANDINS[entry.gone] or "")
 		c.rank:SetText(entry.max and ns.Book.Strings().max or entry.rank or "")
 		c.label:SetText(entry.name or "")
 		c:Show()
@@ -87,8 +84,7 @@ end
 
 -- A spell for a cell: a removed spell button comes back there, else a quick button is made. Both start as a normal button around it.
 local function onCell(entry)
-	local now = Grid.Live()
-	local box = Grid.Spot(now.set, at.cell, now.m)
+	local now, box = Grid.Live(), at.box
 	local id
 	for i = 1, Grid.PerPage() do
 		if Grid.Data().hidden["s" .. i] and not Bar.Entry(Bar.Ap(), i) then
@@ -111,7 +107,7 @@ end
 
 local function bringBack(id)
 	local now, p = Grid.Live(), Grid.Data().items[id]
-	local box = Grid.Nearest(now.set, { c = at.cell.c + 0.5 - p[5] / 2, r = at.cell.r + 0.5 - p[6] / 2, w = p[5], h = p[6] }, now.m, id)
+	local box = Grid.Nearest(now.set, { c = at.cell.c + 0.5 - p[5] / 2, r = at.cell.r + 0.5 - p[6] / 2, w = p[5], h = p[6] }, now.m, id, Grid.Keep())
 	if not box then return end
 
 	GE.Edit(true, function(grid) grid.hidden[id], grid.items[id] = nil, Grid.Pin(box, now.m, p[7]) end)
@@ -190,8 +186,11 @@ local function open(where)
 end
 
 function GE.OpenCell(cell)
-	open({ cell = cell })
-	GE.MarkCells(1, Grid.Spot(Grid.Live().set, cell, Grid.Live().m))
+	local box = Grid.Spot(Grid.Live().set, cell, Grid.Live().m, Grid.Keep())
+	if not box then return end
+
+	open({ cell = cell, box = box })
+	GE.MarkCells(1, box)
 end
 
 function GE.OpenChange(id) open({ id = id }) end

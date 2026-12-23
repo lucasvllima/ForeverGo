@@ -233,9 +233,9 @@ function ns.HudRects()
 		chatRight = math.min(chatRight, jl - ns.Dp(CHAT_JUMP_GAP_DP))
 	end
 	local gridLeft, gridRight
-	if ns.GridBetween then gridLeft, gridRight = ns.GridBetween(g.h - g.B - chatH, g.h - g.B) end
-	if gridLeft then chatLeft, chatRight = math.max(g.L, gridLeft + g.gap), gridRight - g.gap end
-	-- On the grid it gets narrower before it goes over a button: down to the room of one normal button (46 dp less both gaps).
+	if ns.GridBetween then gridLeft, gridRight = ns.GridBetween(g.h - g.B - chatH, g.h - g.B, chatLeft - g.gap) end
+	if gridLeft then chatLeft, chatRight = gridLeft + g.gap, gridRight - g.gap end
+	-- On the grid it gets narrower before it goes over a button: down to 30 dp.
 	local chatW = math.max(ns.Dp(gridLeft and 30 or 80), chatRight - chatLeft)
 	if gridLeft then chatLeft = math.max(g.L, math.min(chatLeft, g.w - g.gap - chatW)) end
 	local chat = box(chatLeft, g.h - g.B - chatH, chatW, chatH)
@@ -246,8 +246,6 @@ function ns.HudRects()
 	local loot = box((g.w - lootW) / 2, minimap.b + g.gap, lootW, lootH)
 	-- Leave vehicle: centred over the idle stick, a gap above its ring.
 	local sl, st, sr, sb = ns.Rect("stick")
-	local stick = ns.GridSpot and ns.GridSpot("key:STICK")
-	if stick and stick.shown then sl, st, sr, sb = stick.l, stick.t, stick.l + stick.w, stick.t + stick.h end
 	if not sl then sl, st, sr, sb = 0, stickTop, g.w * STICK_ZONE_W_FRAC, g.h end
 	local zoneH = sb - st
 	local restX, restY = sl + (sr - sl) * STICK_REST_X_FRAC, st + zoneH * STICK_REST_Y_FRAC

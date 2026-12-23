@@ -105,58 +105,6 @@ local function dockValue()
 	return math.min(DOCK_STEPS, math.floor(right / width * DOCK_STEPS + 0.5))
 end
 
--- The grid's places for the app's own controls (ForeverGo_Touch Grid.lua). On the strip: count, gap (dp), opacity (percent), then
--- 9 bytes a control: id + 8 square + 16 hidden, and x, y, w, h as 16-bit screen fractions (GridLayout.kt reads them).
--- They go out for a few rounds after a change and again now and then, for an app that missed them.
-local APP_CONTROLS = { stick = 0, jump = 1, chat = 2, shift = 3, ctrl = 4, alt = 5, mic = 6 }
-local GRID_ROUNDS, GRID_POLL, GRID_AGAIN = 3, 0.1, 20
-local gridOn, gridStamp, gridBytes, gridRounds, gridAge = false, nil, nil, 0, 0
-
-local function u16(v)
-	local n = math.floor(math.max(0, math.min(1, v)) * 65535 + 0.5)
-	return math.floor(n / 256), n % 256
-end
-
-local function whole(v, low, high, default)
-	return type(v) == "number" and v >= low and v <= high and math.floor(v) == v and v or default
-end
-
-local function fits(at, size)
-	return type(at) == "number" and type(size) == "number" and at >= 0 and size > 0 and at + size <= 1.0001
-end
-
--- nil when a place is unusable: the app then keeps the places it has.
-local function encodePlaces(places)
-	local out = { 0, whole(places.gap, 0, 12, 3), whole(places.opacity, 20, 100, 100) }
-	for _, item in ipairs(places.items or {}) do
-		local id, x, y, w, h = APP_CONTROLS[item.id], item.x, item.y, item.w, item.h
-		if item.hidden then x, y, w, h = 0, 0, 0, 0 elseif not (fits(x, w) and fits(y, h)) then return nil end
-		if id then
-			out[1] = out[1] + 1
-			out[#out + 1] = id + (item.square and 8 or 0) + (item.hidden and 16 or 0)
-			for _, v in ipairs({ x, y, w, h }) do out[#out + 1], out[#out + 2] = u16(v) end
-		end
-	end
-
-	return out[1] > 0 and out or nil
-end
-
--- True when the strip has something new to say. ns.Grid is TouchCore's canvas function until Grid.lua makes it a table.
-local function readGrid(dt)
-	local places = type(ns.Grid) == "table" and ns.Grid.AppPlaces and ns.Grid.AppPlaces()
-	local was = gridOn
-	gridOn, gridAge = not not places, gridAge + dt
-	if not places then
-		gridStamp, gridBytes, gridRounds = nil, nil, 0
-		return was
-	end
-	if was and places.stamp == gridStamp and gridAge < GRID_AGAIN then return false end
-
-	gridStamp, gridAge, gridBytes = places.stamp, 0, encodePlaces(places)
-	gridRounds = gridBytes and GRID_ROUNDS or 0
-	return true
-end
-
 local function encode()
 	local bits, dock = {}, dockValue()
 	local function put(bit, on) bits[bit] = on and 1 or 0 end
@@ -270,6 +218,11 @@ local function playing(frame, dialog) return frame and frame:IsShown() and not (
 local function movie() return not not (playing(MovieFrame, "CloseDialog") or playing(CinematicFrame, "closeDialog")) end
 local function movieShown() return not not (MovieFrame and MovieFrame:IsShown() or CinematicFrame and CinematicFrame:IsShown()) end
 
+local function u16(v)
+	local n = math.floor(math.max(0, math.min(1, v)) * 65535 + 0.5)
+	return math.floor(n / 256), n % 256
+end
+
 -- Focused edit box as screen fractions, y from the top: left, top, right, bottom. The app pans the game over the keyboard.
 local function boxBytes(box, insets)
 	local ok, l, b, w, h = pcall(function() return box:GetRect() end)
@@ -291,8 +244,7 @@ local function boxBytes(box, insets)
 	return out
 end
 
--- One chunk. The focused field (2) has priority over the wheel's Use hit area (4). Movie is bit 0, the grid's layout bit 3 (8).
--- The grid's places follow only while they are being sent.
+-- One chunk. The focused field (2) has priority over the wheel's Use hit area (4). Movie is bit 0.
 local function payload()
 	local rect = typing() and boxBytes(focused())
 	local flag = rect and 2 or 0
@@ -300,9 +252,8 @@ local function payload()
 		rect = boxBytes(ns.Wheel.main, ns.Wheel.mainInsets)
 		if rect then flag = 4 end
 	end
-	local bytes = { (movie() and 1 or 0) + flag + (gridOn and 8 or 0) }
+	local bytes = { (movie() and 1 or 0) + flag }
 	for n = 1, 8 do bytes[n + 1] = rect and rect[n] or 0 end
-	if gridRounds > 0 then for _, x in ipairs(gridBytes) do bytes[#bytes + 1] = x end end
 
 	return bytes
 end
@@ -315,8 +266,6 @@ local function paintStrip()
 	if key ~= message then
 		message, seq, chunk = key, (seq + 1) % 256, 0
 		chunks = math.max(1, math.ceil(#bytes / V2_CHUNK))
-		-- A changed message starts over, so its places get all their rounds again.
-		if gridRounds > 0 then gridRounds = GRID_ROUNDS end
 	end
 
 	local slice = {}
@@ -332,13 +281,10 @@ local function paintStrip()
 end
 
 local watchElapsed = 0
-local arm
 local function stripTick(_, dt)
 	if chunks > 1 then
 		chunk = (chunk + 1) % chunks
-		if chunk == 0 and gridRounds > 0 then gridRounds = gridRounds - 1 end
 		paintStrip()
-		if chunks == 1 then arm() end
 	end
 	if not watching then return end
 
@@ -352,7 +298,7 @@ local function stripTick(_, dt)
 end
 
 -- OnUpdate only while it has work: a multi-chunk message, or a movie or cinematic that the Escape dialog can change.
-function arm() strip:SetScript("OnUpdate", (chunks > 1 or watching) and stripTick or nil) end
+local function arm() strip:SetScript("OnUpdate", (chunks > 1 or watching) and stripTick or nil) end
 
 local function stripLayout()
 	local _, height = GetPhysicalScreenSize()
@@ -372,7 +318,6 @@ local function refreshStrip()
 end
 
 local function refresh()
-	readGrid(0)
 	hover = ns.Session() and hoverNow() or false
 	bagsOpen, bookOpen = not not bagShown(), bookRight() > 0
 	paint()
@@ -384,14 +329,9 @@ end
 -- UIHOVER changes with the mouse, not with an event, and bags are read rather than hooked (an addon OnShow handler on a
 -- Blizzard frame taints the handlers after it): sample both while the touch session is live.
 sampler = CreateFrame("Frame", nil, UIParent)
-local elapsed, gridElapsed = 0, 0
+local elapsed = 0
 sampler:SetScript("OnUpdate", function(_, dt)
-	elapsed, gridElapsed = elapsed + dt, gridElapsed + dt
-	if gridElapsed >= GRID_POLL then
-		local passed = gridElapsed
-		gridElapsed = 0
-		if readGrid(passed) then refresh() end
-	end
+	elapsed = elapsed + dt
 	if elapsed < HOVER_TICK then return end
 
 	elapsed = 0
@@ -453,13 +393,7 @@ end)
 ns.Listen("FWT_ENABLED", refresh)
 ns.Listen("FWT_DOCK_CHANGED", refresh)
 ns.Listen("FWT_SETTING", refresh)
-ns.Listen("FWT_SCREEN", function()
-	-- The same cells are other fractions of the new screen.
-	gridStamp = nil
-	layout()
-	stripLayout()
-	refresh()
-end)
+ns.Listen("FWT_SCREEN", function() layout(); stripLayout(); refresh() end)
 ns.Listen("FWT_EDIT", function(on) addonEdit = not not on; refresh() end)
 ns.Listen("CURSOR_CHANGED", refresh)
 ns.Listen("PLAYER_SOFT_INTERACT_CHANGED", refresh)

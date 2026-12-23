@@ -60,7 +60,6 @@ object TouchSpec {
     const val STICK_ZONE_W_FRAC = 0.38f; const val STICK_ZONE_H_FRAC = 0.42f   // bottom-left, Wild Rift-style floating zone
     const val STICK_R_DP = 56f
     const val STICK_REST_X_FRAC = 0.3f; const val STICK_REST_Y_FRAC = 0.6f   // idle stick centre, share of its zone
-    const val STICK_GRID_R_FRAC = 0.4f       // ring radius on the button grid, share of its place's shorter side
     const val STICK_DEADZONE = 0f; const val STICK_DEADZONE_MAX = 0.2f   // default and limit of the Touch controls setting
     const val STICK_TAP_SLOP = 0.08f   // past this the touch is a move, so the stick no longer clicks or hold-clicks
     const val STICK_REST_ALPHA = 0.25f

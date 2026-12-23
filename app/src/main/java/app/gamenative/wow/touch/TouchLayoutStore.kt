@@ -30,9 +30,6 @@ object TouchLayoutStore {
     private const val KEY_STAMP = "touch_stamp"
     // Set once a profile's Jump and mic went back to their linked defaults (relink).
     private const val KEY_RELINKED = "touch_keys_relinked_"
-    // The addon's button grid: its last places, and whether it was active. The wheel's places stay under KEY_PREFIX.
-    private const val KEY_GRID = "touch_grid_v1_"
-    private const val KEY_GRID_ON = "touch_grid_on_"
     private val LINKED = setOf("key:JUMP", "mic")
 
     const val LATCH_W_DP = 30f
@@ -43,7 +40,7 @@ object TouchLayoutStore {
     val KEY_IDS = KeyButton.entries.map { "key:${it.id}" }
     /** Controls the addon's Edit Mode moves and resizes, by the addon's key name; TouchKeySync brings their moves back. */
     val SYNCED = KeyButton.entries.associate { it.id to "key:${it.id}" } + ("MIC" to "mic") + ("STICK" to "stick") + ("LATCH" to "latch")
-    val OPTIONS = mapOf("stick" to TouchOption.STICK, "mic" to TouchOption.MIC, "latch" to TouchOption.MOD_LATCH) + GridLayout.LATCHES.associateWith { TouchOption.MOD_LATCH } + KEY_IDS.associateWith { TouchOption.KEY_BUTTONS }
+    val OPTIONS = mapOf("stick" to TouchOption.STICK, "mic" to TouchOption.MIC, "latch" to TouchOption.MOD_LATCH) + KEY_IDS.associateWith { TouchOption.KEY_BUTTONS }
 
     fun option(id: String) = OPTIONS[id]
 
@@ -91,19 +88,6 @@ object TouchLayoutStore {
         val prefs = prefs(context)
         val editor = prefs.edit().putString(KEY_PREFIX + profile, toJson(layout))
         if (bumpStamp) editor.putInt(KEY_STAMP, prefs.getInt(KEY_STAMP, 0) + 1)
-        editor.apply()
-    }
-
-    /** The grid's last places, or null while the wheel is active. */
-    fun grid(context: Context, profile: String) = if (prefs(context).getBoolean(KEY_GRID_ON + profile, false)) lastGrid(context, profile) else null
-
-    /** The grid's last places, active or not. */
-    fun lastGrid(context: Context, profile: String) = prefs(context).getString(KEY_GRID + profile, null)?.let(GridLayout::ofHex)
-
-    /** Null [places] keeps the saved ones. */
-    fun saveGrid(context: Context, profile: String, on: Boolean, places: GridLayout?) {
-        val editor = prefs(context).edit().putBoolean(KEY_GRID_ON + profile, on)
-        if (places != null) editor.putString(KEY_GRID + profile, places.hex)
         editor.apply()
     }
 

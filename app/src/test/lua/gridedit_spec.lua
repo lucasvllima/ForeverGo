@@ -15,10 +15,14 @@ local function boot(char, screen)
 	ns = world.boot({ char = char, forms = 3, screen = screen })
 	Grid, EM, GE = ns.Grid, ns.EditMode, ns.GridEdit
 	ns.Confirm = function(text, yes) confirmed = { text = text, yes = yes } end
+	if Grid.On() then
+		Grid.Data().items = Grid.Arrange("Rows")
+		Grid.Changed() Grid.Apply()
+	end
 	hub = 0
 	ns.Hub = { Open = function() hub = hub + 1 end, Close = function() end, IsOpen = function() return false end }
 end
-local function gridChar() return { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 1, sets = { [1] = { spell(101), spell(102), spell(103) }, [5] = { [2] = spell(502) } } } } end
+local function gridChar() return { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 2, sets = { [1] = { spell(101), spell(102), spell(103) }, [5] = { [2] = spell(502) } } } } end
 local function enter() EM.Enter() ui = GE.ui end
 
 -- The finger: whatever is on top there gets it.
@@ -94,25 +98,66 @@ confirmed.yes()
 assert(not EM.IsOpen() and not Grid.On() and ns.char.grid == nil and hub == 1, "Cancel: the wheel, without a grid")
 compare("after Cancel")
 
+-- In the grid's view a finger reaches every button of the grid, with a pet class too.
+for _, class in ipairs({ "WARRIOR", "HUNTER" }) do
+	world.class = class
+	boot(gridChar())
+	enter()
+	for id in pairs(Grid.Live().set) do assert(world.at(centre(id)) == ui.layer, class .. ": " .. id) end
+	EM.Cancel()
+end
+world.class = nil
+
 -- 2. Dragging: snaps to cells, refuses a taken place, changes places with one of the same size.
 boot(gridChar())
 local saved = GE.State()
 enter()
 assert(ui.layer:IsShown() and not EM.IsDirty(), "opens in the grid view")
-for _, id in ipairs({ "stick", "shift", "ctrl", "alt", "mic" }) do assert(ui.standins[id] and ui.standins[id]:IsVisible(), id .. " stands in") end
+
+-- The lines: whole pixels, one thick, no two on one spot. A button is a square on the edges of its cells with none inside; all others
+-- have the same strength.
+do
+	local now = Grid.Live()
+	local m, k = now.m, now.k
+	local pixels, colors = {}, {}
+	local function whole(v) local n = math.floor(v / k + 0.5) assert(math.abs(v / k - n) < 1e-6, "a whole pixel") return n end
+	for _, b in ipairs(GE.Lines()) do
+		local l, t, w, h = whole(b.l), whole(b.t), whole(b.w), whole(b.h)
+		assert(math.min(w, h) == 1 and math.max(w, h) > 1 and l >= 0 and t >= 0 and l + w <= m.w and t + h <= m.h, "one pixel thick, on the screen")
+		local wide = w > h
+		for i = 0, math.max(w, h) - 1 do
+			local at = (wide and "h" or "v") .. (t + (wide and 0 or i)) * m.w + l + (wide and i or 0)
+			assert(not pixels[at] or i == 0 or i == math.max(w, h) - 1, "no line twice")
+			pixels[at] = b.color
+		end
+		colors[b.color] = true
+	end
+	local n, square = 0, nil
+	for color in pairs(colors) do n = n + 1 if not square or color[4] > square[4] then square = color end end
+	assert(n == 2, "one kind of line and one of square")
+	for id, p in pairs(now.set) do
+		local l, t, w, h = Grid.Pixels(Grid.Abs(p, m), m)
+		for i = 1, w - 1 do assert(pixels["h" .. t * m.w + l + i] == square and pixels["h" .. (t + h) * m.w + l + i] == square, id .. " top and bottom") end
+		for i = 1, h - 1 do assert(pixels["v" .. (t + i) * m.w + l] == square and pixels["v" .. (t + i) * m.w + l + w] == square, id .. " left and right") end
+		for x = 1, w - 1 do for y = 1, h - 1 do local at = (t + y) * m.w + l + x assert(not pixels["h" .. at] and not pixels["v" .. at], id .. " has none inside") end end
+	end
+	assert(pixels["v" .. 0 * m.w + m.x] and pixels["v" .. (m.h - 1) * m.w + m.x] and pixels["h" .. m.y * m.w] and pixels["h" .. m.y * m.w + m.w - 1], "to all four edges")
+end
 local s15 = place("s15")
-drag("s15", -5, -4)
-assert(place("s15").c == s15.c - 5 and place("s15").r == s15.r - 4, "moved by whole cells")
+drag("s15", -7, -8)
+assert(place("s15").c == s15.c - 7 and place("s15").r == s15.r - 8, "moved by whole cells")
 assert(GE.Selected() == "s15" and ui.tool:IsShown() and EM.CanUndo())
 noOverlap()
 local s1 = place("s1")
-drag("s1", 0, 1)
-assert(place("s1").r == s1.r + 2, "half over the one below: they change places")
+drag("s1", 0, -2)
+assert(place("s1").r == s1.r - 3, "more than half over the one above: they change places")
 press(ui.bar.undo)
 s1 = place("s1")
 local main = place("main")
 drag("s1", 3, 0)
 assert(place("s1").c == s1.c, "onto interact: it goes back") noOverlap()
+drag("s1", 2, 5)
+assert(place("s1").c == s1.c and place("s1").r == s1.r, "onto bags or Jump: it goes back")
 local s2 = place("s2")
 local f = drag("s1", 0, s2.r - s1.r, true)
 assert(ui.ghost:IsShown() and ui.bar.alpha == 0.15 and ui.marks[1]:IsShown() and ui.marks[2]:IsShown(), "a picture follows the finger, both places are marked, the bars fade")
@@ -126,32 +171,29 @@ noOverlap()
 
 -- The bar of one button.
 tap(centre("s1"))
-assert(ui.tool.title.text == "Spell 101" and ui.tool.size.value.text.text == "2×2" and not ui.tool.warn:IsShown() and ui.tool.pic:IsShown())
+assert(ui.tool.title.text == "Spell 101" and ui.tool.size.value.text.text == "3×3" and not ui.tool.warn:IsShown() and ui.tool.pic:IsShown())
 press(ui.tool.size.less)
-assert(place("s1").w == 1 and ui.tool.warn:IsShown() and not ui.tool.size.less:IsEnabled(), "1x1: small for a finger")
+assert(place("s1").w == 2 and ui.tool.warn:IsShown() and not ui.tool.size.less:IsEnabled(), "2x2: small for a finger")
 press(ui.bar.undo)
-assert(place("s1").w == 2)
+assert(place("s1").w == 3)
 tap(centre("s1"))
 local rev, after = ns.char.grid.rev, nil
 local now = C_Timer.After
 C_Timer.After = function(_, fn) after = fn end
 press(ui.tool.size.more)
 C_Timer.After = now
-assert(place("s1").w == 2 and ns.char.grid.rev == rev and ui.marks[2]:IsShown(), "no room: the buttons in the way flash")
+assert(place("s1").w == 3 and ns.char.grid.rev == rev and ui.marks[2]:IsShown(), "no room: the buttons in the way flash")
 after()
 assert(not ui.marks[2]:IsShown() and ui.marks[1]:IsShown(), "for a moment")
 drag("s15", 0, -1)
 tap(centre("s15"))
 press(ui.tool.size.more)
-assert(place("s15").w == 3, "room: grows")
+assert(place("s15").w == 4, "room: grows")
 noOverlap()
 press(ui.tool.target)
 assert(ns.char.grid.targetOnly.s15 and Grid.Bar.buttons[15]:IsShown() and ui.badges[1]:IsShown(), "Target only: shows while editing, with a mark")
 press(ui.tool.shape.b)
 assert(Grid.Square("s15") and not Grid.Square("s1"), "square, this one only")
-for _, id in ipairs({ "stick", "jump", "menu" }) do tap(centre(id)) assert(not ui.tool.target:IsShown(), id .. " has no Target only") end
-tap(centre("menu"))
-assert(not ui.tool.remove:IsShown(), "gear stays")
 
 -- Remove: the spell, then the button; other buttons are hidden.
 tap(centre("s1")) press(ui.tool.remove)
@@ -161,31 +203,37 @@ assert(ns.char.grid.hidden.s1 and not Grid.Live().set.s1 and not Grid.Bar.button
 ns.char.grid.sets[1][2] = nil
 tap(centre("s2"))
 assert(not ui.tool.remove:IsEnabled(), "a spell on page 2 keeps the button")
-tap(centre("chat")) press(ui.tool.remove)
-assert(ns.char.grid.hidden.chat and not world.named.ForeverywhereTouchKeyCHAT:IsShown())
+tap(centre("friend")) press(ui.tool.remove)
+assert(ns.char.grid.hidden.friend and not ns.Wheel.targets.friend:IsShown())
 
--- 3. Style. Size keeps every button, all the way down and up again; Fine and back moves nothing.
+-- 3. Style. Size keeps every button, all the way down and up again; none lands on what stays put.
 press(ui.bar.style)
 local style = ui.pop.style
 assert(ui.pop:IsShown() and not ui.tool:IsShown() and style.size.value.text.text == "100%" and style.gap.value.text.text == 3 and style.opacity.value.text.text == "100%")
-local start = GE.State()
+local start, buttons = GE.State(), 0
+for _ in pairs(Grid.Live().set) do buttons = buttons + 1 end
+local function sound()
+	local n, m, keep = 0, Grid.Live().m, Grid.Keep()
+	noOverlap()
+	for id, p in pairs(Grid.Live().set) do
+		n = n + 1
+		assert(Grid.Clear(Grid.Abs(p, m), m, keep), id .. " is over a control at " .. style.size.value.text.text)
+	end
+	assert(n == buttons, "none is lost")
+end
 local steps = 0
-while style.size.more:IsEnabled() do press(style.size.more) noOverlap() steps = steps + 1 end
-assert(style.size.value.text.text == "133%", style.size.value.text.text)
-while style.size.less:IsEnabled() do press(style.size.less) noOverlap() steps = steps + 1 end
-assert(style.size.value.text.text == "80%" and style.warn:IsShown() and steps == 12, steps)
+while style.size.more:IsEnabled() do press(style.size.more) sound() steps = steps + 1 end
+assert(style.size.value.text.text == "125%", style.size.value.text.text)
+while style.size.less:IsEnabled() do press(style.size.less) sound() steps = steps + 1 end
+assert(style.size.value.text.text == "75%" and style.warn:IsShown() and steps == 15, steps)
 while style.size.value.text.text ~= "100%" do press(style.size.more) end
 same(start.grid.items, ns.char.grid.items, "Size and back")
-press(style.split.b)
-assert(ns.char.grid.split == 2 and Grid.Live().m.cols == 68 and place("s3").w == 4)
-press(style.split.a)
-same(start.grid.items, ns.char.grid.items, "Fine and back")
+assert(not style.split, "one kind of cell")
 press(style.gap.less) press(style.opacity.less)
 assert(ns.char.grid.gap == 2 and ns.char.grid.opacity == 90)
 assert(style.shape.a.edge.color[1] == 0.49 and style.shape.b.edge.color[1] == 0.49, "mixed: neither is lit")
 press(style.shape.b)
-assert(Grid.Square("s3") and Grid.Square("stick") and style.shape.b.edge.color[1] == 1, "all square")
-assert(ui.standins.stick.edge.square and ui.standins.shift.fill.square, "the stand-ins too")
+assert(Grid.Square("s3") and style.shape.b.edge.color[1] == 1, "all square")
 press(ui.bar.undo)
 assert(not Grid.Square("s3") and Grid.Square("s15"), "undo brings the mix back")
 
@@ -213,10 +261,10 @@ assert(math.abs(select(2, world.rect(ui.bar)) - t - 200) < 1, "200 down")
 
 -- The keys: arrows move one cell, Escape deselects, then leaves with a draft.
 local function key(name) ui.layer.scripts.OnKeyDown(ui.layer, name) world.check() end
-tap(centre("s20"))
-local s20 = place("s20")
+tap(centre("s24"))
+local s24 = place("s24")
 key("LEFT")
-assert(place("s20").c == s20.c - 1)
+assert(place("s24").c == s24.c - 1)
 key("RIGHT")
 key("ESCAPE")
 assert(GE.Selected() == nil and EM.IsOpen())
@@ -229,7 +277,7 @@ same(work.grid, ns.char.grid, "and goes on")
 assert(EM.IsDirty())
 
 -- 5. A fight in the middle of a drag: the button goes back, the draft has all before it, everything works.
-f = drag("s22", -2, -6, true)
+f = drag("s22", 0, -9, true)
 assert(ui.ghost:IsShown())
 world.fight(true)
 assert(not EM.IsOpen() and not ui.ghost:IsShown() and not ui.layer:IsShown())
@@ -242,14 +290,13 @@ world.fight(false)
 enter()
 same(work.grid, ns.char.grid, "the draft without that drag")
 
--- 6. Save closes it, the app gets the new places at once, and there is no draft. Another grid since then drops an old draft.
-local stamp = Grid.AppPlaces().stamp
+-- 6. Save closes it, without a reload, and there is no draft. Another grid since then drops an old draft.
 confirmed = nil
 press(ui.bar.save)
-assert(not EM.IsOpen() and ns.char.draft == nil and confirmed == nil and Grid.AppPlaces().stamp > stamp, "saved, no reload")
+assert(not EM.IsOpen() and ns.char.draft == nil and confirmed == nil, "saved, no reload")
 same(work.grid, ns.char.grid, "saved")
 enter()
-drag("s22", -2, -6)
+drag("s22", 0, -9)
 key("ESCAPE") key("ESCAPE")
 assert(ns.char.draft)
 Grid.Changed()
@@ -259,13 +306,52 @@ assert(not EM.IsDirty())
 press(ui.bar.cancel)
 assert(not EM.IsOpen(), "Cancel without changes just closes")
 
--- 7. Grid to wheel and Save: the wheel, and the app keeps its own places.
+-- 7. Grid to wheel and Save: the wheel.
 enter()
 press(ui.bar.switch.a)
 assert(not Grid.On() and world.named.ForeverywhereTouchEditBar:IsShown())
 EM.Save()
 EM.Exit()
-assert(not Grid.On() and ns.char.grid and Grid.AppPlaces() == nil and not Grid.Bar.header:IsShown())
+assert(not Grid.On() and ns.char.grid and not Grid.Bar.header:IsShown())
+
+-- 8. What is not on the grid moves the old way in the grid's view: free, one selection for both, the arrow keys, Undo, Save with the
+-- question for a reload. The wheel's place of it is the same one.
+boot(gridChar())
+enter()
+local jump = world.named.ForeverywhereTouchKeyJUMP
+local set = {}
+for id, p in pairs(Grid.Live().set) do set[id] = { unpack(p) } end
+tap(centre("s3"))
+local l0, t0, r0, b0 = world.rect(jump)
+local jx, jy = (l0 + r0) / 2, (t0 + b0) / 2
+local mover = down(jx, jy)
+assert(mover ~= ui.layer and EM.Selected().id == "key:JUMP" and GE.Selected() == nil and not ui.tool:IsShown(), "Jump is selected, the spell no longer")
+local function pull(x, y) world.mouse = { x, y } if mover.scripts.OnUpdate then mover.scripts.OnUpdate(mover, 0.02) end end
+pull(jx - 33, jy - 7) pull(jx - 101, jy - 17)
+up(mover)
+local l1, t1 = world.rect(jump)
+assert(math.abs(l1 - l0 + 101) < 0.2 and math.abs(t1 - t0 + 17) < 0.2, "not on cells: " .. l1 - l0)
+same(set, Grid.Live().set, "no button moves")
+assert(EM.CanUndo() and world.named.ForeverywhereTouchEditBox:IsShown(), "its panel")
+local moved = l1
+ui.layer.scripts.OnKeyDown(ui.layer, "LEFT")
+assert(world.rect(jump) < moved, "an arrow key")
+EM.Undo() EM.Undo()
+assert(math.abs(world.rect(jump) - l0) < 0.2, "Undo")
+mover = down(jx, jy) pull(jx - 30, jy) pull(jx - 60, jy) up(mover)
+ui.layer.scripts.OnKeyDown(ui.layer, "ESCAPE")
+assert(EM.IsOpen() and not EM.Selected() and not world.named.ForeverywhereTouchEditBox:IsShown(), "Escape deselects it")
+mover = down(jx - 60, jy) up(mover)
+tap(centre("s3"))
+assert(GE.Selected() == "s3" and not EM.Selected(), "one selection")
+local here = world.rect(jump)
+confirmed = nil
+press(ui.bar.save)
+assert(not EM.IsOpen() and confirmed and confirmed.text:find("Jump", 1, true), "the app needs a reload for Jump")
+Grid.SetMode("wheel")
+assert(world.rect(jump) == here, "the same place on the wheel")
+Grid.SetMode("grid")
+assert(world.rect(jump) == here)
 
 -- Small and wide screens: the bars fit, every button can be reached.
 for _, screen in ipairs({ { w = 1280, h = 720, density = 2, cutout = 0 }, { w = 2184, h = 1968, density = 2.6, cutout = 0 }, { w = 2400, h = 1080, density = 2.625, cutout = 40 } }) do
@@ -299,7 +385,7 @@ end
 assert(not ui.layer:IsVisible(), "no lines while playing")
 do
 	local now = Grid.Live()
-	local free = Grid.Nearest(now.set, { c = 14, r = 10, w = 1, h = 1 }, now.m)
+	local free = Grid.Nearest(now.set, { c = 40, r = 5, w = 2, h = 2 }, now.m)
 	local l, t, w, h = Grid.Pixels(free, now.m)
 	assert(world.at((l + w / 2) * now.k, (t + h / 2) * now.k) == nil, "a free cell is the camera's")
 end

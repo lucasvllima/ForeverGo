@@ -1,6 +1,7 @@
 local ns = ForeverGoUI
 if not (ns and ns.app) then return end
--- The button grid: a second layout next to the spellwheel, chosen per character (ns.char.mode = "grid"; missing = the wheel).
+-- The button grid: a second layout next to the spellwheel, chosen per character (ns.char.mode = "grid"; missing = the wheel). Only the
+-- wheel's own parts and the quick buttons are on it; every other control stays where the wheel has it.
 -- A place is { side "L" | "R", edge "T" | "B", column, row, width, height, shape? } in cells from that corner, so it survives
 -- another screen shape. No two buttons overlap. The rules below draw nothing.
 --
@@ -9,49 +10,25 @@ local canvas = ns.Grid
 local Grid = setmetatable({}, { __call = function() return canvas() end })
 ns.Grid = Grid
 
--- dp. CELL: a cell at 100 %, so that a normal button (UNIT cells each way) is about 46. SMALL: under this a button is small for a finger.
-local CELL, SMALL, UNIT, MAX_SPAN, MIN_ROWS = 23.2, 44, 2, 10, 6
--- Screen pixels kept free: top and bottom, and the sides (the round corners).
-local EDGE, SIDE = 22, 45
--- Rows of a smaller or larger grid, as a share of the default.
-local FEWEST, MOST = 0.75, 1.25
-Grid.CELL, Grid.SMALL, Grid.UNIT, Grid.MAX_SPAN = CELL, SMALL, UNIT, MAX_SPAN
+-- dp. CELL: a cell at 100 %. EDGE, SIDE: kept free at the top and bottom, and at the sides (the round corners). SMALL: the wheel's own
+-- button size; under it a button is small for a finger.
+local CELL, EDGE, SIDE, SMALL = 11.6, 6, 12, 32
+-- Cells: a normal button, interact, and the smallest and largest button.
+local UNIT, MAIN, LEAST, MOST = 3, 6, 2, 20
+-- Another version's grid is not read: it is made again from the wheel.
+local VERSION = 2
+Grid.CELL, Grid.SMALL, Grid.UNIT, Grid.MAIN, Grid.VERSION = CELL, SMALL, UNIT, MAIN, VERSION
 
 local function round(v) return math.floor(v + 0.5) end
 
--- Rows of whole cells on a screen h pixels high with d pixels per dp.
-function Grid.Rows(h, d, cell)
-	local room = h - 2 * EDGE
-	local rows = math.max(MIN_ROWS, round(room / (cell * d)))
-	while cell == CELL and rows > MIN_ROWS and UNIT * math.floor(room / rows) / d < SMALL do rows = rows - 1 end
-
-	return rows
-end
-
--- The fewest and the most rows the Size steps reach, and the rows at 100 %.
-function Grid.RowRange(h, d)
-	local rows = Grid.Rows(h, d, CELL)
-
-	return math.max(MIN_ROWS, round(rows * FEWEST)), round(rows * MOST), rows
-end
-
--- The cell size (dp) that gives that many rows.
-function Grid.CellFor(rows, h, d)
-	if rows == Grid.Rows(h, d, CELL) then return CELL end
-
-	return (h - 2 * EDGE) / (rows * d)
-end
-
--- The lattice of whole cells, in screen pixels from the top left. left: the camera cutout.
+-- The lattice of whole cells, all in whole pixels from the top left. spec: the screen in pixels, d pixels per dp, left the camera
+-- cutout, cell in dp.
 function Grid.Metrics(spec)
-	local w, h, d, left = spec.w, spec.h, spec.d, math.max(SIDE, spec.left or 0)
-	local split, rows = spec.split or 1, Grid.Rows(h, d, spec.cell or CELL)
-	local big = math.floor((h - 2 * EDGE) / rows)
-	local room = w - left - SIDE
-	local wide = math.floor(room / big)
+	local w, h, d = spec.w, spec.h, spec.d
+	local cell, left, side, edge = round((spec.cell or CELL) * d), math.ceil(math.max(SIDE * d, spec.left or 0)), math.ceil(SIDE * d), math.ceil(EDGE * d)
+	local cols, rows = math.floor((w - left - side) / cell), math.floor((h - 2 * edge) / cell)
 
-	return { w = w, h = h, d = d, split = split, cell = big / split, cols = wide * split, rows = rows * split,
-		x = left + (room - wide * big) / 2, y = (h - rows * big) / 2 }
+	return { w = w, h = h, d = d, cell = cell, cols = cols, rows = rows, x = left + math.floor((w - left - side - cols * cell) / 2), y = math.floor((h - rows * cell) / 2) }
 end
 
 -- A stored place as cells from the top left, and back: tied to the nearest side, to the top only in the top quarter.
@@ -87,7 +64,17 @@ function Grid.Under(set, a, m, skip)
 	return out
 end
 
--- keep: rectangles of the game's own frames { left, top, right, bottom } in pixels, which a button that has to move stays off.
+-- Whether a box of cells stays off keep: rectangles in pixels { left, top, right, bottom } that no button may cover (Grid.Keep).
+function Grid.Clear(a, m, keep)
+	local l, t, w, h = Grid.Pixels(a, m)
+	for _, k in ipairs(keep or {}) do if l < k[3] and k[1] < l + w and t < k[4] and k[2] < t + h then return false end end
+
+	return true
+end
+
+local function fits(set, a, m, skip, keep) return Grid.Inside(a, m) and #Grid.Under(set, a, m, skip) == 0 and Grid.Clear(a, m, keep) end
+Grid.Fits = fits
+
 local function occupied(set, m, skip, keep)
 	local taken = {}
 	local function mark(c1, r1, c2, r2)
@@ -108,8 +95,8 @@ local function occupied(set, m, skip, keep)
 	return taken
 end
 
--- The nearest free box to want. It gets smaller only when nothing else fits; nil when not even one cell is free.
-function Grid.Nearest(set, want, m, skip, keep)
+-- The nearest free box to want. It gets smaller, down to least cells, only when nothing else fits; nil when there is no room.
+function Grid.Nearest(set, want, m, skip, keep, least)
 	local taken = occupied(set, m, skip, keep)
 	local function free(c, r, w, h)
 		for y = r, r + h - 1 do
@@ -127,14 +114,14 @@ function Grid.Nearest(set, want, m, skip, keep)
 				if d < far and free(c, r, w, h) then best, far = { c = c, r = r, w = w, h = h }, d end
 			end
 		end
-		if best or w <= 1 or h <= 1 then return best end
+		if best or math.min(w, h) <= (least or LEAST) then return best end
 		w, h = w - 1, h - 1
 	end
 end
 
--- After a change of the grid or the screen: whatever is off the screen or on another button moves to the nearest free place,
--- those nearest to interact first. Changes set and returns the ids without any room, which are taken out of it.
-function Grid.Settle(set, m, keep)
+-- Whatever is off the screen or on another button moves to the nearest free place off keep, those nearest to interact first. A button
+-- that only lies on keep stays, unless strict. Changes set and returns the ids without any room, which are taken out of it.
+function Grid.Settle(set, m, keep, strict)
 	local main = set.main and Grid.Abs(set.main, m) or { c = m.cols, r = m.rows, w = 0, h = 0 }
 	local ids, far, lost = {}, {}, {}
 	for id, p in pairs(set) do
@@ -150,7 +137,7 @@ function Grid.Settle(set, m, keep)
 	local done = {}
 	for _, id in ipairs(ids) do
 		local a = Grid.Abs(set[id], m)
-		if not Grid.Inside(a, m) or #Grid.Under(done, a, m) > 0 then
+		if not fits(done, a, m, nil, strict and keep) then
 			a = Grid.Nearest(done, a, m, nil, keep)
 			set[id] = a and Grid.Pin(a, m, set[id][7]) or nil
 			if not a then lost[#lost + 1] = id end
@@ -161,29 +148,39 @@ function Grid.Settle(set, m, keep)
 	return lost
 end
 
--- Fine cuts every cell in two: k = 2 multiplies all places and sizes, so nothing moves; k = 1/2 goes back (then Settle).
-function Grid.Resplit(set, k)
-	for _, p in pairs(set) do
-		for i = 3, 6 do p[i] = math.max(i > 4 and 1 or 0, round(p[i] * k)) end
+-- Another cell size: interact keeps its middle, and what hangs on the same corner moves with it. The rest stays at its own corner.
+function Grid.Rescale(set, from, to)
+	local main = set.main
+	if not main then return end
+
+	local a = Grid.Abs(main, from)
+	local x, y, w, h = Grid.Pixels(a, from)
+	local p = Grid.Pin({ c = round((x + w / 2 - to.x) / to.cell - a.w / 2), r = round((y + h / 2 - to.y) / to.cell - a.h / 2), w = a.w, h = a.h }, to)
+	local dc, dr = p[3] - main[3], p[4] - main[4]
+	if p[1] ~= main[1] or p[2] ~= main[2] then return end
+
+	for _, q in pairs(set) do
+		if q[1] == p[1] then q[3] = q[3] + dc end
+		if q[2] == p[2] then q[4] = q[4] + dr end
 	end
 end
 
--- A new button on the tapped cell: a normal one around it, in line with the others when it can; one cell when only that is free.
-function Grid.Spot(set, a, m)
-	local n = UNIT * m.split
-	local best, odd
-	for c = a.c - n + 1, a.c do
-		for r = a.r - n + 1, a.r do
-			local box = { c = c, r = r, w = n, h = n }
-			if Grid.Inside(box, m) and #Grid.Under(set, box, m) == 0 then
-				local p = Grid.Pin(box, m)
-				local off = p[3] % n + p[4] % n
-				if not best or off < odd then best, odd = box, off end
+-- A new button on the tapped cell: a normal one around it, in line with interact when it can, or the smallest. nil without room.
+function Grid.Spot(set, a, m, keep)
+	local main = set.main and Grid.Abs(set.main, m) or { c = 0, r = 0 }
+	for _, n in ipairs({ UNIT, LEAST }) do
+		local best, odd
+		for c = a.c - n + 1, a.c do
+			for r = a.r - n + 1, a.r do
+				local box = { c = c, r = r, w = n, h = n }
+				if fits(set, box, m, nil, keep) then
+					local off = (c - main.c) % n + (r - main.r) % n
+					if not best or off < odd then best, odd = box, off end
+				end
 			end
 		end
+		if best then return best end
 	end
-
-	return best or { c = a.c, r = a.r, w = 1, h = 1 }
 end
 
 -- The button a dragged one changes places with: the same size, at least half covered.
@@ -195,77 +192,78 @@ function Grid.Partner(set, taken, to, m)
 	end
 end
 
--- One step larger (1) or smaller (-1). The stick keeps two more columns than rows, the pet block is three times as wide as high.
-function Grid.Grown(id, p, by, split)
+-- One step larger (1) or smaller (-1).
+function Grid.Grown(p, by)
 	local w, h = p[5] + by, p[6] + by
-	if id == "pet" then w = 3 * h end
-	local least, most = 1, MAX_SPAN * split
-	if id == "stick" then least = 4 * split elseif id == "pet" then least, most = 2, 2 * MAX_SPAN * split end
-	if h < least or w > most then return nil end
-
-	return w, h
+	if math.min(w, h) >= LEAST and math.max(w, h) <= MOST then return w, h end
 end
 
--- Whether a box of cells stays off the rectangles in keep (see occupied).
-function Grid.Clear(a, m, keep)
-	local l, t, w, h = Grid.Pixels(a, m)
-	for _, k in ipairs(keep or {}) do if l < k[3] and k[1] < l + w and t < k[4] and k[2] < t + h then return false end end
-
-	return true
-end
-
--- The box at the new size, growing from each corner in turn, off keep if given. Without a free one: nil and the box to show as taken.
+-- The box at the new size, growing from each corner in turn. Without a free one: nil and the box to show as taken.
 function Grid.Resized(set, id, w, h, m, keep)
 	local p = set[id]
 	local a, left, top = Grid.Abs(p, m), p[1] == "L", p[2] == "T"
 	local shown
 	for _, try in ipairs({ { left, top }, { left, not top }, { not left, top }, { not left, not top } }) do
 		local box = { c = try[1] and a.c or a.c + a.w - w, r = try[2] and a.r or a.r + a.h - h, w = w, h = h }
-		if Grid.Inside(box, m) then
-			if #Grid.Under(set, box, m, id) == 0 and Grid.Clear(box, m, keep) then return box end
-			shown = shown or box
-		end
+		if fits(set, box, m, id, keep) then return box end
+		shown = shown or Grid.Inside(box, m) and box or nil
 	end
 
 	return nil, shown
 end
 
--- Layouts, in normal buttons: { id, column, row, size or width, height } from the bottom right corner, then the bottom left one.
-local RIGHT = { { "main", 1, 1, 2 }, { "enemy", 0, 3 }, { "friend", 0, 2 }, { "clear", 0, 1 }, { "menu", 0, 0 }, { "bags", 1, 0 }, { "jump", 2, 0 }, { "pet", 3, 5, 6, 2 } }
-local LEFT = { { "stick", 0, 0, 4, 3 }, { "alt", 4, 1 }, { "ctrl", 4, 2 }, { "shift", 4, 3 }, { "chat", 4, 0 }, { "mic", 3, 3 } }
--- Column and row of spell buttons 1, 2, ...: the first six right against interact.
-local SPELLS = {
-	{ 3, 1 }, { 3, 2 }, { 3, 3 }, { 2, 3 }, { 1, 3 }, { 3, 0 }, { 4, 2 }, { 4, 1 }, { 4, 3 }, { 4, 0 }, { 2, 4 }, { 1, 4 },
-	{ 3, 4 }, { 4, 4 }, { 5, 3 }, { 5, 2 }, { 5, 1 }, { 5, 0 }, { 5, 4 }, { 6, 4 }, { 6, 3 }, { 6, 2 }, { 6, 1 }, { 6, 0 },
-}
-Grid.LAYOUTS = {
-	Rows = { spells = 24, rest = { { "page", 7, 3 }, { "st1", 7, 2 }, { "st2", 7, 1 }, { "st3", 7, 0 } } },
-	Small = { spells = 12, rest = { { "page", 3, 4 }, { "st1", 5, 2 }, { "st2", 5, 1 }, { "st3", 5, 0 } } },
-}
+-- Layouts, in normal buttons from interact: column 1, 2, ... to its left, 0 and -1 over it, -2 on its right; row 0 and 1 beside it,
+-- 2, 3, ... over it. On the left half of the screen the columns run the other way, near the top the rows do.
+local SPELLS = { { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, 2 }, { -1, 2 }, { 2, 0 }, { 2, 1 }, { 2, 2 }, { 2, 3 }, { 1, 3 }, { 0, 3 }, { -1, 3 } }
+for column = 3, 5 do for row = 0, 3 do SPELLS[#SPELLS + 1] = { column, row } end end
+-- Then the places that stand in for taken ones.
+for column = 6, 8 do for row = 0, 3 do SPELLS[#SPELLS + 1] = { column, row } end end
+for row = 4, 5 do for column = -1, 5 do SPELLS[#SPELLS + 1] = { column, row } end end
+local BESIDE = { { "clear", 0 }, { "friend", 1 }, { "enemy", 2 }, { "page", 3 } }
+-- Spell buttons per page.
+Grid.LAYOUTS = { Rows = 24, Small = 12 }
 Grid.LAYOUT_NAMES = { "Rows", "Small" }
 -- Rows needs this many columns.
-Grid.ROWS_COLS = 26
+Grid.ROWS_COLS = 50
 
--- A layout's places at Normal (split 1), id -> place.
-function Grid.Build(name)
-	local layout, set = Grid.LAYOUTS[name], {}
-	local function add(side, spec)
-		local w = spec[4] or 1
-		set[spec[1]] = { side, "B", UNIT * spec[2], UNIT * spec[3], UNIT * w, UNIT * (spec[5] or w) }
+-- A layout's places (id -> place) with interact's middle at x, y pixels, off keep, and how many buttons had no room.
+function Grid.Build(name, m, x, y, keep)
+	local set, lost = {}, 0
+	local function add(id, a, want)
+		a = a and fits(set, a, m, nil, keep) and a or Grid.Nearest(set, want or a, m, nil, keep, UNIT)
+		if a then set[id] = Grid.Pin(a, m) else lost = lost + 1 end
 	end
-	for _, spec in ipairs(RIGHT) do add("R", spec) end
-	for _, spec in ipairs(LEFT) do add("L", spec) end
-	for _, spec in ipairs(layout.rest) do add("R", spec) end
-	for i = 1, layout.spells do add("R", { "s" .. i, SPELLS[i][1], SPELLS[i][2] }) end
+	add("main", { c = round((x - m.x) / m.cell - MAIN / 2), r = round((y - m.y) / m.cell - MAIN / 2), w = MAIN, h = MAIN })
+	if not set.main then return set, lost end
 
-	return set
+	local main = Grid.Abs(set.main, m)
+	local left, top = main.c + MAIN / 2 < m.cols / 2, main.r + MAIN / 2 < m.rows / 2
+	local function at(column, row)
+		return { c = left and main.c + UNIT * (column + 1) or main.c - UNIT * column, r = top and main.r + UNIT * row or main.r + UNIT * (1 - row), w = UNIT, h = UNIT }
+	end
+	for _, spec in ipairs(BESIDE) do add(spec[1], at(-2, spec[2])) end
+	local n = 0
+	for _, spec in ipairs(SPELLS) do
+		local a = at(spec[1], spec[2])
+		if n < Grid.LAYOUTS[name] and fits(set, a, m, nil, keep) and (a.c + UNIT / 2 < m.cols / 2) == left then
+			n = n + 1
+			set["s" .. n] = Grid.Pin(a, m)
+		end
+	end
+	for i = n + 1, Grid.LAYOUTS[name] do add("s" .. i, nil, at(1, 0)) end
+
+	return set, lost
 end
 
 -- State ------------------------------------------------------------------------------------------------------------------------
--- ns.char.grid = { v, rev, from, layout, cell, split, shape, gap, opacity, items = { id = place }, hidden = { id = true },
--- targetOnly = { id = true }, sets (as wheelSets), quick = { [i] = entry }, buttons }. rev counts the changes.
+-- ns.char.grid = { v, rev, from, layout, cell, shape, gap, opacity, items = { id = place }, hidden = { id = true },
+-- targetOnly = { id = true }, sets (as wheelSets), quick = { [i] = entry } }. rev counts the changes.
 
-function Grid.Data() return ns.char and type(ns.char.grid) == "table" and ns.char.grid or nil end
+function Grid.Data()
+	local grid = ns.char and ns.char.grid
+
+	return type(grid) == "table" and grid.v == VERSION and grid or nil
+end
 function Grid.On() return Grid.Data() ~= nil and ns.char.mode == "grid" end
 
 function Grid.Changed()
@@ -275,56 +273,114 @@ function Grid.Changed()
 end
 
 -- Spell buttons per page, and the pages: 48 spells in all.
-function Grid.PerPage() return Grid.LAYOUTS[(Grid.Data() or {}).layout or "Rows"].spells end
+function Grid.PerPage() return Grid.LAYOUTS[(Grid.Data() or {}).layout or "Rows"] end
 function Grid.Pages() return 48 / Grid.PerPage() end
 
--- The screen in pixels, and UIParent units per pixel. Without the app's screen size a pixel is a unit.
-local function screen()
-	local info = type(ns.app.screen) == "table" and ns.app.screen or {}
+-- The lattice at a cell size (dp), and UIParent units per pixel. A pixel is one of the picture the game draws, which on a phone has
+-- fewer of them than the screen: only on those a line is sharp.
+local function here(cell)
+	local _, high = GetPhysicalScreenSize()
 	local w, h = ns.Screen()
-	local px = tonumber(info.h) or 0
-	local k = px > 0 and h / px or 1
+	local k = h / high
 
-	return { w = w / k, h = h / k, d = ns.Dp(1) / k, left = ns.Cutout() / k }, k
+	return Grid.Metrics({ w = round(w / k), h = high, d = ns.Dp(1) / k, left = ns.Cutout() / k, cell = cell }), k
 end
-Grid.Screen = screen
+Grid.Here = here
 
--- Settings of a new grid.
+-- What is on the grid. Item ids are short; the HUD's elements have their own names.
+local ELEMENTS = { wheel = "main", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear" }
+Grid.ELEMENTS = ELEMENTS
+function Grid.Has(element) return ELEMENTS[element] ~= nil or element:match("^quick:") ~= nil end
+
+local PET_CLASS = { HUNTER = true, WARLOCK = true }
+
+-- Whether a control that stays put can show for this character. In the editor the others would only cover buttons.
+function Grid.Used(element)
+	if element == "pet" then return ns.On("petCluster") and PET_CLASS[select(2, UnitClass("player"))] end
+	if element == "stance" then return #ns.Buttons.stanceForms() >= 2 end
+	if element == "quests" then return ns.On("questBox") end
+
+	return true
+end
+
+-- The controls that are not on the grid, from their places (some draw nothing here: the app does). { element, left, top, right, bottom }.
+local function fixed()
+	local out = {}
+	for _, def in ipairs(ns.Elements()) do
+		local id, frame = def.id, def.frame
+		local place = not def.blizz and not Grid.Has(id) and Grid.Used(id) and ns.Place(id)
+		if place and place.visible ~= false then
+			local l, t, r, b
+			if place.link or place.point then
+				local scale = place.scale or 1
+				local w, h = frame:GetWidth() * scale, frame:GetHeight() * scale
+				l, t = ns.Buttons.placeRect(place, w, h, def.linkPoint)
+				r, b = l + w, t + h
+				-- The app can move Shift, Ctrl and Alt off the camera cutout.
+				if id == "key:LATCH" and l < ns.Cutout() then r = ns.Cutout() + w end
+			else
+				l, t, r, b = ns.Rect(id)
+			end
+			if l then out[#out + 1] = { id, l, t, r, b } end
+		end
+	end
+
+	return out
+end
+
+-- What no grid button is put on, in pixels: those controls, the player frame and the minimap.
+function Grid.Keep()
+	local _, k = here()
+	local out = {}
+	for _, f in ipairs(fixed()) do out[#out + 1] = { f[2] / k, f[3] / k, f[4] / k, f[5] / k } end
+	local ok, rects = pcall(function() return ns.HudRects and ns.HudRects() end)
+	for _, name in ipairs({ "player", "minimap" }) do
+		local r = ok and rects and rects[name]
+		if r and r.l then out[#out + 1] = { r.l / k, r.t / k, r.r / k, r.b / k } end
+	end
+
+	return out
+end
+
+-- A layout for this screen, interact where the wheel has it.
+function Grid.Arrange(name, cell)
+	local m, k = here(cell)
+	local x, y = ns.Link.Center()
+
+	return Grid.Build(name, m, x / k, y / k, Grid.Keep())
+end
+
+-- A layout's button without room counts as removed: Choose has it.
+function Grid.HideLost(grid)
+	local function check(id) if not grid.items[id] then grid.items[id], grid.hidden[id] = { "R", "B", 0, 0, UNIT, UNIT }, true end end
+	for _, id in pairs(ELEMENTS) do check(id) end
+	check("page")
+	for i = 1, Grid.LAYOUTS[grid.layout] do check("s" .. i) end
+end
+
+-- Settings of a new grid, and how many buttons had no room.
 function Grid.New()
-	local spec = screen()
-	local layout = Grid.Metrics(spec).cols < Grid.ROWS_COLS and "Small" or "Rows"
+	local layout = here().cols < Grid.ROWS_COLS and "Small" or "Rows"
+	local items, lost = Grid.Arrange(layout)
+	local grid = { v = VERSION, rev = 0, from = "new", layout = layout, cell = CELL, shape = "round", gap = 3, opacity = 100, items = items, hidden = {}, targetOnly = {},
+		sets = {}, quick = {} }
+	Grid.HideLost(grid)
 
-	return { v = 1, rev = 0, from = "new", layout = layout, cell = CELL, split = 1, shape = "round", gap = 3, opacity = 100, items = Grid.Build(layout),
-		hidden = {}, targetOnly = {}, sets = {}, quick = {}, buttons = {} }
+	return grid, lost
 end
 
--- The app's controls, and the key it sends each one as (Buttons.keyFrames).
-local APP_ITEMS = { "stick", "jump", "chat", "shift", "ctrl", "alt", "mic" }
-local APP_KEY = { stick = "STICK", jump = "JUMP", chat = "CHAT", shift = "LATCH", ctrl = "LATCH", alt = "LATCH", mic = "MIC" }
-Grid.APP_ITEMS, Grid.APP_KEY = APP_ITEMS, APP_KEY
-
--- Saved data can miss any of it (another version, a hand edit).
+-- Saved data can miss any of it (a hand edit).
 local function fill()
 	local grid = Grid.Data()
 	if not grid then return end
 
 	if not Grid.LAYOUTS[grid.layout] then grid.layout, grid.items = "Rows", nil end
 	for name, value in pairs(Grid.New()) do
-		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Build(grid.layout) or value end
+		if type(grid[name]) ~= type(value) then grid[name] = name == "items" and Grid.Arrange(grid.layout, grid.cell) or value end
 	end
-	for id in pairs(APP_KEY) do grid.items[id] = grid.items[id] or Grid.Build(grid.layout)[id] end
 end
 Grid.Fill = fill
 ns.Listen("FWT_READY", fill)
-
--- Item ids are the short names of the layouts; the HUD's elements have their own.
-local ELEMENTS = {
-	wheel = "main", ["target:enemy"] = "enemy", ["target:friend"] = "friend", ["target:clear"] = "clear", menu = "menu", bags = "bags", pet = "pet",
-	["key:JUMP"] = "jump", ["key:STICK"] = "stick", ["key:CHAT"] = "chat", ["key:MIC"] = "mic",
-}
-Grid.ELEMENTS = ELEMENTS
--- The app's controls know nothing of targets, and gear is the way into the menu.
-function Grid.CanTarget(id) return not APP_KEY[id] and id ~= "menu" and id ~= "pet" end
 
 function Grid.Square(id)
 	local grid = Grid.Data()
@@ -333,89 +389,42 @@ function Grid.Square(id)
 	return (p and p[7] or grid.shape) == "square"
 end
 
-local function keys()
-	local out = {}
-	for _, key in ipairs(ns.Buttons.keyFrames) do out[key.key] = true end
+-- Whether this layout has the button: page and spell buttons depend on it.
+function Grid.Present(id)
+	local i = id:match("^s(%d+)$")
 
-	return out
+	return not i or tonumber(i) <= Grid.PerPage()
 end
 
-local function forms()
-	local n = #ns.Buttons.stanceForms()
+-- Copies of the places in use.
+local function reserved(grid)
+	local set = {}
+	for id, p in pairs(grid.items) do if not grid.hidden[id] and Grid.Present(id) then set[id] = { unpack(p) } end end
 
-	return n >= 2 and n or 0
+	return set
 end
-
-local PET_CLASS = { HUNTER = true, WARLOCK = true }
-
--- Whether this character has the button at all. "loose": it can still show (a pet for a class without one), but reserves no place.
-local function present(id, have, n)
-	if APP_KEY[id] then return have[APP_KEY[id]] end
-	if id == "page" then return Grid.Pages() > 1 end
-	if id == "pet" then return PET_CLASS[select(2, UnitClass("player"))] or "loose" end
-	local kind, i = id:match("^(%a+)(%d+)$")
-	if kind == "s" then return tonumber(i) <= Grid.PerPage() end
-	if kind == "st" then return tonumber(i) <= n end
-
-	return true
-end
-
--- The player frame and the minimap, in pixels.
-local function keepOff(k)
-	local ok, rects = pcall(function() return ns.HudRects and ns.HudRects() end)
-	local out = {}
-	for _, name in ipairs({ "player", "minimap" }) do
-		local r = ok and rects and rects[name]
-		if r and r.l then out[#out + 1] = { r.l / k, r.t / k, r.r / k, r.b / k } end
-	end
-
-	return out
-end
-Grid.KeepOff = keepOff
-
--- Copies of the places this character uses now, and those that can show but reserve nothing.
-local function split(grid)
-	local have, n, set, loose = keys(), forms(), {}, {}
-	for id, p in pairs(grid.items) do
-		local is = not grid.hidden[id] and present(id, have, n)
-		if is == "loose" then loose[id] = p elseif is then set[id] = { unpack(p) } end
-	end
-
-	return set, loose
-end
-Grid.Reserved = split
+Grid.Reserved = reserved
 
 -- What is on the screen now: { m, k, set = { id = place } }. Worked out from the saved places without changing them, so another
--- screen and back gives the first arrangement again.
+-- screen and back gives the first arrangement again. A control that stays put and now lies on a button does not move it.
 local live, liveKey, busy
-local function key(grid, n)
-	local w, h = ns.Screen()
-
-	return table.concat({ tostring(grid), grid.rev or 0, w, h, ns.Dp(1), ns.Cutout(), n, #ns.Buttons.keyFrames }, " ")
-end
-
 function Grid.Live()
 	local grid = Grid.Data()
 	if not grid then return nil end
 
-	local n = forms()
-	local now = key(grid, n)
+	local w, h = ns.Screen()
+	local _, high = GetPhysicalScreenSize()
+	local now = table.concat({ tostring(grid), grid.rev or 0, w, h, high, ns.Dp(1), ns.Cutout() }, " ")
 	if live and liveKey == now then return live end
 
-	local spec, k = screen()
-	spec.cell, spec.split = grid.cell, grid.split
-	local m = Grid.Metrics(spec)
-	-- More stances than the layout has places for: beside the last one.
-	for i = 1, n do
-		grid.items["st" .. i] = grid.items["st" .. i] or { "R", "B", 7 * UNIT * grid.split, 0, UNIT * grid.split, UNIT * grid.split }
-	end
-	local set, loose = split(grid)
+	local m, k = here(grid.cell)
+	local set = reserved(grid)
 	-- The HUD's places ask for the grid's (GridSpot, GridBetween); the two that are needed here do not depend on them.
 	busy = true
-	local keep = keepOff(k)
+	local keep = Grid.Keep()
 	busy = false
 	local lost = Grid.Settle(set, m, keep)
-	live, liveKey = { m = m, k = k, set = set, loose = loose, lost = lost }, now
+	live, liveKey = { m = m, k = k, set = set, lost = lost }, now
 
 	return live
 end
@@ -423,11 +432,10 @@ end
 -- The nearest free box of a normal button's size around cell a, or beside interact. nil when that size has no room.
 function Grid.Free(a)
 	local now = Grid.Live()
-	local n, main = UNIT * now.m.split, now.set.main and Grid.Abs(now.set.main, now.m)
+	local n, main = UNIT, now.set.main and Grid.Abs(now.set.main, now.m)
 	local x, y = a and a.c + 0.5 or main and main.c + main.w / 2 or now.m.cols, a and a.r + 0.5 or main and main.r + main.h / 2 or now.m.rows
-	local box = Grid.Nearest(now.set, { c = x - n / 2, r = y - n / 2, w = n, h = n }, now.m, nil, Grid.KeepOff(now.k))
 
-	return box and box.w == n and box or nil
+	return Grid.Nearest(now.set, { c = x - n / 2, r = y - n / 2, w = n, h = n }, now.m, nil, Grid.Keep(), n)
 end
 
 -- The cell at a point, and a normal button's side (UIParent units).
@@ -436,10 +444,7 @@ function Grid.CellAt(x, y)
 	return { c = math.floor((x / k - m.x) / m.cell), r = math.floor((y / k - m.y) / m.cell), w = 1, h = 1 }
 end
 
-function Grid.NormalSize() return UNIT * Grid.Live().m.split * Grid.Live().m.cell * Grid.Live().k end
-
--- Whether this character can have the button now.
-function Grid.Present(id) return present(id, keys(), forms()) and true or false end
+function Grid.NormalSize() return UNIT * Grid.Live().m.cell * Grid.Live().k end
 
 -- dp drawn less on every side for the gap; the touch area stays the whole place.
 local function padOf(grid, w, h) return math.min(ns.Dp(grid.gap or 0) / 2, math.min(w, h) * 0.2) end
@@ -447,14 +452,14 @@ local function padOf(grid, w, h) return math.min(ns.Dp(grid.gap or 0) / 2, math.
 -- Where a button is: { l, t, w, h } its touch place and d its drawn size (UIParent units), shown, target (only with a target), square.
 function Grid.At(id)
 	local grid, now = Grid.Data(), Grid.Live()
-	local p = now.set[id] or now.loose[id]
+	local p = now.set[id]
 	if not p then return { shown = false, l = 0, t = 0, w = 1, h = 1, d = 1 } end
 
 	local l, t, w, h = Grid.Pixels(Grid.Abs(p, now.m), now.m)
 	local k = now.k
 	l, t, w, h = l * k, t * k, w * k, h * k
 
-	return { shown = true, l = l, t = t, w = w, h = h, d = math.min(w, h) - 2 * padOf(grid, w, h), target = Grid.CanTarget(id) and grid.targetOnly[id], square = Grid.Square(id) }
+	return { shown = true, l = l, t = t, w = w, h = h, d = math.min(w, h) - 2 * padOf(grid, w, h), target = grid.targetOnly[id], square = Grid.Square(id) }
 end
 
 -- An element's or item's spot on the grid; nil while the wheel is active, and then everything goes on as without the grid.
@@ -504,20 +509,23 @@ function ns.GridLeave(frame, driven)
 end
 
 -- The rectangle of the active block of buttons at the bottom right (left, top, right, bottom in UIParent units from the top left):
--- windows, chat and the menu strip keep clear of it. On the grid only what stands in the right half, below the top quarter.
+-- windows, chat and the menu strip keep clear of it. On the grid what stands in the right half, below the top quarter, with the controls
+-- there that are not the grid's.
 function Grid.BlockRect()
 	if not Grid.On() then return ns.Rect("wheel") end
 
-	local now, L, T, R, B = Grid.Live(), nil, nil, nil, nil
-	local m, k = now.m, now.k
-	for _, p in pairs(now.set) do
-		local a = Grid.Abs(p, m)
-		if a.c + a.w / 2 >= m.cols / 2 and a.r + a.h / 2 >= m.rows / 4 then
-			local l, t, w, h = Grid.Pixels(a, m)
-			L, T, R, B = math.min(L or l, l), math.min(T or t, t), math.max(R or 0, l + w), math.max(B or 0, t + h)
-		end
+	local now, W, H, L, T, R, B = Grid.Live(), ns.Screen()
+	local k = now.k
+	local function add(l, t, r, b)
+		if l + r >= W and t + b >= H / 2 then L, T, R, B = math.min(L or l, l), math.min(T or t, t), math.max(R or 0, r), math.max(B or 0, b) end
 	end
-	if L then return L * k, T * k, R * k, B * k end
+	for _, p in pairs(now.set) do
+		local l, t, w, h = Grid.Pixels(Grid.Abs(p, now.m), now.m)
+		add(l * k, t * k, (l + w) * k, (t + h) * k)
+	end
+	for _, f in ipairs(fixed()) do add(f[2], f[3], f[4], f[5]) end
+
+	return L, T, R, B
 end
 
 -- The same for TouchCore, Windows and Hud: nothing on the wheel, and without a block the bottom right corner.
@@ -530,16 +538,19 @@ function ns.GridArea()
 	return w, h, w, h
 end
 
--- The widest free strip between the buttons at that height (UIParent units): its left and right edge. nil on the wheel.
-function ns.GridBetween(top, bottom)
+-- The widest free strip at that height, right of from (UIParent units): its left and right edge. nil on the wheel. The stick's zone is
+-- free: the chat lies in it on the wheel too.
+function ns.GridBetween(top, bottom, from)
 	if busy or not Grid.On() then return nil end
 
 	local now, screenW = Grid.Live(), (ns.Screen())
-	local taken, free, left, right = { { screenW, screenW } }, ns.Cutout(), 0, 0
+	local taken, free, left, right = { { screenW, screenW } }, from, from, from
+	local function add(l, t, r, b) if t < bottom and b > top then taken[#taken + 1] = { l, r } end end
 	for _, p in pairs(now.set) do
 		local l, t, w, h = Grid.Pixels(Grid.Abs(p, now.m), now.m)
-		if t * now.k < bottom and (t + h) * now.k > top then taken[#taken + 1] = { l * now.k, (l + w) * now.k } end
+		add(l * now.k, t * now.k, (l + w) * now.k, (t + h) * now.k)
 	end
+	for _, f in ipairs(fixed()) do if f[1] ~= "key:STICK" then add(f[2], f[3], f[4], f[5]) end end
 	table.sort(taken, function(a, b) return a[1] < b[1] end)
 	for _, s in ipairs(taken) do
 		if s[1] - free > right - left then left, right = free, s[1] end
@@ -547,79 +558,4 @@ function ns.GridBetween(top, bottom)
 	end
 
 	return left, right
-end
-
--- Shift, Ctrl and Alt while a window is open: in a column at the left edge, where the wheel has them (id -> left, top, side in
--- UIParent units). Windows start to its right.
-local MODIFIERS = { "shift", "ctrl", "alt" }
-local function latchColumn()
-	local l, t, w, h = ns.Buttons.latchBox()
-	local out = {}
-	for i, id in ipairs(l and MODIFIERS or {}) do
-		if Grid.Live().set[id] then out[id] = { l, t + (i - 1) * (h - w) / 2, w } end
-	end
-
-	return out
-end
-
--- Left and right edge of that column; nil without one.
-function ns.GridLatch()
-	local _, at = next(latchColumn())
-	if at then return at[1], at[1] + at[3] end
-end
-
--- For the app: its controls' places, one table with and one without an open window. Made when a grid is applied, out of combat, and
--- never while the editor is open. A window can open in combat too: only the app's own drawing moves then. The app asks ten times a
--- second, so the same table comes back until something changes.
-local published, stamp = nil, 0
-local sheet, covered = false, false
-ns.Listen("FWT_SHEET", function(open) sheet = not not open end)
-
-local function windowOpen()
-	local book, hub = ns.Book, ns.Hub
-
-	return sheet or book and book.IsOpen and book.IsOpen() or hub and hub.IsOpen and hub.IsOpen() or false
-end
-
-local function editorOpen() return ns.EditMode and ns.EditMode.IsOpen() end
-
--- Every control the app has; one the player removed, or that has no room, is hidden.
-local function appItems(column)
-	local grid, now, have, items = Grid.Data(), Grid.Live(), keys(), {}
-	local m, W, H = now.m, ns.Screen()
-	for _, id in ipairs(APP_ITEMS) do
-		local p, at = now.set[id], column[id]
-		local l, t, w, h = Grid.Pixels(Grid.Abs(p or grid.items[id], m), m)
-		local item = { id = id, x = l / m.w, y = t / m.h, w = w / m.w, h = h / m.h, square = Grid.Square(id) or nil, hidden = not p or nil }
-		if at then item.x, item.y, item.w, item.h = at[1] / W, at[2] / H, at[3] / W, at[3] / H end
-		if have[APP_KEY[id]] then items[#items + 1] = item end
-	end
-
-	return items
-end
-
-local function stamped(open)
-	covered, stamp = open, stamp + 1
-	published[open].stamp = stamp
-end
-
-function Grid.Publish()
-	if editorOpen() then return end
-	if not Grid.On() then
-		published = nil
-		return
-	end
-
-	local gap, opacity = Grid.Data().gap, Grid.Data().opacity
-	published = { [false] = { gap = gap, opacity = opacity, items = appItems({}) }, [true] = { gap = gap, opacity = opacity, items = appItems(latchColumn()) } }
-	stamped(windowOpen())
-end
-
-function Grid.AppPlaces()
-	if not published then return nil end
-
-	local open = windowOpen()
-	if open ~= covered and not editorOpen() then stamped(open) end
-
-	return published[covered]
 end

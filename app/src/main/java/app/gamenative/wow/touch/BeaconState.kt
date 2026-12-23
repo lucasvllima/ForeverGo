@@ -57,24 +57,17 @@ object BeaconCodec {
     }
 }
 
-/**
- * Shared v2 rect: keyboard focus takes precedence over the live Use button. [grid]: the addon's grid is active, not the wheel.
- * [places] comes along only while the addon sends it (and unusable places read as null).
- */
-data class BeaconUi(val movie: Boolean, val edit: Box?, val use: Box? = null, val grid: Boolean = false, val places: GridLayout? = null) {
+/** Shared v2 rect: keyboard focus takes precedence over the live Use button. */
+data class BeaconUi(val movie: Boolean, val edit: Box?, val use: Box? = null) {
     data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
     companion object {
-        private const val PLACES_AT = 9
-
         fun of(bytes: ByteArray): BeaconUi {
             fun u16(at: Int) = ((bytes[at].toInt() and 255) shl 8 or (bytes[at + 1].toInt() and 255)) / 65535f
             val flags = bytes[0].toInt()
             val rect = if (flags and 6 != 0) Box(u16(1), u16(3), u16(5), u16(7)) else null
             val use = rect?.takeIf { flags and 6 == 4 && it.left < it.right && it.top < it.bottom }
-            val grid = flags and 8 != 0
-            val places = if (grid && bytes.size > PLACES_AT) GridLayout.of(bytes.copyOfRange(PLACES_AT, bytes.size)) else null
-            return BeaconUi(flags and 1 != 0, if (flags and 2 != 0) rect else null, use, grid, places)
+            return BeaconUi(flags and 1 != 0, if (flags and 2 != 0) rect else null, use)
         }
     }
 }

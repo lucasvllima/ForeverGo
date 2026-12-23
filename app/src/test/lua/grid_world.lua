@@ -376,6 +376,7 @@ function CreateFrame(kind, name, parent, template)
 	return newFrame(kind, name, parent, template)
 end
 function InCombatLockdown() return world.combat end
+function GetPhysicalScreenSize() return world.pixels[1], world.pixels[2] end
 function print(...) world.prints[#world.prints + 1] = table.concat({ ... }, " ") end
 function hooksecurefunc(t, key, fn)
 	if type(t) == "string" then t, key, fn = _G, t, key end
@@ -452,6 +453,8 @@ function world.boot(spec)
 	envs, world.prints, world.blocked, world.combat = {}, {}, {}, false
 	world.forms = spec.forms or 0
 	local screen = spec.screen or { w = 3120, h = 1440, density = 3.75, cutout = 0 }
+	-- pixels: the game's picture, when it draws fewer than the screen has.
+	world.pixels = spec.pixels or { screen.w, screen.h }
 	H = 768
 	W = H * screen.w / screen.h
 	UIParent = newFrame("Frame", "UIParent")

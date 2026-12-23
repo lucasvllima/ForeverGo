@@ -3,7 +3,6 @@ package app.gamenative.wow.touch
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -11,10 +10,10 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * One key button (Jump / Use / Chat), round or, on the grid, square. Rim only: the addon draws the Blizzard icon under it.
+ * One round key button (Jump / Use / Chat). Rim only: the addon draws the Blizzard icon under it.
  * Everything fires on down. Jump then holds its key until the finger lifts, to keep swimming or flying up; the others tap theirs.
  */
-class KeyButtonsView(context: Context, private val sink: TouchSink, private val button: KeyButton, scale: Float = 1f) : View(context), GridControl {
+class KeyButtonsView(context: Context, private val sink: TouchSink, private val button: KeyButton, scale: Float = 1f) : View(context) {
     private val density = resources.displayMetrics.density * scale
     private val radius = TouchSpec.KEY_BTN_R_DP * density
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = TouchSpec.RIM_DP * density; color = TouchSpec.GOLD_RIM }
@@ -23,9 +22,6 @@ class KeyButtonsView(context: Context, private val sink: TouchSink, private val 
         color = TouchSpec.GOLD_TEXT; textAlign = Paint.Align.CENTER; textSize = 11f * density; typeface = Typeface.DEFAULT_BOLD
         setShadowLayer(1.5f * density, 0f, 0f, 0xFF000000.toInt())
     }
-    private val face = RectF()
-    override var look: GridLook? = null
-        set(value) { field = value; alpha = value?.alpha ?: 1f; invalidate() }
     private var pressed = false
     private var held = false
     private var downAt = 0L
@@ -69,11 +65,8 @@ class KeyButtonsView(context: Context, private val sink: TouchSink, private val 
         if (button == KeyButton.USE || TouchSession.beacon != null) return
         val (cx, cy) = width / 2f to height / 2f
         val r = radius * (if (pressed) 0.94f else 1f) - ring.strokeWidth
-        look?.face(width, height, face) ?: face.set(cx - r, cy - r, cx + r, cy + r)
-        val square = look?.square == true
-        if (look != null) face.inset(ring.strokeWidth, ring.strokeWidth)
-        if (pressed) canvas.drawFace(face, square, glow)
-        canvas.drawFace(face, square, ring)
+        if (pressed) canvas.drawCircle(cx, cy, r, glow)
+        canvas.drawCircle(cx, cy, r, ring)
         canvas.drawText(when (button) { KeyButton.JUMP -> "Jump"; KeyButton.CHAT -> "Chat"; else -> "Use" }, cx, cy - (text.descent() + text.ascent()) / 2, text)
     }
 

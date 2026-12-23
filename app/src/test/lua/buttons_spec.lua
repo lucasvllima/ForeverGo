@@ -569,28 +569,6 @@ saveLatch({ point = "BOTTOMLEFT", x = 3, y = 8 }) reload()
 latchAt(ns.Dp(36), ns.Dp(66), "hidden at launch, shown since")
 ns.app.keysStamp = 99 reload()
 latchAt(nil, nil, "the app applied the save: its own rect counts again")
-ns.db.keys = nil reload()
-
--- The grid's copy of that box (latchBox) is where the app draws the keys on the wheel: shifted off the cutout only at the default place.
-local latchKey
-for _, key in ipairs(api.keyFrames) do if key.key == "LATCH" then latchKey = key end end
-local home = latchKey.app
-local function boxAt(l, bottom, side, label)
-	local a, t, w, h = api.latchBox()
-	near(a, l, label) near(t + h, 768 - bottom, label .. " bottom") near(w, side, label .. " width")
-end
-boxAt(ns.Dp(36), ns.Dp(8), ns.Dp(30), "default place, switched off: off the cutout")
-latchKey.app = { point = "BOTTOMLEFT", x = 3, y = 37, scale = 1, visible = true }
-boxAt(ns.Dp(3), ns.Dp(37), ns.Dp(30), "moved before the launch, switched off: over the cutout")
-atLaunch = { 9, 39 }
-local l, t, w, h = api.latchBox()
-assert(l == 9 and t == 500 and w == 30 and h == 200, "the app's own rect as it is")
-latchKey.app = home
-saveLatch({ point = "BOTTOMLEFT", x = 3, y = 40 }) reload()
-boxAt(ns.Dp(3), ns.Dp(40), ns.Dp(30), "moved up since the launch: over the cutout")
-saveLatch({ point = "BOTTOMLEFT", x = 3, y = 8, scale = 2 }) reload()
-boxAt(ns.Dp(36), ns.Dp(8), ns.Dp(60), "only resized: still off the cutout")
-atLaunch = nil
 ns.db.keys, ns.app.keysStamp, ns.Cutout = nil, 6, cutout
 -- Edit Mode Save hands the linked place to onSave: the app receives a screen place.
 jumpDef.onSave({ link = "wheel", x = -98.5, y = -62, scale = 1, visible = true })

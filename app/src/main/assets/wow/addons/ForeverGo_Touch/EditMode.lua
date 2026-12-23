@@ -39,7 +39,7 @@ local SELECTION_LAYOUT = {
 -- Colours from the spec (part 3.1): minor / every 4th / centre.
 local LINE_MINOR, LINE_MAJOR, LINE_CENTER = { 1, 1, 1, 0.07 }, { 1, 1, 1, 0.14 }, { 0.29, 0.64, 1, 0.45 }
 
-local S = { undo = {}, movers = {}, lines = {} }
+local S = { undo = {}, movers = {}, lines = {}, boxes = {} }
 local ui
 
 -- The button grid's own view of this editor (GridEdit.lua) while the grid is active; nil with the wheel.
@@ -397,16 +397,15 @@ local function newMover(def)
 	return m
 end
 
+-- The grid's own buttons are moved in its view; the rest that this character has as on the wheel.
+local function onGrid(id) return gridView() ~= nil and (ns.Grid.Has(id) or not ns.Grid.Used(id)) end
+
 function EM.RefreshAll()
 	if not S.open then return end
-	if gridView() then
-		for _, m in pairs(S.movers) do m:Hide() end
-		return
-	end
 
 	for _, def in ipairs(ns.Elements()) do
 		local m = S.movers[def.id]
-		if shownInEdit(def) then
+		if shownInEdit(def) and not onGrid(def.id) then
 			if not m then
 				m = newMover(def)
 				S.movers[def.id] = m
@@ -433,6 +432,7 @@ end
 
 function EM.Select(id)
 	S.selected = id
+	if gridView() then gridView().Clear() end
 	restack()
 	if id ~= (ui.box.def and ui.box.def.id) then ui.box:Hide() end
 	notify()
@@ -697,8 +697,17 @@ function EM.LayoutGrid()
 		placeLine(acquire(used), color, vertical, offset, thick)
 	end
 
+	local boxes = gridView() and gridView().Lines() or {}
+	for i, box in ipairs(boxes) do
+		local line = S.boxes[i] or ui.grid:CreateTexture(nil, "ARTWORK")
+		S.boxes[i] = line
+		line:SetColorTexture(unpack(box.color))
+		line:SetSize(box.w, box.h)
+		line:SetPoint("TOPLEFT", box.l, -box.t)
+		line:Show()
+	end
+	for i = #boxes + 1, #S.boxes do S.boxes[i]:Hide() end
 	if gridView() then
-		for _, line in ipairs(gridView().Lines()) do add(line.color, line.vertical, line.at, 1) end
 		W, H = 0, 0
 	else
 		add(LINE_CENTER, true, 0, 1.5)
@@ -717,19 +726,22 @@ function EM.LayoutGrid()
 	for i = used + 1, #S.lines do S.lines[i]:Hide() end
 end
 
+function EM.Nudge(step)
+	local id = S.selected
+	local l, t = elementRect(defOf(id))
+	push(id, "nudge")
+	EM.MoveTo(id, l + step[1], t + step[2])
+end
+
 local function onKey(bar, key)
 	local handled = true
-	local id = S.selected
 	local step = (key == "LEFT" and { -1, 0 }) or (key == "RIGHT" and { 1, 0 }) or (key == "UP" and { 0, -1 }) or (key == "DOWN" and { 0, 1 })
 	if key == "ESCAPE" then
 		if S.selected then EM.Deselect() else EM.Exit() end
 	elseif key == "Z" and IsControlKeyDown() then
 		EM.Undo()
-	elseif step and id then
-		local def = defOf(id)
-		local l, t = elementRect(def)
-		push(id, "nudge")
-		EM.MoveTo(id, l + step[1], t + step[2])
+	elseif step and S.selected then
+		EM.Nudge(step)
 	else
 		handled = false
 	end
@@ -956,15 +968,15 @@ function EM.Save()
 	local moved = handOff()
 	dropDraft()
 	writeIndex()
-	-- The grid's view closes: its places reach the app at once, without a reload.
+	-- The grid's view closes.
 	if grid then
 		S.snapshot = nil
 		close()
-		return leave(S.back)
+		leave(S.back)
+	else
+		begin()
+		notify()
 	end
-
-	begin()
-	notify()
 	-- The app reads the keys from SavedVariables, which the client writes only on a reload or logout.
 	if #moved > 0 then ns.Confirm(EM.ReloadText(moved), ReloadUI, RELOADUI or "Reload UI", CANCEL) end
 end
@@ -1018,7 +1030,7 @@ ns.Listen("PLAYER_REGEN_ENABLED", function()
 end)
 
 ns.Listen("FWT_LAYOUT", function(id)
-	if not S.open or S.press or gridView() then return end
+	if not S.open or S.press or onGrid(id) then return end
 
 	-- Quick buttons come and go outside Edit Mode too (a spell dropped on the screen, the Buttons page).
 	local def = defOf(id)
