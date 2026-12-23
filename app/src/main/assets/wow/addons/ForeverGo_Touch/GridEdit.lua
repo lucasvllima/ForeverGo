@@ -17,6 +17,7 @@ local SIZE_MIN, SIZE_MAX, SIZE_STEP = 75, 125, 5
 local FLASH = 0.7
 local LINE, SQUARE = { 1, 1, 1, 0.13 }, { 1, 1, 1, 0.4 }
 local NAMES = { main = "Interact", bags = "Bags", enemy = "Target enemy", friend = "Target friend", clear = "Clear target", page = "Pages" }
+local PIN = [[Interface\AddOns\ForeverGo\Art\pin]]
 local FULL = "Every spell button is in use. Remove one in Edit Mode first."
 
 local ui
@@ -109,7 +110,7 @@ function GE.Pages(n)
 		end
 		if was == 1 and not grid.hidden.page then bring("page") end
 		for i = 1, Grid.BUTTONS do
-			for page = was + 1, n do if grid.hidden["s" .. i] and Bar.Entry(Bar.PageSet(page), i) then bring("s" .. i) end end
+			for page = was + 1, n do if grid.hidden["s" .. i] and Bar.Kept(Bar.PageSet(page), i) then bring("s" .. i) end end
 		end
 	end)
 end
@@ -155,9 +156,22 @@ end
 
 local function spellIndex(id) return tonumber(id:match("^s(%d+)$")) end
 
--- A spell button with a spell on another page can not go: that spell would be gone from the screen.
+-- The spell it shows now for every page and stance, or back to one for each.
+function GE.Sticky()
+	local id = P.sel
+	local i = spellIndex(id)
+	local home = not Bar.Home(i) and Bar.Here(i) or nil
+	if home or Bar.Home(i) then
+		edit(function(grid)
+			grid.sticky = grid.sticky or {}
+			grid.sticky[id] = home
+		end)
+	end
+end
+
+-- A spell button with a spell on another page can not go: that spell would be gone from the screen. A sticky one holds back this page's too.
 local function usedElsewhere(i)
-	for page = 1, Grid.Pages() do if page ~= Bar.page and Bar.Entry(Bar.PageSet(page), i) then return true end end
+	for page = 1, Grid.Pages() do if (page ~= Bar.page or Bar.Home(i)) and Bar.Kept(Bar.PageSet(page), i) then return true end end
 	return false
 end
 
@@ -177,7 +191,10 @@ function GE.Remove()
 	if i and Bar.Entry(set, i) then return edit(function() Bar.SetEntry(set, i, nil) end) end
 	if q then return edit(function() ns.RemoveQuick(tonumber(q)) end) end
 
-	edit(function(grid) grid.hidden[id] = true end)
+	edit(function(grid)
+		grid.hidden[id] = true
+		if grid.sticky then grid.sticky[id] = nil end
+	end)
 end
 
 -- A spell in a free place (a box of cells), on the page that shows: one of the spare buttons goes there. nil when all are in use.
@@ -233,6 +250,41 @@ local function markSelected()
 
 	local s, k = Grid.At(P.sel), Grid.Live().k
 	mark(1, s.l, s.t, s.w + k, s.h + k, false, 0)
+end
+
+-- A small round mark in a corner of a button.
+local function badge(list, n, parent, id, corner, inset)
+	local b, s = list[n], Grid.At(id)
+	if not b then
+		b = CreateFrame("Frame", nil, parent)
+		b.edge, b.fill = disc(b, "BACKGROUND", GOLD), disc(b, "BORDER", FILL)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b:SetSize(ns.Dp(14), ns.Dp(14))
+		b.edge:SetAllPoints()
+		for t, d in pairs({ [b.fill] = RIM, [b.icon] = inset }) do t:SetPoint("TOPLEFT", ns.Dp(d), -ns.Dp(d)) t:SetPoint("BOTTOMRIGHT", -ns.Dp(d), ns.Dp(d)) end
+		list[n] = b
+	end
+	b:ClearAllPoints()
+	b:SetPoint(corner, UIParent, "TOPLEFT", corner == "TOPLEFT" and s.l or s.l + s.w, -s.t)
+	b:Show()
+	return b
+end
+
+-- A pin on every spell that stays on a page turn: sticky and quick buttons. While editing over the boxes, else under open windows.
+local function paintPins(on)
+	local n = 0
+	ui.pinned:SetFrameStrata(P.open and "HIGH" or "MEDIUM")
+	ui.pinned:SetFrameLevel(P.open and 21 or 35)
+	for id in pairs(on and Grid.Turns() and Grid.Live().set or {}) do
+		local kind, i = id:match("^([sq])(%d+)$")
+		if kind == "q" or kind and Bar.Home(i) then
+			n = n + 1
+			local b = badge(ui.pins, n, ui.pinned, id, "TOPLEFT", 2.5)
+			b.icon:SetTexture(PIN)
+			b.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+		end
+	end
+	for i = n + 1, #ui.pins do ui.pins[i]:Hide() end
 end
 
 -- The buttons in the way light up red for a moment, or the place itself (box) when something else is there.
@@ -496,6 +548,7 @@ function GE.SyncField()
 	ui.field:EnableMouse(P.hold)
 	if on then drawLines() elseif not P.open then clearMarks() end
 	ui.field:SetShown(on)
+	paintPins(on)
 end
 
 -- What the game's cursor or the book holds for a button. An item no button could use keeps the client's own drop on the world.
@@ -574,7 +627,7 @@ end
 -- The grid's own parts of the row.
 local function buildTool()
 	local row = B.row
-	local tool = { shape = look.shapes(row, GE.Shape), target = newButton(row, "Target only", GE.Target), change = newButton(row, "Change", function() GE.OpenChange(P.sel) end) }
+	local tool = { shape = look.shapes(row, GE.Shape), target = newButton(row, "Target only", GE.Target), sticky = newButton(row, "Sticky", GE.Sticky), change = newButton(row, "Change", function() GE.OpenChange(P.sel) end) }
 	for _, it in pairs(tool) do it:Hide() end
 	return tool
 end
@@ -582,7 +635,7 @@ end
 function GE.Build()
 	if ui then return end
 
-	ui = { marks = {}, badges = {}, lines = {} }
+	ui = { marks = {}, badges = {}, pins = {}, lines = {} }
 	-- The lines, over the world and under everything else.
 	local field = CreateFrame("Frame", "ForeverywhereTouchGridLines", UIParent)
 	ui.field = field
@@ -601,6 +654,9 @@ function GE.Build()
 	ui.over:SetFrameStrata("HIGH")
 	ui.over:SetFrameLevel(30)
 	ui.over:EnableMouse(false)
+	ui.pinned = CreateFrame("Frame", nil, UIParent)
+	ui.pinned:SetAllPoints(UIParent)
+	ui.pinned:EnableMouse(false)
 	ui.ghost = CreateFrame("Frame", nil, ui.over)
 	ui.ghost:SetFrameLevel(40)
 	ui.ghost.icon = Slot.Skin(ui.ghost).icon
@@ -670,8 +726,12 @@ local function paintTool()
 	local id, t = P.sel, ui.tool
 	if not id then return not EM.Selected() and B.HideRow() end
 
-	local p, square, parts = Grid.Live().set[id], Grid.Square(id), { t.shape, t.target }
-	if hasSpell(id) or spellIndex(id) then parts[#parts + 1] = WIDE parts[#parts + 1] = t.change end
+	local p, square, parts, i = Grid.Live().set[id], Grid.Square(id), { t.shape, t.target }, spellIndex(id)
+	if i and Grid.Turns() then
+		parts[#parts + 1] = t.sticky
+		t.sticky:Set(Bar.Home(i) ~= nil, (Bar.Home(i) or Bar.Here(i)) ~= nil)
+	end
+	if hasSpell(id) or i then parts[#parts + 1] = WIDE parts[#parts + 1] = t.change end
 	parts[#parts + 1] = B.row.remove
 	t.shape:Light(square and 2 or 1)
 	t.target:Set(Grid.Data().targetOnly[id])
@@ -686,20 +746,8 @@ local function paintBadges()
 	for id in pairs(Grid.Live().set) do
 		if grid.targetOnly[id] then
 			n = n + 1
-			local b, s = ui.badges[n], Grid.At(id)
-			if not b then
-				b = CreateFrame("Frame", nil, ui.layer)
-				b.edge, b.fill = disc(b, "BACKGROUND", GOLD), disc(b, "BORDER", FILL)
-				b.icon = b:CreateTexture(nil, "ARTWORK")
-				b:SetSize(ns.Dp(14), ns.Dp(14))
-				b.edge:SetAllPoints()
-				for t, d in pairs({ [b.fill] = RIM, [b.icon] = -1 }) do t:SetPoint("TOPLEFT", ns.Dp(d), -ns.Dp(d)) t:SetPoint("BOTTOMRIGHT", -ns.Dp(d), ns.Dp(d)) end
-				ui.badges[n] = b
-			end
+			local b = badge(ui.badges, n, ui.layer, id, "TOPRIGHT", -1)
 			if icon:GetAtlas() then b.icon:SetAtlas(icon:GetAtlas()) else b.icon:SetTexture(icon:GetTexture()) end
-			b:ClearAllPoints()
-			b:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", s.l + s.w, -s.t)
-			b:Show()
 		end
 	end
 	for i = n + 1, #ui.badges do ui.badges[i]:Hide() end

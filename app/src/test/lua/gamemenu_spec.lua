@@ -298,7 +298,7 @@ do
 	for _, b in pairs(ns.Buttons.railEntries) do rows[#rows + 1] = b end
 	table.sort(rows, function(a, b) return a.point[5] > b.point[5] end)
 	for i, b in ipairs(rows) do names[i] = b.name end
-	eq(table.concat(names, ", "), "Game Menu, ForeverGo, Character, Spellbook, Professions, Talents, World Map, Quest Log, Social, Group Finder, Collections")
+	eq(table.concat(names, ", "), "Game Menu, ForeverGo, Quick Options, Character, Spellbook, Professions, Talents, World Map, Quest Log, Social, Group Finder, Collections")
 end
 
 print("gamemenu_spec ok")

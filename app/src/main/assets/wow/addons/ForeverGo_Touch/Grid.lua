@@ -170,7 +170,7 @@ end
 
 -- State ------------------------------------------------------------------------------------------------------------------------
 -- ns.char.grid = { v, rev, from, pages, cell, shape, gap, opacity, items = { id = place }, hidden = { id = true },
--- targetOnly = { id = true }, sets (GridButtons.lua), quick = { [i] = entry } }. rev counts the changes.
+-- targetOnly = { id = true }, sticky = { id = set } or nil, sets (GridButtons.lua), quick = { [i] = entry } }. rev counts the changes.
 
 function Grid.Data()
 	local grid = ns.char and ns.char.grid
@@ -186,6 +186,9 @@ function Grid.Changed()
 end
 
 function Grid.Pages() return (Grid.Data() or {}).pages or 1 end
+
+-- Whether a spell button can change its spell by itself: with a page, or with a stance. Paladin auras count as forms but have no bar.
+function Grid.Turns() return Grid.Pages() > 1 or select(2, UnitClass("player")) ~= "PALADIN" and #ns.Buttons.stanceForms() > 0 end
 
 -- The lattice at a cell size (dp), and UIParent units per pixel. A pixel is one of the picture the game draws, which on a phone has
 -- fewer of them than the screen: only on those a line is sharp.

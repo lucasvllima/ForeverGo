@@ -244,7 +244,7 @@ local function boxBytes(box, insets)
 	return out
 end
 
--- Taps on the hub's Quick Options since this UI load, 1 to 255 and round again; 0 is none yet. A count stays on screen until the
+-- Taps on the gear column's Quick Options since this UI load, 1 to 255 and round again; 0 is none yet. A count stays on screen until the
 -- next tap, so a skipped or torn frame loses none. The app opens its Quick Menu only when it sees the count go up by one.
 local menuTaps = 0
 

@@ -5,6 +5,8 @@ if not (ns and ns.app and ns.Wheel) then return end
 -- The spells are the grid's own (ns.char.grid.sets, 12 to a set). Buttons 1-12 of page 1 follow the stance or form, so theirs is one of
 -- sets 1-10, as on the wheel; SETS names all the others. A Bar "set" (what the wheel's Ap is to the spellbook) is page * 100 + the first
 -- of the page's sets, because main bar page 5 is also a set of page 2.
+-- A sticky button has one stored set (its home, where it was when it became sticky) for every page and stance. What its other sets hold stays
+-- there for when it pages again. A vehicle or possessed creature still takes buttons 1-12 of page 1: its abilities have no other place.
 local Wheel, Grid = ns.Wheel, ns.Grid
 local BUTTONS, DOZEN, OWN_SETS, KEYS = Grid.BUTTONS, 12, 10, { "type", "spell", "item", "macro" }
 local SETS = { { nil, 6, 21 }, { 5, 3, 22 }, { 23, 24, 25 }, { 26, 27, 28 } }
@@ -28,7 +30,8 @@ for dozen = 1, 3 do
 
 	if page == 0 then ap = self:GetAttribute("set" .. view .. "-" .. dozen) elseif ap > %d then own = false end
 	for i = 1, %d do
-		local b, key, kind = self:GetFrameRef("b" .. ((dozen - 1) * %d + i)), "s" .. ap .. "-" .. i .. "-", "action"
+		local at = (dozen - 1) * %d + i
+		local b, key, kind = self:GetFrameRef("b" .. at), "s" .. (self:GetAttribute("home" .. at) or ap) .. "-" .. i .. "-", "action"
 		if own then
 			kind = self:GetAttribute(key .. "type")
 			b:SetAttribute("action", nil)
@@ -164,13 +167,23 @@ end
 
 local function sets() return Grid.Data() and Grid.Data().sets or {} end
 
--- The stored set and number behind a Bar set and button. Page 1 has a set for each stance.
-local function real(set, i)
+-- The stored set and number behind a Bar set and a paging button. Page 1 has a set for each stance.
+local function paged(set, i)
 	if not (set and i) or i < 1 or i > BUTTONS then return nil end
 	local page, dozen, s = math.floor(set / 100), math.ceil(i / DOZEN), set % 100
 	if dozen > 1 then s = SETS[page][dozen] elseif page == 1 and (s < 1 or s > OWN_SETS) then return nil end
 
 	return s, (i - 1) % DOZEN + 1
+end
+
+-- A sticky button's stored set; nil while it pages.
+function Bar.Home(i) return ((Grid.Data() or {}).sticky or {})["s" .. i] end
+-- The one it would keep now; nil while a vehicle has the button.
+function Bar.Here(i) return (paged(Bar.Ap(), i)) end
+
+local function real(set, i)
+	local s, n = paged(set, i)
+	return s and Bar.Home(i) or s, n
 end
 
 function Bar.Ap()
@@ -188,11 +201,13 @@ function Bar.SlotShown(i)
 	return grid ~= nil and grid.items[id] ~= nil and not grid.hidden[id]
 end
 
-function Bar.Entry(set, i)
-	local s, n = real(set, i)
+local function stored(s, n)
 	local list = s and sets()[s]
 	return list and list[n]
 end
+function Bar.Entry(set, i) return stored(real(set, i)) end
+-- What the button has there when it pages, also while it is sticky.
+function Bar.Kept(set, i) return stored(paged(set, i)) end
 
 -- A button for a new place: one with no spell on any page or in any stance, else one that is empty on this page. nil: none left.
 function Bar.Spare()
@@ -200,8 +215,8 @@ function Bar.Spare()
 	for i = BUTTONS, 1, -1 do
 		if not Bar.SlotShown(i) and (i > DOZEN or Bar.page > 1 or Bar.Own()) then
 			local empty = true
-			for page = 1, Grid.MOST_PAGES do empty = empty and not Bar.Entry(Bar.PageSet(page), i) end
-			if i <= DOZEN then for s = 1, OWN_SETS do empty = empty and not Bar.Entry(100 + s, i) end end
+			for page = 1, Grid.MOST_PAGES do empty = empty and not Bar.Kept(Bar.PageSet(page), i) end
+			if i <= DOZEN then for s = 1, OWN_SETS do empty = empty and not Bar.Kept(100 + s, i) end end
 			if empty then return i end
 			if not Bar.Entry(Bar.Ap(), i) then second = i end
 		end
@@ -242,6 +257,7 @@ function Bar.Load()
 		local list = sets()[s] or {}
 		for n = 1, DOZEN do writeAttrs(s, n, list[n]) end
 	end
+	for i = 1, BUTTONS do header:SetAttribute("home" .. i, Bar.Home(i)) end
 	reapply()
 end
 
@@ -282,11 +298,11 @@ end)
 
 -- Page turns --------------------------------------------------------------------------------------------------------------------
 
--- The new page slides in with the finger; only textures move, so in combat too.
+-- The new page slides in with the finger, sticky buttons stand still; only textures move, so in combat too.
 local SLIDE = 12
 local function turn(dir)
-	for _, button in ipairs(Bar.buttons) do
-		for _, part in ipairs(button.fwtTurn) do
+	for i, button in ipairs(Bar.buttons) do
+		for _, part in ipairs(Bar.Home(i) and {} or button.fwtTurn) do
 			part.group:Stop()
 			part.jump:SetOffset(dir * ns.Dp(SLIDE), 0)
 			part.slide:SetOffset(-dir * ns.Dp(SLIDE), 0)

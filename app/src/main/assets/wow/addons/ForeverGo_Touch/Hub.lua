@@ -8,7 +8,6 @@ if not (ns and ns.app) then return end
 --
 --   ns.Hub.AddPage(id, { title, icon, order, hint, badge, hidden, build = function(page, ui) end })  registers or replaces a
 --   page; badge() true shows a "new" dot on its tab (read on open and on Refresh). A hidden page has no tab and opens only by id.
---   A spec with action = function() in place of build is a tab that closes the hub and runs it.
 --   ns.Hub.Open(id?)  the page id, else the last page, else the first. False in combat.
 --   ns.Hub.Close(), ns.Hub.IsOpen(), ns.Hub.Refresh() (re-reads every row of the open page).
 --   ns.Hub.Track(down, over, y)  one swipe poll of the body (the rail's pattern), y in UIParent units.
@@ -515,12 +514,7 @@ local function layoutTabs()
 		tab:ClearAllPoints()
 		tab:SetPoint("TOPLEFT", column, "TOPLEFT", 0, -(i - 1) * pitch)
 		tab.selected:SetShown(open)
-		tab:SetScript("OnClick", function()
-			if not page.spec.action then return Hub.Open(page.id) end
-
-			Hub.Close()
-			page.spec.action()
-		end)
+		tab:SetScript("OnClick", function() Hub.Open(page.id) end)
 		tab.id, tab.page = page.id, page
 		tab:Show()
 	end
@@ -613,8 +607,6 @@ end
 for i, p in ipairs(PLACEHOLDERS) do
 	Hub.AddPage(p[1], { title = p[2], order = i * 10, build = function(_, ui) ui.Info("This page comes in a later ForeverGo update.") end })
 end
-
-Hub.AddPage("quickoptions", { title = "Quick Options", order = 100, action = function() ns.BeaconMenu() end })
 
 -- Confirm --------------------------------------------------------------------------------------------------------------
 -- Not a StaticPopup: those are Blizzard's frames, Windows.lua docks them under the top row, and showing one from addon code

@@ -689,7 +689,14 @@ eq(ns.railOpen, false, "marked closed") eq(ns.menuOpen, false) eq(alphaWrites, 0
 endCombat()
 eq(rail.shown, false, "stays closed after combat") eq(ns.railOpen, false)
 
-local expect = { "forevergo", "character", "spellbook", "professions", "talents", "map", "quest", "social", "lfg", "gamemenu" }
+-- No secure action of their own.
+local PLAIN = { forevergo = true, quickoptions = true, spellbook = true }
+local taps = 0
+ns.BeaconMenu = function()
+	eq(ns.railOpen, false, "closed before the app is told")
+	taps = taps + 1
+end
+local expect = { "forevergo", "quickoptions", "character", "spellbook", "professions", "talents", "map", "quest", "social", "lfg", "gamemenu" }
 local made = 0 for _ in pairs(api.railEntries) do made = made + 1 end
 eq(made, #expect, "no Achievements, Adventure Guide, Collections or Shop without a micro button")
 -- Every button acts exactly once per tap and closes the rail, with ActionButtonUseKeyDown on (the client default) and off.
@@ -698,20 +705,21 @@ for _, keyDown in ipairs({ true, false }) do
 	for _, id in ipairs(expect) do
 		local button = api.railEntries[id]
 		assert(button and button.parent == api.railChild and button.protected and button.template == "SecureActionButtonTemplate", id)
-		assert(slotOf(button) and slotOf(button).empty == false and button.icon and button.icon.parent == button, id .. " round slot with its micro icon")
+		assert(slotOf(button) and slotOf(button).empty == (id == "quickoptions") and button.icon and button.icon.parent == button, id .. " round slot with its micro icon")
 		assert(wraps[button] and wraps[button].header == rail and wraps[button].pre == "return nil, true" and wraps[button].post:find("control:Hide()", 1, true), id .. " hides the rail securely")
 		eq(button.clicks[1], "LeftButtonUp", id) eq(button.attrs.useOnKeyDown, false, id .. " acts on release")
-		if id ~= "forevergo" and id ~= "spellbook" then eq(button.attrs.type == "click" or button.attrs.type == "macro", true, id) end
+		if not PLAIN[id] then eq(button.attrs.type == "click" or button.attrs.type == "macro", true, id) end
 		assert(button.name and button.text.text == button.name, id .. " has its name label")
 		tapMenu()
 		eq(rail.shown, true, id)
-		eq(tap(button), (id == "forevergo" or id == "spellbook") and 0 or 1, id .. " fires once (key down " .. tostring(keyDown) .. ")")
+		eq(tap(button), PLAIN[id] and 0 or 1, id .. " fires once (key down " .. tostring(keyDown) .. ")")
 		eq(ns.railOpen, false, id .. " closed the rail")
 		rail.shown = false
 	end
 end
 cvarKeyDown = true
 eq(api.railEntries.forevergo.attrs.type, nil, "ForeverGo runs no secure action")
+eq(api.railEntries.quickoptions.attrs.type, nil) eq(taps, 2, "Quick Options: once for each tap, for no other entry")
 eq(api.railEntries.gamemenu.attrs.clickbutton, _G.ForeverGoGameMenu, "Game Menu: the shared button, not MainMenuMicroButton (IsMouseOver gate)")
 local opened, openedPage = nil, "unset"
 ns.Hub = { Open = function(page) opened, openedPage = ns.railOpen, page end }
@@ -761,7 +769,7 @@ for id, button in pairs(api.railEntries) do
 	local pt = button.text.points[1]
 	eq(pt[1], "RIGHT") eq(pt[2], button) eq(pt[3], "LEFT") assert(pt[4] < 0, id .. " label left of the slot")
 	assert(not (button.scripts and button.scripts.OnMouseDown), id .. " no hold-to-show tooltip")
-	assert(slotOf(button) and slotOf(button).icon == button.icon and slotOf(button).empty == false, id .. " icon inside the ns.Slot circle")
+	assert(slotOf(button) and slotOf(button).icon == button.icon and (slotOf(button).empty == false or id == "quickoptions"), id .. " icon inside the ns.Slot circle")
 	assert(type(button.icon.atlas) ~= "string", id .. " not a micro-menu atlas")
 end
 eq(rawget(api.railEntries.character.icon, "coords")[2], 1, "Character: the player portrait, uncropped")
@@ -812,7 +820,7 @@ eq(api.railEntries.achievements.attrs.clickbutton, _G.AchievementMicroButton)
 eq(api.railEntries.guide.attrs.clickbutton, _G.EJMicroButton)
 eq(api.railEntries.guide.name, "Adventure Guide")
 do
-	local want = { "Game Menu", "ForeverGo", "Character", "Spellbook", "Professions", "Talents", "World Map", "Quest Log", "Achievements", "Social", "Group Finder", "Adventure Guide", "Collections", "Shop" }
+	local want = { "Game Menu", "ForeverGo", "Quick Options", "Character", "Spellbook", "Professions", "Talents", "World Map", "Quest Log", "Achievements", "Social", "Group Finder", "Adventure Guide", "Collections", "Shop" }
 	local rows = {}
 	for _, button in pairs(api.railEntries) do
 		if button.shown then rows[#rows + 1] = button end
@@ -820,7 +828,7 @@ do
 	table.sort(rows, function(a, b) return a.points[1][5] > b.points[1][5] end)
 	eq(#rows, #want, "every live micro button in the rail")
 	for i, name in ipairs(want) do eq(rows[i].name, name, "rail row " .. i) end
-	for _, button in ipairs(rows) do assert(button.name == "Character" or button.name == "ForeverGo" or button.icon.texture:find("Interface\\Icons\\", 1, true), button.name .. ": file icon") end
+	for _, button in ipairs(rows) do assert(button.name == "Character" or button.name == "ForeverGo" or button.name == "Quick Options" or button.icon.texture:find("Interface\\Icons\\", 1, true), button.name .. ": file icon") end
 end
 
 -- A rebuild never opens or closes the rail on its own.
@@ -842,7 +850,7 @@ local function railAt(w, h)
 	ns.Fire("FWT_SCREEN")
 	local g, dp = ns.Grid(), ns.Dp
 	local list = {}
-	for _, id in ipairs({ "gamemenu", "forevergo", "character", "spellbook", "professions", "talents", "map", "quest", "achievements", "social", "lfg", "guide", "collections", "shop" }) do
+	for _, id in ipairs({ "gamemenu", "forevergo", "quickoptions", "character", "spellbook", "professions", "talents", "map", "quest", "achievements", "social", "lfg", "guide", "collections", "shop" }) do
 		if api.railEntries[id] then list[#list + 1] = api.railEntries[id] end
 	end
 	local scroll, child = api.railScroll, api.railChild
@@ -875,6 +883,7 @@ local function railAt(w, h)
 	api.RailTrack(false, true, 500 + dp(8) - 1)
 	api.RailTrack(true, true, 500)
 	api.RailTrack(true, true, 500 + dp(30))
+	eq(list[3].name, "Quick Options") eq(list[3].enabled, false, "a scroll that ends on it sends nothing " .. w)
 	eq(list[1].enabled, false, "a drag disables the buttons so the release does not activate " .. w)
 	assert(math.abs(scroll.vscroll - dp(30)) < 1e-6, "finger up scrolls the content up " .. w)
 	api.RailTrack(true, true, 500 + dp(1e6))
@@ -888,6 +897,7 @@ local function railAt(w, h)
 end
 railAt(1472, 652)
 railAt(1734, 768)
+eq(taps, 2, "scrolling and laying out count nothing")
 
 local function secure(frame, target)
 	if target then

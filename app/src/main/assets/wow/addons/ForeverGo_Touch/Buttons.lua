@@ -620,7 +620,7 @@ api.bags = bags
 -- Menu rail ----------------------------------------------------------------------------------------------------------------
 -- Design B: no window. The Menu cog opens ONE scrollable column of round controller slots (ns.Slot: gold circle border, drop
 -- shadow, CircleMask, the entry's icon inside) down the right edge, 40 dp each with 6 dp gaps, from just under the top safe edge
--- to just above the cog, top to bottom: Game Menu, ForeverGo, Character ... Shop. Each slot has its name to its left, always visible, gold with a
+-- to just above the cog, top to bottom: Game Menu, ForeverGo, Quick Options, Character ... Shop. Each slot has its name to its left, always visible, gold with a
 -- shadow. Behind the column a scrim fades from transparent to 82% black at the right edge (a texture: touches pass through to
 -- the tap-outside catcher). The UI underneath stays visible and untouched: the rail (DIALOG strata, above the cluster) and the
 -- full-screen tap catcher swallow the touches. Plain show and hide, no animation.
@@ -639,6 +639,7 @@ api.bags = bags
 --   Game Menu: ForeverGoGameMenu (below).
 --   Spellbook: no secure action; PostClick opens our touch spellbook (ns.Book, Spellbook.lua). Blizzard's stays on its key.
 --   ForeverGo (the crest): no secure action; PostClick opens the settings hub (ns.Hub.Open, its last page).
+--   Quick Options: no secure action; PostClick tells the app through the beacon (ns.BeaconMenu).
 local EXTRAS = {
 	collections = { id = "collections", frame = "Collections", name = "Collections", icon = [[Interface\Icons\Ability_Mount_RidingHorse]], names = { "CollectionsMicroButton" } },
 	shop = { id = "shop", frame = "Shop", name = "Shop", icon = [[Interface\Icons\INV_Misc_Coin_02]], names = { "StoreMicroButton", "ShopMicroButton" } },
@@ -648,9 +649,11 @@ local EXTRAS = {
 -- ForeverGo crest (from the launcher icon), 64x64 uncompressed 32-bit TGA.
 local CREST = [[Interface\AddOns\ForeverGo\Crest]]
 local FOREVERGO = { id = "forevergo", frame = "ForeverGo", name = "ForeverGo", icon = CREST, names = {} }
-local specs = { forevergo = FOREVERGO }
+-- The app's Quick Menu, over the game.
+local QUICK_OPTIONS = { id = "quickoptions", frame = "QuickOptions", name = "Quick Options", icon = [[Interface\AddOns\ForeverGo\Art\tab_quickoptions]], glyph = 0.12, names = {} }
+local specs = { forevergo = FOREVERGO, quickoptions = QUICK_OPTIONS }
 for id, spec in pairs(EXTRAS) do specs[id] = spec end
-local NO_BINDING = { forevergo = true, spellbook = true }
+local NO_BINDING = { forevergo = true, quickoptions = true, spellbook = true }
 for i = 1, #PANELS do specs[PANELS[i].id] = PANELS[i] end
 local LABELS = { map = "World Map", lfg = "Group Finder" }
 -- dp. top = distance under the top safe edge, bottom = distance over the cog, label = room for the names left of the slot,
@@ -659,7 +662,7 @@ local RAIL = {
 	size = 40, gap = 6, top = 6, bottom = 6, labelGap = 8, label = 150, slop = 8, bar = 4, minThumb = 24,
 	scrim = 0.45, fade = 0.73, strata = "DIALOG", level = 20,
 }
-local RAIL_IDS = { "gamemenu", "forevergo", "character", "spellbook", "professions", "talents", "map", "quest", "achievements", "social", "lfg", "guide", "collections", "shop" }
+local RAIL_IDS = { "gamemenu", "forevergo", "quickoptions", "character", "spellbook", "professions", "talents", "map", "quest", "achievements", "social", "lfg", "guide", "collections", "shop" }
 local HIDE_SNIPPET = "control:Hide()"
 
 -- The one way into the game menu: the rail's entry and the "Game menu" action (GoActions.lua) click this, a hold on the cog runs
@@ -834,6 +837,8 @@ local function paintIcon(icon, spec)
 	if spec.id == "character" and SetPortraitTexture and pcall(SetPortraitTexture, icon, "player") then return icon:SetTexCoord(0, 1, 0, 1) end
 
 	icon:SetTexture(spec.icon)
+	-- A white glyph, gold on the black disc.
+	if spec.glyph then return icon:SetVertexColor(1, 0.82, 0) end
 	crop(icon)
 end
 
@@ -844,7 +849,8 @@ local function makeEntry(spec)
 	button:SetFrameStrata(RAIL.strata)
 	button:SetFrameLevel(RAIL.level + 5)
 	button.icon = Slot.Skin(button).icon
-	Slot.Empty(button, false)
+	Slot.Empty(button, spec.glyph ~= nil)
+	button.iconInset = spec.glyph
 	paintIcon(button.icon, spec)
 	button.name = LABELS[spec.id] or spec.name
 	button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -859,6 +865,7 @@ local function makeEntry(spec)
 	button:HookScript("PostClick", function()
 		mirror(false)
 		if spec.id == "forevergo" and ns.Hub then ns.Hub.Open() end
+		if spec.id == "quickoptions" then ns.BeaconMenu() end
 		if spec.id == "spellbook" and ns.Book then ns.Book.Open() end
 	end)
 
@@ -900,7 +907,7 @@ local function layoutRail()
 	strip:SetPoint("TOPLEFT", scroll, "TOPRIGHT", dp(2), 0)
 	for i, button in ipairs(list) do
 		button:SetSize(d, d)
-		Slot.Size(button, d)
+		Slot.Size(button, d, button.iconInset)
 		button:ClearAllPoints()
 		button:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, -(i - 1) * step)
 		button.text:ClearAllPoints()
