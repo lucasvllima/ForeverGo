@@ -120,8 +120,14 @@ function ns.Rect(name)
 	return nil
 end
 
+-- The button grid's block (left, top, right, bottom) while the grid is active; nothing on the wheel. Grid.lua replaces it.
+function ns.GridArea() end
+
 -- The right edge stops at the leftmost control whose centre is in the right half and below the top quarter of the screen.
 local function rightLimit(w, h)
+	local block = ns.GridArea()
+	if block then return block end
+
 	local limit = w
 	local function consider(l, t, r, b)
 		if l and (l + r) / 2 > w * 0.5 and (t + b) / 2 > h * 0.25 then limit = math.min(limit, l) end

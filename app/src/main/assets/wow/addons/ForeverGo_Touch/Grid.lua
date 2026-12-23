@@ -364,7 +364,7 @@ Grid.KeepOff = keepOff
 
 -- What is on the screen now: { m, k, set = { id = place } }. Worked out from the saved places without changing them, so another
 -- screen and back gives the first arrangement again.
-local live, liveKey
+local live, liveKey, busy
 local function key(grid, n)
 	local w, h = ns.Screen()
 
@@ -390,7 +390,11 @@ function Grid.Live()
 		local is = not grid.hidden[id] and present(id, have, n)
 		if is == "loose" then loose[id] = p elseif is then set[id] = { unpack(p) } end
 	end
-	local lost = Grid.Settle(set, m, keepOff(k))
+	-- The HUD's places ask for the grid's (GridSpot, GridBetween); the two that are needed here do not depend on them.
+	busy = true
+	local keep = keepOff(k)
+	busy = false
+	local lost = Grid.Settle(set, m, keep)
 	live, liveKey = { m = m, k = k, set = set, loose = loose, lost = lost }, now
 
 	return live
@@ -424,7 +428,7 @@ end
 
 -- An element's or item's spot on the grid; nil while the wheel is active, and then everything goes on as without the grid.
 function ns.GridSpot(id)
-	if not Grid.On() then return nil end
+	if busy or not Grid.On() then return nil end
 
 	return Grid.At(ELEMENTS[id] or id:gsub("^quick:", "q"))
 end
@@ -481,6 +485,32 @@ function Grid.BlockRect()
 		end
 	end
 	if L then return L * k, T * k, R * k, B * k end
+end
+
+-- The same for TouchCore, Windows and Hud: nothing on the wheel, and without a block the bottom right corner.
+function ns.GridArea()
+	if not Grid.On() then return nil end
+
+	local l, t, r, b = Grid.BlockRect()
+	if l then return l, t, r, b end
+	local w, h = ns.Screen()
+	return w, h, w, h
+end
+
+-- The free strip between the left and the right buttons at that height (UIParent units): its left and right edge. nil on the wheel.
+function ns.GridBetween(top, bottom)
+	if busy or not Grid.On() then return nil end
+
+	local now, left, right = Grid.Live(), 0, (ns.Screen())
+	for _, p in pairs(now.set) do
+		local a = Grid.Abs(p, now.m)
+		local l, t, w, h = Grid.Pixels(a, now.m)
+		if t * now.k < bottom and (t + h) * now.k > top then
+			if a.c + a.w / 2 < now.m.cols / 2 then left = math.max(left, (l + w) * now.k) else right = math.min(right, l * now.k) end
+		end
+	end
+
+	return left, right
 end
 
 -- For the app: its controls' places. Made when a grid is applied, out of combat, and never while the editor is open. Only "hidden"

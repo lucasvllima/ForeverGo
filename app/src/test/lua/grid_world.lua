@@ -298,6 +298,16 @@ end
 function world.setTarget(on) world.target = on world.update() ns.Fire("PLAYER_TARGET_CHANGED") world.check() end
 function world.setBonus(n) world.bonus = n world.update() world.check() end
 
+-- Time passes: every shown frame's OnUpdate, once.
+function world.tick(seconds)
+	world.now = world.now + seconds
+	for i = 1, #frames do
+		local f = frames[i]
+		if f.scripts.OnUpdate and f:IsVisible() then f.scripts.OnUpdate(f, seconds) end
+	end
+	world.check()
+end
+
 -- What a finger at x, y (UIParent units from the top left) reaches: the topmost shown frame with its mouse on, nil for the world.
 local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 function world.at(x, y)
@@ -432,6 +442,7 @@ function world.boot(spec)
 	ForeverGoAppSettings = { v = 4, stamp = 1, heartbeat = 1000, keysStamp = 3, session = { v = "touch", at = 1000 }, appValues = { touch = true, addonUi = true },
 		screen = screen, keys = spec.keys or KEYS, rects = { stick = { 0, 0.58, 0.38, 1 }, jump = { 0.86, 0.84, 0.9, 0.95 } } }
 	SlashCmdList, ns = {}, {}
+	if spec.frames then spec.frames() end
 	world.ns = ns
 	C_AddOns = { LoadAddOn = function(name)
 		assert(name == "ForeverGo_Touch")

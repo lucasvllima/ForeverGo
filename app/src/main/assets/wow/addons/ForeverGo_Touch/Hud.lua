@@ -232,6 +232,9 @@ function ns.HudRects()
 	if jl and jumpKey and jumpKey:IsShown() and jb > g.h - g.B - chatH and jl > chatLeft then
 		chatRight = math.min(chatRight, jl - ns.Dp(CHAT_JUMP_GAP_DP))
 	end
+	local gridLeft, gridRight
+	if ns.GridBetween then gridLeft, gridRight = ns.GridBetween(g.h - g.B - chatH, g.h - g.B) end
+	if gridLeft then chatLeft, chatRight = math.max(g.L, gridLeft + g.gap), gridRight - g.gap end
 	local chatW = math.max(ns.Dp(80), chatRight - chatLeft)
 	local chat = box(chatLeft, g.h - g.B - chatH, chatW, chatH)
 	local castW, castH = frameSize("PlayerCastingBarFrame")
@@ -241,6 +244,8 @@ function ns.HudRects()
 	local loot = box((g.w - lootW) / 2, minimap.b + g.gap, lootW, lootH)
 	-- Leave vehicle: centred over the idle stick, a gap above its ring.
 	local sl, st, sr, sb = ns.Rect("stick")
+	local stick = ns.GridSpot and ns.GridSpot("key:STICK")
+	if stick and stick.shown then sl, st, sr, sb = stick.l, stick.t, stick.l + stick.w, stick.t + stick.h end
 	if not sl then sl, st, sr, sb = 0, stickTop, g.w * STICK_ZONE_W_FRAC, g.h end
 	local zoneH = sb - st
 	local restX, restY = sl + (sr - sl) * STICK_REST_X_FRAC, st + zoneH * STICK_REST_Y_FRAC
@@ -1536,6 +1541,7 @@ end
 
 local function clearWheel()
 	local wl, wt = ns.Rect("wheel")
+	if ns.GridSpot and ns.GridSpot("wheel") then wl, wt = ns.GridArea() end
 	local l, b, w, h = auraTip:GetRect()
 	if not (wl and l) then return end
 

@@ -132,6 +132,8 @@ for i = 1, MAX_QUICK do
 	quick[i] = button
 end
 
+api.quick = quick
+
 function api.QuickEntry(i) return quickList()[i] end
 
 -- Gives quick button i an entry (nil empties it). Out of combat only: false in combat, nothing changed.
@@ -921,6 +923,13 @@ local function layoutRail()
 	local side = dp(MENU_DP) * (place.scale or 1)
 	local _, cogTop = ns.Link.Rect(place, side, side)
 	local top, bottom = g.T + dp(RAIL.top), cogTop - dp(RAIL.bottom)
+	-- On the grid the cog can stand high: then the column opens below it.
+	local cog = gridSpot("menu")
+	if cog and cog.shown then
+		bottom = cog.t - dp(RAIL.bottom)
+		local below = cog.t + cog.h + dp(RAIL.bottom)
+		if bottom - top < g.h - g.B - below then top, bottom = below, g.h - g.B end
+	end
 	local d, step, width = dp(RAIL.size), dp(RAIL.size + RAIL.gap), dp(RAIL.size + RAIL.labelGap + RAIL.label)
 	scroll:SetSize(width, bottom - top)
 	scroll:ClearAllPoints()
@@ -1025,7 +1034,7 @@ end)
 
 local function queueRail() ns.AfterCombat("menurail:build", layoutRail) end
 queueRail()
-for _, event in ipairs({ "FWT_READY", "FWT_SCREEN", "PLAYER_ENTERING_WORLD" }) do ns.Listen(event, queueRail) end
+for _, event in ipairs({ "FWT_READY", "FWT_SCREEN", "PLAYER_ENTERING_WORLD", "FWT_GRID" }) do ns.Listen(event, queueRail) end
 
 -- Android key buttons (Jump, Use, mic) and the stick zone ----------------------------------------------------------------
 -- The app owns their touch rects and sends each key's own place in Settings.lua (TouchLayoutStore: point, x, y dp toward the
@@ -1361,7 +1370,6 @@ local function applyStance(place)
 	local forms = api.stanceForms()
 	if gridSpot("st1") then
 		stanceRoot:SetScale(1)
-		stanceRoot.fgOnGrid = true
 		for i, button in ipairs(stance) do
 			setForm(button, forms[i])
 			onGrid(button, "st" .. i)

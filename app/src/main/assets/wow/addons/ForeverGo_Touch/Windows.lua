@@ -327,9 +327,15 @@ local function letterWidth(name)
 	return base and gap and width and base + gap + width
 end
 
--- Where a window starts: clear of the camera cutout, and of the app's Shift/Ctrl/Alt keys on that edge (they stay up over a window).
+-- Left edge of the button grid's block, nil on the wheel.
+local function gridLeft() return ns.GridArea and (ns.GridArea()) end
+
+-- Where a window starts: clear of the camera cutout, and of the app's Shift/Ctrl/Alt keys on that edge (they stay up over a window; on
+-- the grid they go).
 local function leftInset()
 	local left = ns.Cutout() + ns.Dp(10)
+	if gridLeft() then return left end
+
 	local keys = ns.Buttons and ns.Buttons.latchEdges
 	local from, to = nil, nil
 	if keys then from, to = keys() end
@@ -359,7 +365,8 @@ local function talentLimit(W)
 	local limit = W - ns.Grid().R
 	local wheel = ns.Wheel
 	local reach = wheel and wheel.Reach and wheel.GEO and wheel.Reach(wheel.GEO)
-	if reach then limit = math.min(limit, W - ns.Dp(reach)) end
+	local block = gridLeft()
+	if block then limit = math.min(limit, block) elseif reach then limit = math.min(limit, W - ns.Dp(reach)) end
 
 	local ok, minimapLeft = pcall(function() return num(MinimapCluster:GetLeft()) end)
 	if ok and minimapLeft then limit = math.min(limit, minimapLeft) end
@@ -410,8 +417,11 @@ local function dockPanel(name)
 	local W, H = ns.Screen()
 	local left, top, bottom = sheetInsets()
 	local union = unionWidth(name, w)
-	-- Height fills the sheet. The union (a side panel included) stays within 60% of the width, never under the floor.
-	local s = math.max(FLOOR_SCALE, math.min((H - top - bottom) / unionHeight(name, h), 0.6 * W / union))
+	-- Height fills the sheet. The union (a side panel included) stays within 60% of the width, or left of the button grid, never
+	-- under the floor.
+	local block = gridLeft()
+	local wide = block and math.min(0.6 * W, block - ns.Dp(8) - left) or 0.6 * W
+	local s = math.max(FLOOR_SCALE, math.min((H - top - bottom) / unionHeight(name, h), wide / union))
 	-- The window, its open letter and its open popup have to end on the screen, even if that takes them under the floor.
 	s = math.min(s, (W - left) / math.max(union, letterWidth(name) or 0, popupWidth(name) or 0))
 	-- Same top-left dock: a short list there stays above the move stick zone (bottom-left 42% of the height). Its rows are sized for
@@ -511,6 +521,7 @@ local function fadeHud(open)
 			frame:SetAlpha((open and not keep) and SHEET_ALPHA or 1)
 		end
 	end
+	if ns.GridFade then ns.GridFade(open and SHEET_ALPHA or 1, book) end
 end
 
 local function syncSheet(open)
@@ -706,7 +717,7 @@ ns.Listen("ADDON_LOADED", function()
 	if loggedIn then scan() end
 end)
 
-for _, message in ipairs({ "FWT_SETTING", "FWT_SCREEN", "FWT_ENABLED" }) do ns.Listen(message, refreshAll) end
+for _, message in ipairs({ "FWT_SETTING", "FWT_SCREEN", "FWT_ENABLED", "FWT_GRID" }) do ns.Listen(message, refreshAll) end
 
 -- A layout re-anchors our HUD and would otherwise paint it solid over an open sheet.
 ns.Listen("FWT_LAYOUT", function() if sheetOpen then fadeHud(true) end end)

@@ -390,6 +390,19 @@ local function applySpells()
 	syncOpen()
 end
 
+-- Windows.lua fades the HUD behind a window (share 0 to 1), or restores it, as if every button were solid. The spells stay for the
+-- spellbook (book). Transparency only: allowed in combat.
+function ns.GridFade(share, book)
+	if not Grid.On() then return end
+
+	local opacity = Grid.Opacity()
+	header:SetAlpha(opacity * (book and 1 or share))
+	for _, button in ipairs(ns.Buttons.quick) do button:SetAlpha(opacity * share) end
+	for _, def in ipairs(ns.Elements()) do
+		if def.frame.fgOnGrid then def.frame:SetAlpha(opacity * share) end
+	end
+end
+
 -- Everything on its place, for either layout. Each element's own apply asks ns.GridSpot; on the wheel they do what they always did.
 local applied
 local function applyNow()
