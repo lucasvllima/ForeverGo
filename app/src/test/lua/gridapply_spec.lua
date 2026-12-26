@@ -65,13 +65,15 @@ local function checkPlaces(what)
 	return n
 end
 
--- What is on the grid: interact, targets, page, spells, quick buttons and bags. Everything else has the same place, size and look on both.
+-- What is on the grid: interact, targets, page, spells, quick buttons and bags. Everything else but the gear (gridgear_spec) has the same place, size and look on both.
 local ON_GRID = { "TouchGrid", "TouchWheel", "TouchMain", "TouchTarget", "TouchQuick", "TouchBags" }
 local function moves(name)
+	if name == "ForeverywhereTouchMenu" or name == "ForeverywhereTouchMenuRailScroll" then return true end
 	for _, part in ipairs(ON_GRID) do if name:find(part, 1, true) then return true end end
 	return false
 end
-local function gridOnly(name) return name:find("TouchGrid", 1, true) ~= nil end
+-- The gear's column is laid out again each time it opens.
+local function gridOnly(name) return name:find("TouchGrid", 1, true) ~= nil or name == "ForeverywhereTouchMenuRailScroll" end
 -- A quick button that never was on the wheel stays hidden; that it now has a size changes nothing.
 local function unused(text, now) return text:find("size nil nil", 1, true) and text:find("shown false", 1, true) and now and now:find("shown false", 1, true) end
 local function compare(before, after, what)

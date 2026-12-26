@@ -8,13 +8,14 @@ if not (ns and ns.app) then return end
 local Buttons = ns.Buttons
 local HINT = "Tap a button to change it."
 local DOES = {
-	stance = "Your stances and forms", pet = "Your pet's actions",
+	menu = "Opens the menu", stance = "Your stances and forms", pet = "Your pet's actions",
 	["key:JUMP"] = "Jump", ["key:MIC"] = "Voice chat",
 }
 
 local selected, register
 
 local function cluster(id, def)
+	if ns.Fixed(def) then return nil end
 	if id == "pet" then return "pet" end
 	if id:match("^quick:") then return "quick" end
 	if def.link == "wheel" or id:match("^key:") then return "wheel" end
@@ -75,6 +76,7 @@ local function card(ui, def)
 		})
 		ui.Toggle("button:visible", "Visible", {
 			get = function() return ns.Place(id).visible ~= false end, set = function(v) setPlace(id, "visible", v) end,
+			disabled = id == "menu" and function() return "The way to this menu" end or nil,
 		})
 	end
 
@@ -118,7 +120,8 @@ end
 
 local function build(_, ui)
 	local def = selected and defOf(selected)
-	if def and not (onGrid() and cluster(selected, def) == "quick") then card(ui, def) end
+	local kind = def and cluster(selected, def)
+	if kind and not (onGrid() and kind == "quick") then card(ui, def) end
 
 	ui.Section(onGrid() and "Buttons" or "Spellwheel cluster")
 	list(ui, "wheel")

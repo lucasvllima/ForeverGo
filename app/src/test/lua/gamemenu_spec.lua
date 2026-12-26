@@ -43,6 +43,7 @@ M.CreateFontString, M.CreateMaskTexture = M.CreateTexture, M.CreateTexture
 function M.SetPoint(f, ...) f.point = { ... } end
 function M.SetAllPoints(f, on) f.covers = on end
 function M.GetHeight() return 10 end
+function M.GetFrameLevel() return 1 end
 M.GetWidth, M.GetVerticalScroll, M.GetEffectiveScale = M.GetHeight, function() return 0 end, function() return 1 end
 function M.GetAtlas(f) return f.atlas end
 function M.SetAtlas(f, v) f.atlas = v end

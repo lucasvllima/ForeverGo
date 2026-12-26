@@ -35,7 +35,9 @@ local layout = rows("layout")
 assert(layout.gridMode.get() == "wheel" and layout.gridMode.names[1] == "Wheel" and layout.gridMode.names[2] == "Grid" and not ns.char.grid)
 assert(layout["Quick button size"] and layout["Reset whole layout"] and layout["Edit Mode"])
 local wheel, buttons = rows("wheel"), rows("buttons")
-assert(pages.wheel.title == "Spellwheel" and wheel["Arc start"] and buttons["How many"])
+assert(pages.wheel.title == "Spellwheel" and wheel["Arc start"] and buttons["How many"] and buttons.Menu)
+buttons.Menu.click()
+assert(rows("buttons").Size, "the gear's size on the wheel")
 assert(layout.gridMode.set("grid") and ns.Grid.On() and ns.char.grid.sets[1][1].id == 7 and layout.gridMode.get() == "grid")
 
 -- 2. On the grid nothing is offered that changes only the hidden wheel.
@@ -43,6 +45,7 @@ layout, wheel, buttons = rows("layout"), rows("wheel"), rows("buttons")
 assert(layout.gridMode and layout["Edit Mode"] and not layout["Quick button size"] and not layout["Reset whole layout"] and not layout["+ Quick button"])
 assert(pages.wheel.title == "Button grid" and wheel["Assign spells"] and wheel["Hold to move spells"].key == "wheelHoldMove" and not wheel["Arc start"] and not wheel["Sync from Action Bars"])
 assert(buttons.Bags and buttons["Pet ring"] and not buttons["How many"] and not buttons["Quick buttons"])
+assert(not buttons.Menu and not buttons.Size and not buttons.Visible, "the gear is fixed there")
 buttons.Pet.click()
 assert(rows("buttons").Size and rows("buttons").Visible, "what is not on the grid is set as ever")
 for _, name in ipairs({ "Bags", "Target enemy" }) do

@@ -222,7 +222,13 @@ function Grid.Others(m, k)
 	local out = {}
 	for _, def in ipairs(ns.Elements()) do
 		local l, t, r, b
-		if not Grid.Has(def.id) and Grid.Used(def.id) and def.frame:IsShown() then l, t, r, b = ns.Rect(def.id) end
+		if def.gridPlace then
+			local side = def.frame:GetWidth()
+			l, t = ns.Buttons.placeRect(def.gridPlace, side, side)
+			r, b = l + side, t + side
+		elseif not Grid.Has(def.id) and Grid.Used(def.id) and def.frame:IsShown() then
+			l, t, r, b = ns.Rect(def.id)
+		end
 		if l then
 			local c, w = math.floor((l / k - m.x) / m.cell), math.floor((t / k - m.y) / m.cell)
 			out[#out + 1] = { c = c, r = w, w = math.ceil((r / k - m.x) / m.cell) - c, h = math.ceil((b / k - m.y) / m.cell) - w }

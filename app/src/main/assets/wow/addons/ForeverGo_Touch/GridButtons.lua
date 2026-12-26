@@ -409,7 +409,7 @@ local function applyNow()
 	applySpells()
 	ns.Buttons.SwitchLayout()
 	for _, def in ipairs(ns.Elements()) do
-		if Grid.Has(def.id) then ns.Fire("FWT_LAYOUT", def.id) end
+		if Grid.Has(def.id) or def.gridPlace then ns.Fire("FWT_LAYOUT", def.id) end
 	end
 	ns.Fire("FWT_GRID")
 	if ns.BeaconRefresh then ns.BeaconRefresh() end

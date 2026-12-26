@@ -153,7 +153,7 @@ end
 local function isHidden(def) return ns.Place(def.id).visible == false end
 
 local function shownInEdit(def)
-	if not def.frame or def.locked then return false end
+	if not def.frame or ns.Fixed(def) then return false end
 	if not def.removable then return true end
 
 	return def.frame:IsShown() or isHidden(def)

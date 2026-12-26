@@ -59,6 +59,7 @@ local ns = {
 	app = {},
 	char = { layout = layout }, db = {},
 	Screen = function() return W, H end, Dp = function(v) return v end, Unit = function(v) return v end,
+	Fixed = function() end,
 	Session = function() return true end, Cutout = function() return 0 end, Print = function(m) prints[#prints + 1] = m end,
 	Elements = function() return list end,
 	Place = function(id) local s = layout[id] or defs[id].default; local o = {}; for k, v in pairs(s) do o[k] = v end; return o end,

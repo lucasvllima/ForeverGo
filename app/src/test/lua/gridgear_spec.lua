@@ -1,6 +1,6 @@
 -- Run from the repo root: lua app/src/test/lua/gridgear_spec.lua
--- The menu's gear: always bottom right, on top and working, on the wheel and on the grid, whatever is saved and whatever fails in the grid
--- code. And the first login with an older grid: bags are on the screen at once.
+-- The menu's gear. On the grid: always bottom right, on top and working, whatever is saved and whatever fails in the grid code. On the
+-- wheel: where Beta 5 had it. And the first login with an older grid: bags are on the screen at once.
 dofile("app/src/test/lua/guard.lua")
 local world = dofile("app/src/test/lua/grid_world.lua")
 local function spell(id) return { kind = "spell", id = id, name = "Spell " .. id } end
@@ -79,32 +79,126 @@ assert(a.c == Grid.Live().m.cols - b[3] - b[5] and a.r == Grid.Live().m.rows - b
 same(want.items.s5, ns.char.grid.items.s5, "saved place")
 checkGear("a button under it")
 
--- 4. The wheel, with a moved, large and hidden gear saved, and other buttons on its place.
-for _, mode in ipairs({ "wheel", "grid" }) do
-	local char = base(mode == "grid" and copy(want) or nil)
-	if mode == "wheel" then char.mode = nil end
+-- 4. On the grid a moved, large and hidden gear is only saved: the wheel's.
+local OLD = { point = "TOPLEFT", x = 300, y = 90, scale = 1.4, visible = false }
+local function hub() ns.Hub = { Open = function() end, Close = function() end, IsOpen = function() return false end } end
+local function box() for _, f in ipairs(world.frames) do local def = rawget(f, "def") if def and def.id == "menu" and f:IsVisible() then return f end end end
+do
+	local char = base(copy(want))
 	char.quick = { n = 1, v = 3, slotless = 1, list = { spell(11) } }
-	char.layout = { menu = { point = "TOPLEFT", x = 300, y = 90, scale = 1.4, visible = false }, ["quick:1"] = { point = "BOTTOMRIGHT", x = 14, y = 8, scale = 1.2, visible = true }, bags = { link = "wheel", x = 59, y = -79, scale = 1, visible = true } }
+	char.layout = { menu = copy(OLD), ["quick:1"] = { point = "BOTTOMRIGHT", x = 14, y = 8, scale = 1.2, visible = true } }
 	ns = world.boot({ char = char, forms = 3 })
-	checkGear(mode)
-	ns.SetPlace("menu", { point = "TOPLEFT", x = 5, y = 5, scale = 1, visible = false })
-	ns.Fire("FWT_LAYOUT")
-	checkGear(mode .. " after SetPlace")
-	ns.Hub = { Open = function() end, Close = function() end, IsOpen = function() return false end }
+	checkGear("grid")
+	hub()
 	ns.EditMode.Enter()
-	assert(gear():IsVisible())
+	assert(gear():IsVisible() and not box(), "no box on the grid")
 	ns.EditMode.Exit()
-	checkGear(mode .. " after Edit Mode")
+	checkGear("grid after Edit Mode")
+	same(OLD, ns.char.layout.menu, "the wheel's place")
 end
 
-local wheel = base(nil)
-wheel.mode = nil
-ns = world.boot({ char = wheel, forms = 3 })
-ns.EditMode.Enter()
-local boxes = {}
-for _, f in ipairs(world.frames) do local def = rawget(f, "def") if def and f:IsVisible() then boxes[def.id] = true end end
-assert(boxes.wheel and boxes.bags and not boxes.menu, "the wheel's editor has no box for the gear")
-ns.EditMode.Exit()
+-- The wheel: each saved place as Beta 5 drew it (left, top, right, bottom, measured with its code), nil for hidden.
+local function link(x, y, scale, visible) return { link = "wheel", x = x, y = y, scale = scale, visible = visible } end
+local function corner(x, y, scale) return { point = "BOTTOMRIGHT", x = x, y = y, scale = scale, visible = true } end
+local BETA5 = {
+	{ "default", nil, nil, { 1568, 684, 1632, 748 } },
+	{ "moved, with a moved wheel", link(-200, 120, 1, true), corner(80, 30, 1), { 890, 226, 954, 290 } },
+	{ "large, with a large wheel", link(59, -79, 1.4, true), corner(0, 0, 1.4), { 1529.6, 650.4, 1619.2, 740 } },
+	{ "an old screen place", { point = "TOPLEFT", x = 300, y = 90, scale = 1.2, visible = true }, nil, { 600, 180, 676.8, 256.8 } },
+	{ "hidden", link(59, -79, 1, false), nil, nil },
+}
+local function checkWheel(what, at)
+	assert(gear():IsVisible() == (at ~= nil), what .. ": shown as saved")
+	for i, v in ipairs({ world.rect(gear()) }) do assert(not at or math.abs(v - at[i]) < 0.1, what .. ": place and size") end
+end
+for _, case in ipairs(BETA5) do
+	local what, place, wheel, at = unpack(case, 1, 4)
+	local char = base(nil)
+	char.mode, char.layout = nil, { menu = copy(place), wheel = copy(wheel) }
+	ns = world.boot({ char = char, forms = 3 })
+	checkWheel(what, at)
+	local saved = copy(ns.char.layout)
+	assert((saved.menu == nil) == (place == nil))
+	for trip = 1, 2 do
+		assert(ns.Grid.SetMode("grid"))
+		world.update()
+		checkGear(what .. ", on the grid")
+		local gl, gt = world.rect(gear())
+		for id in pairs(ns.Grid.Live().set) do
+			local _, _, r, b = world.rect(ns.Grid.Frame(id))
+			assert(r <= gl or b <= gt, what .. ": a new grid keeps clear of the gear: " .. id)
+		end
+		assert(ns.Grid.SetMode("wheel"))
+		world.update()
+		checkWheel(what .. ", back on the wheel " .. trip, at)
+		same(saved, ns.char.layout, "saved")
+	end
+	-- And after a login on the grid.
+	local later = copy(ns.char)
+	later.mode = "grid"
+	ns = world.boot({ char = later, forms = 3 })
+	checkGear(what .. ", a login on the grid")
+	ns.Grid.SetMode("wheel")
+	world.update()
+	checkWheel(what .. ", from a login on the grid", at)
+	same(saved, ns.char.layout, "saved")
+end
+
+-- Edit Mode on the wheel moves, sizes and hides it; Cancel, also from the grid's view, takes that back. It goes along with the wheel.
+do
+	local char = base(nil)
+	char.mode = nil
+	ns = world.boot({ char = char, forms = 3 })
+	hub()
+	ns.Confirm = function(_, yes) yes() end
+	local EM = ns.EditMode
+	for _, view in ipairs({ "wheel", "grid" }) do
+		EM.Enter()
+		assert(box(), "a box on the wheel")
+		EM.Select("menu")
+		EM.MoveTo("menu", 400, 300)
+		EM.SetScale("menu", 120)
+		checkWheel("moved and sized", { 393.6, 293.6, 470.4, 370.4 })
+		EM.SetVisible("menu", false)
+		checkWheel("hidden")
+		if view == "grid" then
+			EM.SetView("grid")
+			world.update()
+			assert(gear():IsVisible() and not box())
+		end
+		EM.Cancel()
+		if EM.IsOpen() then EM.Exit() end
+		checkWheel("cancelled in the view of the " .. view, BETA5[1][4])
+		assert(ns.char.layout.menu == nil and not ns.Grid.On())
+	end
+	ns.SetPlace("wheel", corner(40, 20, 1))
+	for _, id in ipairs(ns.Link.ids) do ns.Fire("FWT_LAYOUT", id) end
+	checkWheel("along with the wheel", { 1488, 644, 1552, 708 })
+end
+
+-- The column opens from every place, on the screen, clear of the gear, with room for some entries.
+for _, screen in ipairs({ { w = 3120, h = 1440, density = 3.75, cutout = 100 }, { w = 2184, h = 1968, density = 2.6, cutout = 0 } }) do
+	local char = base(nil)
+	char.mode = nil
+	ns = world.boot({ char = char, forms = 3, screen = screen })
+	local W, H = ns.Screen()
+	for _, scale in ipairs({ 0.6, 1.4 }) do
+		for ix = 0, 6 do
+			for iy = 0, 6 do
+				local side = 32 * scale
+				ns.SetPlace("menu", { point = "TOPLEFT", x = ix / 6 * (W / ns.Dp(1) - side), y = iy / 6 * (H / ns.Dp(1) - side), scale = scale, visible = true })
+				world.click(gear())
+				local l, t, r, b = world.rect(ns.Buttons.railScroll)
+				local _, gt, _, gb = world.rect(gear())
+				local where = ("%d %d at %.1f: %.0f to %.0f, gear %.0f to %.0f"):format(ix, iy, scale, t, b, gt, gb)
+				assert(ns.railOpen and l >= 0 and t >= 0 and r <= W and b <= H and b - t >= ns.Dp(3 * 46), where)
+				assert(b <= gt or t >= gb, "clear of the gear " .. where)
+				world.click(gear())
+				assert(not ns.Buttons.rail:IsShown(), "and closes " .. where)
+			end
+		end
+	end
+end
 
 -- 5. Whatever fails in the grid code, the gear is there and works: one function that raises, or a file that stops at its first line.
 local real, check = loadfile, world.check

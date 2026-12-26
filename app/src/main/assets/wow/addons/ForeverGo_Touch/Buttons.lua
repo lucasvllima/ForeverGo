@@ -31,7 +31,7 @@ local MENU_ATLAS, MENU_FILE, MENU_INSET = "questlog-icon-setting", [[Interface\I
 local MENU_DY = -0.005
 local BAGS_ATLAS, BAGS_FILE, BAGS_INSET = "gamepad-radial-icon-bags", [[Interface\Icons\INV_Misc_Bag_08]], 0.14
 -- Linked cluster spots, dp from the main button's centre (x right, y up), each >= 4 dp from its neighbours.
-local LINKED = { bags = { 9, -77 }, MIC = { -64, -82 } }
+local LINKED = { menu = { 59, -79 }, bags = { 9, -77 }, MIC = { -64, -82 } }
 -- (menu rail below) a full-height ButtonFrameTemplate window on the right, rows in 2 columns, Game Menu across the bottom (dp).
 -- Close: Blizzard's close button at 1.5x in a 44 dp target.
 local MENU_DP, MENU_LEVEL = 32, 60
@@ -59,6 +59,22 @@ local function put(frame, place, point)
 	if place.link and ns.Link then return ns.Link.Anchor(frame, place, point) end
 
 	anchor(frame, place)
+end
+
+-- Top-left (UIParent units) of a w x h rect at a screen place (ns.Element's x, y toward the centre).
+local function screenRect(place, w, h)
+	local W, H = ns.Screen()
+	local point, x, y = place.point or "CENTER", ns.Dp(place.x or 0), ns.Dp(place.y or 0)
+	local l = point:find("LEFT") and x or point:find("RIGHT") and W - x - w or W / 2 + x - w / 2
+	local t = point:find("TOP") and y or point:find("BOTTOM") and H - y - h or H / 2 - y - h / 2
+
+	return l, t
+end
+
+function api.placeRect(place, w, h, point)
+	if place.link then return ns.Link.Rect(place, w, h, point) end
+
+	return screenRect(place, w, h)
 end
 
 -- The grid's spot for a button while the grid is active, else nil (Grid.lua).
@@ -576,14 +592,18 @@ end
 local menu = roundButton("ForeverywhereTouchMenu", function() end, "SecureHandlerClickTemplate")
 paintGlyph(menu, MENU_ATLAS, MENU_FILE, MENU_INSET)
 if menu.icon:GetAtlas() == MENU_ATLAS then menu.iconDy = MENU_DY end
--- The way into the settings: always bottom right, over whatever else stands there, and nothing of the grid or a saved place moves it.
-menu:SetFrameLevel(MENU_LEVEL)
+-- The way into the settings. With the grid on: always bottom right and over whatever else stands there, also when the grid's code fails.
+local menuLevel = menu:GetFrameLevel()
+linkAdd("menu")
 ns.Element({
-	id = "menu", name = "Menu", frame = menu, locked = true, default = { point = "BOTTOMRIGHT", x = 16, y = 10, scale = 1, visible = true },
+	id = "menu", name = "Menu", frame = menu, minScale = 0.6, maxScale = 1.4, link = "wheel",
+	default = { link = "wheel", x = LINKED.menu[1], y = LINKED.menu[2], scale = 1, visible = true },
+	gridPlace = { point = "BOTTOMRIGHT", x = 16, y = 10, scale = 1, visible = true },
 	apply = function(place)
 		sizeSlot(menu, ns.Dp(MENU_DP), menu.iconInset)
-		anchor(menu, place)
-		menu:Show()
+		menu:SetFrameLevel(ns.char.mode == "grid" and MENU_LEVEL or menuLevel)
+		put(menu, place)
+		menu:SetShown(place.visible ~= false)
 	end,
 })
 
@@ -620,7 +640,7 @@ api.bags = bags
 -- Menu rail ----------------------------------------------------------------------------------------------------------------
 -- Design B: no window. The Menu cog opens ONE scrollable column of round controller slots (ns.Slot: gold circle border, drop
 -- shadow, CircleMask, the entry's icon inside) down the right edge, 40 dp each with 6 dp gaps, from just under the top safe edge
--- to just above the cog, top to bottom: Game Menu, ForeverGo, Quick Options, Character ... Shop. Each slot has its name to its left, always visible, gold with a
+-- to just above the cog (or under a cog in the upper half), top to bottom: Game Menu, ForeverGo, Quick Options, Character ... Shop. Each slot has its name to its left, always visible, gold with a
 -- shadow. Behind the column a scrim fades from transparent to 82% black at the right edge (a texture: touches pass through to
 -- the tap-outside catcher). The UI underneath stays visible and untouched: the rail (DIALOG strata, above the cluster) and the
 -- full-screen tap catcher swallow the touches. Plain show and hide, no animation.
@@ -895,8 +915,13 @@ local function layoutRail()
 	if _G.GameMenuFrame then pcall(gameMenu.SetFrameRef, gameMenu, "gamemenu", GameMenuFrame) end
 
 	local g, dp = ns.Grid(), ns.Dp
-	local cogTop = select(2, ns.Screen()) - dp(ns.Place("menu").y + MENU_DP)
-	local top, bottom = g.T + dp(RAIL.top), cogTop - dp(RAIL.bottom)
+	local place = ns.Place("menu")
+	local side = dp(MENU_DP) * (place.scale or 1)
+	local _, cogTop = api.placeRect(place, side, side)
+	local top, low = g.T + dp(RAIL.top), g.h - g.B
+	local bottom, under = math.min(low, cogTop - dp(RAIL.bottom)), math.max(top, cogTop + side + dp(RAIL.bottom))
+	-- With the cog in the upper half there is more room under it.
+	if low - under > bottom - top then top, bottom = under, low end
 	local d, step, width = dp(RAIL.size), dp(RAIL.size + RAIL.gap), dp(RAIL.size + RAIL.labelGap + RAIL.label)
 	scroll:SetSize(width, bottom - top)
 	scroll:ClearAllPoints()
@@ -1053,27 +1078,11 @@ end
 
 local function round(v) return math.floor(v * 10 + 0.5) / 10 end
 
--- Top-left (UIParent units) of a w x h rect at a screen place (ns.Element's x, y toward the centre).
-local function screenRect(place, w, h)
-	local W, H = ns.Screen()
-	local point, x, y = place.point or "CENTER", ns.Dp(place.x or 0), ns.Dp(place.y or 0)
-	local l = point:find("LEFT") and x or point:find("RIGHT") and W - x - w or W / 2 + x - w / 2
-	local t = point:find("TOP") and y or point:find("BOTTOM") and H - y - h or H / 2 - y - h / 2
-
-	return l, t
-end
-
 -- Width and height at the place's scale. Keys are square; the stick zone sends its own height.
 local function keySize(key, place)
 	local s = place.scale or 1
 
 	return ns.Dp(key.size) * s, ns.Dp(key.h) * s
-end
-
-function api.placeRect(place, w, h, point)
-	if place.link then return ns.Link.Rect(place, w, h, point) end
-
-	return screenRect(place, w, h)
 end
 
 -- The app's screen place as a linked place (the icon stays over the app's touch rect), and back for the app.
