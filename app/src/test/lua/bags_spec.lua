@@ -183,6 +183,23 @@ local leftEdge = assertRight(b, "narrow")
 near(leftEdge, 900 + ns.Dp(16), "16 dp gap")
 assert(b.scale < ns.Dp(40) / 37, "shrunk below the slot cap")
 
+-- The bag slots are out (BagSlots.lua), left of the window: they too stay clear of the panel, of a reagent bag and of the screen's edge.
+ns.BagSlotsSize = function() return 53, 219 end
+b = bag()
+hook()
+near(ns.Screen() + b.points[1][4] * b.scale - (b.w + 53) * b.scale, 900 + ns.Dp(16), "the slots clear the panel")
+ns.SetPanelRight(nil)
+shown[2] = newFrame(200, 100)
+hook()
+assert(shown[2].points[1][2] == b and shown[2].points[1][4] == -11 - 53, "the reagent bag starts left of the slots")
+b = bag()
+b.h = 180
+ns.char.bagPos = { right = 5000, top = 5000 }
+hook()
+near(-b.points[1][4] * b.scale, ns.Screen() - ns.Cutout() - (b.w + 53) * b.scale, "room on the left")
+near(-b.points[1][5] * b.scale, select(2, ns.Screen()) - 219 * b.scale, "and below a small bag")
+ns.char.bagPos, ns.BagSlotsSize = nil, nil
+
 -- bagScale multiplies the 40 dp slot cap but never exceeds it.
 ns.SetPanelRight(nil)
 for i = 2, #shown do shown[i] = nil end
@@ -374,6 +391,14 @@ ns.SetPanelRight(1676)
 s, point = boxes()
 near(point[4] * s, 150, "still on the left")
 assert(150 + 430 * s <= 750 - ns.Dp(16) + 0.01, "clear of the window")
+-- With the bag slots out, those stand between the keys and the bags.
+ns.BagSlotsSize = function() return 53, 219 end
+ns.LayoutBags()
+s, point = boxes()
+near((point[4] - 53) * s, 150, "the slots start right of the keys")
+assert(150 + (53 + 430) * s <= 750 - ns.Dp(16) + 0.01, "bags still clear of the window")
+ns.BagSlotsSize = nil
+ns.LayoutBags()
 -- A drag would overwrite the player's own spot.
 cursorX, cursorY = 500, 400
 h = handle()
