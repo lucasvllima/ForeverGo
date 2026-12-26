@@ -13,7 +13,13 @@ local ROUND_FILE = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
 -- Over the movers and the grid's layer (HIGH, from 20 up).
 local LEVEL = 100
 
-local bar, row
+local bar, row, unit
+
+-- Built once, in dp: on another screen (the phone was folded) bar, row and pop keep their size by scale, and every size inside
+-- them stays in the unit they were built with.
+local function dp(v) return v * (unit or ns.Dp(1)) end
+local function grown() return unit and ns.Dp(1) / unit or 1 end
+B.dp, B.Scale = dp, grown
 
 -- Look ---------------------------------------------------------------------------------------------------------------------------
 
@@ -56,10 +62,10 @@ end
 -- Black with a bronze edge; gold while on. width nil: as wide as its text.
 local function newButton(parent, label, onClick, width)
 	local b = CreateFrame("Button", nil, parent)
-	b.edge, b.fill, b.color = fill(b, "BACKGROUND", EDGE), fill(b, "BORDER", FILL, 1, ns.Dp(RIM)), FILL
+	b.edge, b.fill, b.color = fill(b, "BACKGROUND", EDGE), fill(b, "BORDER", FILL, 1, dp(RIM)), FILL
 	b.label = text(b, label, "GameFontNormalLarge")
 	b.label:SetPoint("CENTER")
-	b:SetSize(width and ns.Dp(width) or b.label:GetStringWidth() + 2 * ns.Dp(8), ns.Dp(ROW))
+	b:SetSize(width and dp(width) or b.label:GetStringWidth() + 2 * dp(8), dp(ROW))
 	b:SetScript("OnClick", onClick)
 	b.Set = function(self, on, enabled)
 		local rim, ink = on and GOLD or EDGE, enabled == false and OFF or GOLD
@@ -77,7 +83,7 @@ end
 local function panel(parent, name)
 	local f = CreateFrame("Frame", name, parent)
 	fill(f, "BACKGROUND", EDGE)
-	fill(f, "BORDER", FILL, 0.93, ns.Dp(RIM))
+	fill(f, "BORDER", FILL, 0.93, dp(RIM))
 	f:EnableMouse(true)
 	f:Hide()
 	return f
@@ -90,7 +96,7 @@ local function flow(parent, x, y, things)
 		if type(it) == "number" then
 			more = it
 		elseif it:IsShown() then
-			if x > ns.Dp(PAD) then x = x + ns.Dp(more) end
+			if x > dp(PAD) then x = x + dp(more) end
 			more = SPACE
 			it:ClearAllPoints()
 			it:SetPoint("LEFT", parent, "TOPLEFT", x, -y)
@@ -108,9 +114,9 @@ local function segments(parent, list)
 	for _, b in ipairs(list) do
 		b:SetParent(seg)
 		b:SetPoint("LEFT", seg, "LEFT", w, 0)
-		w = w + b:GetWidth() - ns.Dp(RIM)
+		w = w + b:GetWidth() - dp(RIM)
 	end
-	seg:SetSize(w + ns.Dp(RIM), ns.Dp(ROW))
+	seg:SetSize(w + dp(RIM), dp(ROW))
 	-- on: the number of the lit one, nil for none.
 	seg.Light = function(_, on) for i, b in ipairs(list) do b:Set(i == on) end end
 	return seg
@@ -126,7 +132,7 @@ local function shapes(parent, onPick)
 			out:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
 			hole:SetColorTexture(FILL[1], FILL[2], FILL[3], 1)
 		end
-		for t, size in pairs({ [out] = ns.Dp(11), [hole] = ns.Dp(8.5) }) do t:SetSize(size, size) t:SetPoint("CENTER") end
+		for t, size in pairs({ [out] = dp(11), [hole] = dp(8.5) }) do t:SetSize(size, size) t:SetPoint("CENTER") end
 		return b
 	end
 	return segments(parent, { one("round"), one("square") })
@@ -136,7 +142,7 @@ end
 local function stepper(parent, name, onStep)
 	local s = { less = newButton(parent, "−", function() onStep(-1) end, ROW), more = newButton(parent, "+", function() onStep(1) end, ROW) }
 	s.name, s.value = name and text(parent, name), CreateFrame("Frame", nil, parent)
-	s.value:SetSize(ns.Dp(32), ns.Dp(ROW))
+	s.value:SetSize(dp(32), dp(ROW))
 	s.value.text = text(s.value, "")
 	s.value.text:SetPoint("CENTER")
 	s.Paint = function(value, less, more)
@@ -162,18 +168,28 @@ end
 -- Bar ----------------------------------------------------------------------------------------------------------------------------
 
 local function placeBar()
+	local _, H = ns.Screen()
+	B.drop = math.max(0, math.min(H - ns.Dp(TOP + 3 * ROW + 6 * PAD), B.drop))
 	bar:ClearAllPoints()
-	bar:SetPoint("TOP", UIParent, "TOP", 0, -ns.Dp(TOP) - B.drop)
+	bar:SetPoint("TOP", UIParent, "TOP", 0, (-ns.Dp(TOP) - B.drop) / grown())
+end
+
+function B.Fit()
+	if not bar then return end
+
+	local k = grown()
+	for _, f in ipairs({ bar, row, B.pop }) do f:SetScale(k) end
+	placeBar()
 end
 
 local function newGrip()
 	local grip, grab = CreateFrame("Frame", nil, bar), nil
-	grip:SetSize(ns.Dp(14), ns.Dp(ROW))
+	grip:SetSize(dp(14), dp(ROW))
 	for c = 0, 2 do
 		for r = 0, 3 do
 			local dot = disc(grip, "ARTWORK", EDGE)
-			dot:SetSize(ns.Dp(2.4), ns.Dp(2.4))
-			dot:SetPoint("CENTER", ns.Dp((c - 1) * 4.5), ns.Dp((r - 1.5) * 4.5))
+			dot:SetSize(dp(2.4), dp(2.4))
+			dot:SetPoint("CENTER", dp((c - 1) * 4.5), dp((r - 1.5) * 4.5))
 		end
 	end
 	-- Down, to reach a button under the bar.
@@ -196,12 +212,12 @@ local function buildRow()
 	row = panel(UIParent, "ForeverywhereTouchEditRow")
 	row:SetFrameStrata("HIGH")
 	row:SetFrameLevel(LEVEL + 20)
-	row:SetPoint("TOP", bar, "BOTTOM", 0, -ns.Dp(3))
+	row:SetPoint("TOP", bar, "BOTTOM", 0, -dp(3))
 	row.pic = CreateFrame("Frame", nil, row)
-	row.pic:SetSize(ns.Dp(ROW), ns.Dp(ROW))
+	row.pic:SetSize(dp(ROW), dp(ROW))
 	row.pic.icon = Slot.Skin(row.pic).icon
 	row.pic:EnableMouse(false)
-	Slot.Size(row.pic, ns.Dp(ROW))
+	Slot.Size(row.pic, dp(ROW))
 	row.title, row.label = text(row, ""), text(row, "", "GameFontNormal")
 	row.size = stepper(row, nil, function(by) row.spec.Size(by) end)
 	row.remove = newButton(row, _G.REMOVE or "Remove", function() row.spec.Remove() end)
@@ -210,11 +226,12 @@ end
 
 -- parts: { wheel = { ... }, grid = { ... } }, functions that make a view's own parts on the bar and return them in order.
 function B.Build(parts)
+	unit = ns.Dp(1)
 	bar = panel(UIParent, "ForeverywhereTouchEditBar")
 	B.bar = bar
 	bar:SetFrameStrata("HIGH")
 	bar:SetFrameLevel(LEVEL)
-	local EM, y = ns.EditMode, ns.Dp(PAD + ROW / 2)
+	local EM, y = ns.EditMode, dp(PAD + ROW / 2)
 	bar.undo = newButton(bar, "Undo", function() EM.Undo() end)
 	bar.cancel = newButton(bar, CANCEL or "Cancel", function() EM.Cancel() end)
 	bar.save = newButton(bar, SAVE or "Save", function() EM.Save() end)
@@ -222,17 +239,17 @@ function B.Build(parts)
 	local grid = newButton(bar, "Grid", function() EM.SetView("grid") end)
 	grid.mark = text(grid, "New", "GameFontGreenSmall")
 	grid.label:ClearAllPoints()
-	grid.label:SetPoint("LEFT", ns.Dp(8), 0)
-	grid.mark:SetPoint("LEFT", grid.label, "RIGHT", ns.Dp(4), 0)
-	grid:SetWidth(grid:GetWidth() + ns.Dp(4) + grid.mark:GetStringWidth())
+	grid.label:SetPoint("LEFT", dp(8), 0)
+	grid.mark:SetPoint("LEFT", grid.label, "RIGHT", dp(4), 0)
+	grid:SetWidth(grid:GetWidth() + dp(4) + grid.mark:GetStringWidth())
 	bar.switch = segments(bar, { newButton(bar, "Wheel", function() EM.SetView("wheel") end), grid })
-	local left, wide = flow(bar, ns.Dp(PAD), y, { newGrip(), bar.switch }), 0
+	local left, wide = flow(bar, dp(PAD), y, { newGrip(), bar.switch }), 0
 	bar.parts = {}
 	for view, make in pairs(parts) do
 		bar.parts[view] = make(bar)
 		wide = math.max(wide, flow(bar, left, y, { WIDE, unpack(bar.parts[view]) }))
 	end
-	bar:SetSize(flow(bar, wide, y, { WIDE, bar.undo, WIDE, bar.cancel, bar.save }) + ns.Dp(PAD), ns.Dp(ROW + 2 * PAD))
+	bar:SetSize(flow(bar, wide, y, { WIDE, bar.undo, WIDE, bar.cancel, bar.save }) + dp(PAD), dp(ROW + 2 * PAD))
 	buildRow()
 end
 
@@ -248,7 +265,7 @@ function B.Show(view)
 		for _, it in ipairs(list) do if type(it) ~= "number" then it:SetShown(name == view) end end
 	end
 	bar.switch:Light(view == "wheel" and 1 or 2)
-	placeBar()
+	B.Fit()
 end
 
 -- A button under the bars can be reached and seen while one is dragged.
@@ -271,6 +288,8 @@ function B.ShowRow(spec)
 	row.label:SetText(spec.label or "")
 	row.label:SetShown(spec.label ~= nil)
 	size.Paint(unpack(spec.size))
-	row:SetSize(flow(row, ns.Dp(PAD), ns.Dp(PAD + ROW / 2), row.items) + ns.Dp(PAD), ns.Dp(ROW + 2 * PAD))
+	row:SetSize(flow(row, dp(PAD), dp(PAD + ROW / 2), row.items) + dp(PAD), dp(ROW + 2 * PAD))
 	row:Show()
 end
+
+ns.Listen("FWT_SCREEN", B.Fit)

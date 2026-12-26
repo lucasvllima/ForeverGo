@@ -2,8 +2,8 @@ local ns = ForeverGoUI
 if not (ns and ns.GridEdit and ns.Actions and ns.Book) then return end
 -- The grid editor's Choose window: removed buttons first, then the spellbook's pages (Book.Pages). Opened by a tap on an empty cell or
 -- by Change on a spell or quick button. The list takes the finger itself: a tap picks the cell under it, a drag scrolls.
-local EM, Grid, Bar, GE = ns.EditMode, ns.Grid, ns.Grid.Bar, ns.GridEdit
-local look = GE.look
+local EM, Grid, Bar, GE, B = ns.EditMode, ns.Grid, ns.Grid.Bar, ns.GridEdit, ns.EditBar
+local look, dp = GE.look, B.dp
 -- dp
 local X, Y, W, H, PAD, HEAD, TAB, COLS, CELL, ICON, SLOP = 20, 82, 270, 267, 6, 24, 24, 6, 42, 30, 8
 
@@ -23,10 +23,10 @@ end
 
 local function newCell()
 	local c = CreateFrame("Frame", nil, content)
-	c:SetSize(ns.Dp(CELL), ns.Dp(CELL))
+	c:SetSize(dp(CELL), dp(CELL))
 	c.icon = c:CreateTexture(nil, "ARTWORK")
-	c.icon:SetSize(ns.Dp(ICON), ns.Dp(ICON))
-	c.icon:SetPoint("TOP", 0, -ns.Dp(1))
+	c.icon:SetSize(dp(ICON), dp(ICON))
+	c.icon:SetPoint("TOP", 0, -dp(1))
 	c.back = c:CreateTexture(nil, "BACKGROUND")
 	c.back:SetColorTexture(look.EDGE[1], look.EDGE[2], look.EDGE[3], 1)
 	c.back:SetPoint("TOPLEFT", c.icon, "TOPLEFT", -1, 1)
@@ -35,7 +35,7 @@ local function newCell()
 	c.rank:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", -1, 1)
 	c.label = look.text(c, "", "GameFontHighlightSmall")
 	c.label:SetPoint("TOP", c.icon, "BOTTOM", 0, -1)
-	c.label:SetWidth(ns.Dp(CELL - 2))
+	c.label:SetWidth(dp(CELL - 2))
 	c.label:SetMaxLines(1)
 	return c
 end
@@ -53,24 +53,24 @@ local function paint()
 		local c = cells[i] or newCell()
 		cells[i] = c
 		c:ClearAllPoints()
-		c:SetPoint("TOPLEFT", (i - 1) % COLS * ns.Dp(CELL), -math.floor((i - 1) / COLS) * ns.Dp(CELL))
+		c:SetPoint("TOPLEFT", (i - 1) % COLS * dp(CELL), -math.floor((i - 1) / COLS) * dp(CELL))
 		c.icon:SetTexCoord(0, 1, 0, 1)
-		if entry.gone then ns.EditBar.PaintIcon(c.icon, Grid.Frame(entry.gone)) else c.icon:SetTexture(entry.icon) c.icon:Show() end
+		if entry.gone then B.PaintIcon(c.icon, Grid.Frame(entry.gone)) else c.icon:SetTexture(entry.icon) c.icon:Show() end
 		c.rank:SetText(entry.max and ns.Book.Strings().max or entry.rank or "")
 		c.label:SetText(entry.name or "")
 		c:Show()
 	end
 	for i = #items + 1, #cells do cells[i]:Hide() end
-	content:SetHeight(math.max(1, math.ceil(#items / COLS) * ns.Dp(CELL)))
+	content:SetHeight(math.max(1, math.ceil(#items / COLS) * dp(CELL)))
 	list:SetVerticalScroll(0)
 	for i, p in ipairs(pages) do
 		local tab = tabs[i]
 		if not tab then
 			tab = look.button(window, "", function() current = tab.page paint() end, TAB)
 			tab.icon = tab:CreateTexture(nil, "ARTWORK")
-			tab.icon:SetPoint("TOPLEFT", ns.Dp(2), -ns.Dp(2))
-			tab.icon:SetPoint("BOTTOMRIGHT", -ns.Dp(2), ns.Dp(2))
-			tab:SetPoint("TOPLEFT", ns.Dp(PAD + (i - 1) * (TAB + 3)), -ns.Dp(PAD + HEAD))
+			tab.icon:SetPoint("TOPLEFT", dp(2), -dp(2))
+			tab.icon:SetPoint("BOTTOMRIGHT", -dp(2), dp(2))
+			tab:SetPoint("TOPLEFT", dp(PAD + (i - 1) * (TAB + 3)), -dp(PAD + HEAD))
 			tabs[i] = tab
 		end
 		tab.page = p.id
@@ -113,14 +113,14 @@ local function build()
 	window = look.panel(GE.ui.layer, "ForeverywhereTouchGridChoose")
 	window:SetFrameLevel(140)
 	local title = look.text(window, "Choose", "GameFontNormalLarge")
-	title:SetPoint("TOP", 0, -ns.Dp(PAD + 4))
+	title:SetPoint("TOP", 0, -dp(PAD + 4))
 	local close = look.button(window, "×", function() GE.CloseChoose() end, TAB)
-	close:SetPoint("TOPRIGHT", -ns.Dp(PAD), -ns.Dp(PAD - 1))
+	close:SetPoint("TOPRIGHT", -dp(PAD), -dp(PAD - 1))
 	list = CreateFrame("ScrollFrame", nil, window)
-	list:SetPoint("TOPLEFT", ns.Dp(PAD), -ns.Dp(PAD + HEAD + TAB + 5))
+	list:SetPoint("TOPLEFT", dp(PAD), -dp(PAD + HEAD + TAB + 5))
 	list:EnableMouse(true)
 	content = CreateFrame("Frame", nil, list)
-	content:SetWidth(COLS * ns.Dp(CELL))
+	content:SetWidth(COLS * dp(CELL))
 	list:SetScrollChild(content)
 	list:SetScript("OnMouseDown", function()
 		local x, y = EM.Cursor()
@@ -131,7 +131,7 @@ local function build()
 
 		local _, y = EM.Cursor()
 		press.moved = press.moved or math.abs(y - press.y) > SLOP
-		if press.moved then scrollTo(press.from + press.y - y) end
+		if press.moved then scrollTo(press.from + (press.y - y) / B.Scale()) end
 	end)
 	list:SetScript("OnMouseUp", function()
 		local was = press
@@ -139,11 +139,23 @@ local function build()
 		if not was or was.moved then return end
 
 		local _, sh = ns.Screen()
-		local x, y = was.x - list:GetLeft(), was.y - (sh - list:GetTop()) + list:GetVerticalScroll()
-		local col = math.floor(x / ns.Dp(CELL))
-		local item = col >= 0 and col < COLS and items[math.floor(y / ns.Dp(CELL)) * COLS + col + 1]
+		local k = B.Scale()
+		local x, y = was.x / k - list:GetLeft(), was.y / k - (sh / k - list:GetTop()) + list:GetVerticalScroll()
+		local col = math.floor(x / dp(CELL))
+		local item = col >= 0 and col < COLS and items[math.floor(y / dp(CELL)) * COLS + col + 1]
 		if item then choose(item) end
 	end)
+end
+
+local function fit()
+	local _, sh = ns.Screen()
+	local k = B.Scale()
+	local h = math.min(dp(H), (sh - ns.Dp(Y + 8)) / k)
+	window:SetScale(k)
+	window:ClearAllPoints()
+	window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", (ns.Cutout() + ns.Dp(X)) / k, -ns.Dp(Y) / k)
+	window:SetSize(dp(W), h)
+	list:SetSize(COLS * dp(CELL), h - dp(2 * PAD + HEAD + TAB + 5))
 end
 
 local function open(where)
@@ -151,15 +163,18 @@ local function open(where)
 
 	at = where
 	pages = ns.Book.Pages(ns.Actions.Load())
-	local _, sh = ns.Screen()
-	local h = math.min(ns.Dp(H), sh - ns.Dp(Y + 8))
-	window:ClearAllPoints()
-	window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", ns.Cutout() + ns.Dp(X), -ns.Dp(Y))
-	window:SetSize(ns.Dp(W), h)
-	list:SetSize(COLS * ns.Dp(CELL), h - ns.Dp(2 * PAD + HEAD + TAB + 5))
+	fit()
 	window:Show()
 	paint()
 end
+
+ns.Listen("FWT_SCREEN", function()
+	if not (window and window:IsShown()) then return end
+	if at and at.box and not Grid.Inside(at.box, Grid.Live().m) then return GE.CloseChoose() end
+
+	fit()
+	if at and at.box then GE.MarkCells(1, at.box) end
+end)
 
 -- A tap at x, y on a free place.
 function GE.OpenCell(x, y)

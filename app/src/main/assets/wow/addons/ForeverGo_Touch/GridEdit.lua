@@ -259,10 +259,14 @@ local function badge(list, n, parent, id, corner, inset)
 		b = CreateFrame("Frame", nil, parent)
 		b.edge, b.fill = disc(b, "BACKGROUND", GOLD), disc(b, "BORDER", FILL)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b:SetSize(ns.Dp(14), ns.Dp(14))
 		b.edge:SetAllPoints()
-		for t, d in pairs({ [b.fill] = RIM, [b.icon] = inset }) do t:SetPoint("TOPLEFT", ns.Dp(d), -ns.Dp(d)) t:SetPoint("BOTTOMRIGHT", -ns.Dp(d), ns.Dp(d)) end
 		list[n] = b
+	end
+	b:SetSize(ns.Dp(14), ns.Dp(14))
+	for t, d in pairs({ [b.fill] = RIM, [b.icon] = inset }) do
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", ns.Dp(d), -ns.Dp(d))
+		t:SetPoint("BOTTOMRIGHT", -ns.Dp(d), ns.Dp(d))
 	end
 	b:ClearAllPoints()
 	b:SetPoint(corner, UIParent, "TOPLEFT", corner == "TOPLEFT" and s.l or s.l + s.w, -s.t)
@@ -615,11 +619,11 @@ end
 local function buildPop()
 	local s = panel(ui.layer)
 	s:SetFrameLevel(110)
-	s:SetPoint("TOP", B.bar, "BOTTOM", 0, -ns.Dp(3))
+	s:SetPoint("TOP", B.bar, "BOTTOM", 0, -B.dp(3))
 	s.size, s.gap, s.opacity = stepper(s, "Size", GE.Size), stepper(s, "Gap", GE.Gap), stepper(s, "Opacity", GE.Opacity)
 	s.shape = look.shapes(s, GE.ShapeAll)
 	local a, g, o = s.size, s.gap, s.opacity
-	s.wide = flow(s, ns.Dp(PAD), ns.Dp(PAD + ROW / 2), { a.name, a.less, a.value, a.more, WIDE, g.name, g.less, g.value, g.more, WIDE, o.name, o.less, o.value, o.more })
+	s.wide = flow(s, B.dp(PAD), B.dp(PAD + ROW / 2), { a.name, a.less, a.value, a.more, WIDE, g.name, g.less, g.value, g.more, WIDE, o.name, o.less, o.value, o.more })
 	B.pop = s
 	return s
 end
@@ -718,8 +722,8 @@ local function paintPop()
 	s.gap.Paint(grid.gap, grid.gap > 0, grid.gap < GAP_MAX)
 	s.opacity.Paint(grid.opacity .. "%", grid.opacity > OPACITY_MIN, grid.opacity < 100)
 	s.shape:Light(square == false and 1 or square and 2 or nil)
-	flow(s, ns.Dp(PAD), ns.Dp(2 * PAD + 1.5 * ROW), { s.shape })
-	s:SetSize(s.wide + ns.Dp(PAD), ns.Dp(2 * ROW + 3 * PAD))
+	flow(s, B.dp(PAD), B.dp(2 * PAD + 1.5 * ROW), { s.shape })
+	s:SetSize(s.wide + B.dp(PAD), B.dp(2 * ROW + 3 * PAD))
 end
 
 local function paintTool()

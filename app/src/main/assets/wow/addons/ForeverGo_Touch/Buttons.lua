@@ -1261,7 +1261,7 @@ local function syncKeyPlaces()
 end
 
 -- The phone was folded: the app's places again, for the new screen. The stick zone, a share of it, has another size too.
-ns.Listen("FWT_SCREEN", function()
+local function syncKeysForScreen()
 	if not (keysSynced and screenMoved()) then return end
 
 	for _, key in ipairs(keyFrames) do
@@ -1272,7 +1272,9 @@ ns.Listen("FWT_SCREEN", function()
 
 	syncKeyPlaces()
 	for _, key in ipairs(keyFrames) do ns.Fire("FWT_LAYOUT", key.def.id) end
-end)
+end
+ns.Listen("FWT_SCREEN", syncKeysForScreen)
+ns.Listen("FWT_EDIT", function(on) if not on then syncKeysForScreen() end end)
 
 -- Saved places from before the cluster link (screen places) and of removed elements (the chat button, the top shortcut row and
 -- its Game Menu button) go once, with any draft holding them.

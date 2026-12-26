@@ -241,7 +241,7 @@ local function paintRow()
 	end
 	if option then
 		own.option.label:SetText(option.label)
-		own.option:SetWidth(own.option.label:GetStringWidth() + 2 * ns.Dp(8))
+		own.option:SetWidth(own.option.label:GetStringWidth() + 2 * B.dp(8))
 		own.option:Set(optionOn(def))
 		parts[#parts + 1] = own.option
 	end
@@ -765,6 +765,7 @@ function syncView()
 	B.Show(grid and "grid" or "wheel")
 	EM.Deselect()
 	if ns.GridEdit then ns.GridEdit.Show(grid ~= nil) end
+	B.Fit()
 	EM.LayoutGrid()
 	EM.RefreshAll()
 	notify()
@@ -791,6 +792,7 @@ function EM.Enter(back)
 
 	S.back = back
 	build()
+	B.Fit()
 	begin()
 	S.selected = nil
 	-- A draft without base is a whole-layout copy from before .49: it would put back places changed since, so it goes.
@@ -951,6 +953,7 @@ end)
 ns.Listen("FWT_SCREEN", function()
 	if not S.open then return end
 
+	B.Fit()
 	EM.LayoutGrid()
 	EM.RefreshAll()
 end)

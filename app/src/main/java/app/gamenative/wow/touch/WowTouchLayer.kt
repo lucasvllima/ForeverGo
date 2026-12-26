@@ -96,12 +96,12 @@ object WowTouchLayer {
                 }
             }
         }
-        xServer.windowManager.addOnWindowModificationListener(onResize)
+        xServer.windowManager?.addOnWindowModificationListener(onResize)
         layer.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) {
                 unlisten()
-                xServer.windowManager.removeOnWindowModificationListener(onResize)
+                xServer.windowManager?.removeOnWindowModificationListener(onResize)
                 sync.release()
                 haptics.stop()
                 sink.releaseAll()

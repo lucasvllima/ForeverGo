@@ -588,7 +588,7 @@ function world.boot(spec)
 	ForeverGoUI, ForeverGoDB, ForeverGoCharDB = nil, spec.db, spec.char
 	GetServerTime = function() return 1000 end
 	ForeverGoAppSettings = { v = 4, stamp = 1, heartbeat = 1000, keysStamp = 3, session = { v = "touch", at = 1000 }, appValues = { touch = true, addonUi = true },
-		screen = screen, keys = spec.keys or KEYS, rects = { stick = { 0, 0.58, 0.38, 1 }, jump = { 0.86, 0.84, 0.9, 0.95 } } }
+		screen = screen, screens = spec.screens, keys = spec.keys or KEYS, rects = spec.rects or { stick = { 0, 0.58, 0.38, 1 }, jump = { 0.86, 0.84, 0.9, 0.95 } } }
 	SlashCmdList, ns = {}, {}
 	if spec.frames then spec.frames() end
 	world.ns = ns
@@ -604,6 +604,7 @@ function world.boot(spec)
 		return true
 	end }
 	assert(loadfile(CORE .. "Core.lua"))("ForeverGo", ns)
+	for _, file in ipairs(spec.core or {}) do assert(loadfile(CORE .. file .. ".lua"))("ForeverGo", ns) end
 	if spec.setup then spec.setup(ns) end
 	ns.Fire("ADDON_LOADED", "ForeverGo")
 	ns.Fire("PLAYER_LOGIN")
@@ -613,6 +614,15 @@ function world.boot(spec)
 	world.update()
 	world.check()
 	return ns
+end
+
+-- Resizes the game's window, as when a foldable phone opens or closes.
+function world.resize(pw, ph)
+	world.pixels = { pw, ph }
+	W = H * pw / ph
+	world.ns.Fire("DISPLAY_SIZE_CHANGED")
+	world.update()
+	world.check()
 end
 
 -- Every frame's place, size, shown state, attributes, drivers, touch area and transparency, as text per name.
