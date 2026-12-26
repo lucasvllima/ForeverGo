@@ -1,6 +1,6 @@
 -- Run from the repo root: lua app/src/test/lua/gridarea_spec.lua
 -- Only the player moves things: every other frame has one place on the wheel and on the grid, whatever the buttons do; a grid button stays
--- where it was put, on anything. And the HUD fade behind a window.
+-- where it was put, on anything. Only the chat makes room for Jump, and only on the wheel. And the HUD fade behind a window.
 dofile("app/src/test/lua/guard.lua")
 local world = dofile("app/src/test/lua/grid_world.lua")
 local files = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "Actions", "Spellbook", "EditBar", "EditMode", "GridEdit", "GridChoose", "Windows", "Hud" }
@@ -16,6 +16,7 @@ local function boot(spec)
 		end
 		CreateFrame("Frame", "MinimapCluster", UIParent)
 		CreateFrame("Frame", "Minimap", MinimapCluster)
+		CreateFrame("Frame", "ChatFrame1", UIParent):SetSize(400, 100)
 	end
 	return world.boot(spec)
 end
@@ -38,6 +39,7 @@ local ns
 -- linked: with the controls that go along when the player moves the whole wheel (Jump, the mic, stances).
 local function others(linked)
 	local out = { dock = copy(ns.Dock()), hud = copy(ns.HudRects()), left = ns.LeftInset() }
+	out.hud.chat = nil
 	for _, name in ipairs({ "CharacterFrame", "PlayerTalentFrame" }) do
 		_G[name]:Show()
 		world.tick(1)
@@ -58,7 +60,7 @@ end
 ns = boot({ char = {}, forms = 3 })
 local all, own = others(true), others()
 near(ns.Screen() - all.dock.right, ns.Dp(246) + 16, "the dock ends where it does with the default wheel")
-assert(all.menu and all.stance and all["key:JUMP"] and all.hud.chat and all.hud.loot and all.hud.cast)
+assert(all.menu and all.stance and all["key:JUMP"] and all.hud.loot and all.hud.cast)
 assert(ns.Grid.SetMode("grid"))
 same(all, others(true), "the grid")
 local Grid, Bar = ns.Grid, ns.Grid.Bar
@@ -80,6 +82,30 @@ ns.Wheel.SetGeo({ outerN = 0, pages = 1 })
 same(own, others(), "a moved wheel of another shape")
 move("key:JUMP", -300, 0)
 same(own, others(), "a moved Jump")
+
+-- The chat: on the wheel it ends 6 dp left of a Jump moved into its row, as in Beta 5; on the grid it has one place.
+ns = boot({ char = {}, forms = 3 })
+local function chatRight()
+	world.tick(1)
+	local rect = ns.HudRects().chat
+	near(ChatFrame1.w, rect.w, "the chat has the new width at once")
+	return rect.r
+end
+local usual = chatRight()
+near(usual, ns.Screen() - ns.Dp(231.1 + 16), "the usual place")
+move("key:JUMP", -150, 0)
+local beside = chatRight()
+near(beside, (ns.Rect("key:JUMP")) - ns.Dp(6), "beside Jump on the wheel")
+assert(beside < usual - ns.Dp(50))
+assert(ns.Grid.SetMode("grid"))
+near(chatRight(), usual, "the usual place on the grid")
+move("key:JUMP", -30, 0)
+near(chatRight(), usual, "also with Jump moved there")
+ns.Grid.SetMode("wheel")
+near(chatRight(), beside - ns.Dp(30), "beside Jump again")
+ns = boot({ char = copy(ns.char), forms = 3 })
+move("key:JUMP", -180, 0)
+near(chatRight(), beside - ns.Dp(30), "after a login")
 
 -- 2. A button stays where the player put it: on every kind of control, through a login, another screen, a stance, wheel and back -----------
 ns = boot({ char = { mode = "grid", grid = { v = 3 } }, forms = 3 })

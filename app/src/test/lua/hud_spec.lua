@@ -1067,14 +1067,29 @@ assert(vb.parent == UIParent, "HUD on: out again")
 C_Timer = nil
 assert(#guard.violations == 0, "no guarded write")
 
--- The chat has one place: neither Jump nor the wheel moves or narrows it.
+-- Chat stops short of the Jump button wherever our Edit Mode moved it, on the wheel.
 ns.Screen = function() return 1664, 768 end
-local baseRect, base = ns.Rect, ns.HudRects().chat
+local baseRect, jump = ns.Rect, nil
+ns.Rect = function(name) if name == "key:JUMP" and jump then return unpack(jump) end return baseRect(name) end
+local base = ns.HudRects().chat
 ForeverywhereTouchKeyJUMP = { shown = true, IsShown = function(self) return self.shown end }
-ns.Rect = function(name) if name == "key:JUMP" or name == "wheel" then return 900, 700, 984, 764 end return baseRect(name) end
-fire("FWT_LAYOUT", "key:JUMP")
+jump = { 900, 700, 984, 764 }
 local cr = ns.HudRects().chat
-assert(cr.l == base.l and cr.r == base.r and cr.t == base.t and cr.b == base.b, "the chat stays")
+near(cr.r, 900 - ns.Dp(6), "chat ends 6 dp left of the Jump button")
+near(cr.l, base.l, "left edge unchanged")
+jump = { 1400, 700, 1484, 764 }
+near(ns.HudRects().chat.r, base.r, "Jump right of the wheel limit: the wheel limit holds")
+jump = { 900, 100, 984, 160 }
+near(ns.HudRects().chat.r, base.r, "Jump above the chat row: no cap")
+jump = { 900, 700, 984, 764 }
+ForeverywhereTouchKeyJUMP.shown = false
+near(ns.HudRects().chat.r, base.r, "Jump hidden: no cap")
+ForeverywhereTouchKeyJUMP.shown = true
+ns.GridSpot = function() return {} end
+near(ns.HudRects().chat.r, 1664 - ns.Dp(231.1) - math.max(ns.Grid().cluster, ns.Dp(16)), "the grid: one place, whatever Jump does")
+ns.GridSpot = nil
+jump = { 200, 700, 284, 764 }
+assert(ns.HudRects().chat.w >= ns.Dp(80), "never narrower than 80 dp")
 ns.Rect, ForeverywhereTouchKeyJUMP = baseRect, nil
 
 -- A hold on a buff is a right click from the app (GestureReducer): a shield of ours takes it, and shows the tooltip instead.

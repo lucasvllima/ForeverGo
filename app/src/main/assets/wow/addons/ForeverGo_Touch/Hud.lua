@@ -36,6 +36,8 @@ local AURA_TIP_TIME, AURA_TIP_QUEUE = 4, 3
 local MINIMAP_DP, CHAT_H_DP = 96, 48
 -- The minimap's art (zone bar, clock, round map and its buttons) sits this far from the right and top screen edges.
 local MINIMAP_EDGE_R_DP, MINIMAP_EDGE_T_DP = 4, 2
+-- On the wheel, chat ends this far left of the Jump button wherever our Edit Mode put it.
+local CHAT_JUMP_GAP_DP = 6
 -- Our Group | Quests switch over the left column.
 local TABS_W_DP, TABS_H_DP = 150, 22
 -- TouchSpec.kt: the stick zone is the bottom-left 38% x 42% of the screen (times its layout scale); the idle stick sits at
@@ -44,6 +46,8 @@ local STICK_ZONE_W_FRAC, STICK_ZONE_H_FRAC = 0.38, 0.42
 local STICK_REST_X_FRAC, STICK_REST_Y_FRAC, STICK_R_DP = 0.3, 0.6, 56
 -- TouchLayoutStore mic is BOTTOMLEFT 192 dp; TouchSpec.MIC_R_DP is 18 (diameter 36).
 local MIC_LEFT_DP, MIC_SIZE_DP = 192, 26
+-- Wheel.Jump / TouchLayoutStore key:JUMP: right edge and bottom edge, dp from BOTTOMRIGHT, and the diameter.
+local JUMP_X_DP, JUMP_SIZE_DP = 168.5, 42
 -- Cast bar above the wheel's bottom edge.
 local CAST_Y_DP = 82
 -- Hub Party page: the group frames' scale, in percent.
@@ -179,6 +183,27 @@ end
 -- party/raid frames in the same box, all above the stick zone. Target right of the player, focus under it.
 -- Buffs and debuffs sit in the top right like the gamepad layout, right-aligned just left of the minimap's art.
 -- Aura boxes reserve every row Blizzard can wrap to.
+local function onGrid() return ns.GridSpot ~= nil and ns.GridSpot("wheel") ~= nil end
+
+-- The chat's right edge. On the wheel it makes room for the wheel's size and for Jump; on the grid nothing moves it.
+local function chatEnd(g, chatLeft, chatH)
+	local wheel, side = ns.Wheel, math.max(g.cluster, ns.Dp(16))
+	if onGrid() then return g.w - ns.Dp(ns.WHEEL_REACH_DP) - side end
+
+	local jump = wheel and wheel.Jump and wheel.GEO and wheel.Jump(wheel.GEO)
+	local jumpX = jump and jump.x or JUMP_X_DP
+	local jumpSize = jump and jump.size or JUMP_SIZE_DP
+	local wheelReach = wheel and wheel.Reach and wheel.GEO and wheel.Reach(wheel.GEO) or ns.WHEEL_REACH_DP
+	local chatRight = g.w - ns.Dp(math.max(wheelReach, jumpX + jumpSize)) - side
+	local jumpKey = _G.ForeverywhereTouchKeyJUMP
+	local jl, _, _, jb = ns.Rect("key:JUMP")
+	if jl and jumpKey and jumpKey:IsShown() and jb > g.h - g.B - chatH and jl > chatLeft then
+		chatRight = math.min(chatRight, jl - ns.Dp(CHAT_JUMP_GAP_DP))
+	end
+
+	return chatRight
+end
+
 function ns.HudRects()
 	local g = ns.Grid()
 	local pw, ph = ns.Dp(PLAYER_W_DP), ns.Dp(PLAYER_W_DP) * UNIT_H / UNIT_W
@@ -215,8 +240,8 @@ function ns.HudRects()
 	local party = box(g.L, columnTop, tracker.w, tracker.h)
 	party.scale = ns.HudGroupScale() / 100
 	local chatLeft = ns.Dp(MIC_LEFT_DP + MIC_SIZE_DP) + g.cluster
-	local chatW = math.max(ns.Dp(80), g.w - ns.Dp(ns.WHEEL_REACH_DP) - math.max(g.cluster, ns.Dp(16)) - chatLeft)
 	local chatH = ns.Dp(CHAT_H_DP)
+	local chatW = math.max(ns.Dp(80), chatEnd(g, chatLeft, chatH) - chatLeft)
 	local chat = box(chatLeft, g.h - g.B - chatH, chatW, chatH)
 	local castW, castH = frameSize("PlayerCastingBarFrame")
 	local cast = box((g.w - castW) / 2, g.h - ns.Dp(CAST_Y_DP) - castH, castW, castH)
@@ -1244,6 +1269,15 @@ if hooksecurefunc and ObjectiveTrackerFrame and type(ObjectiveTrackerFrame.Apply
 	pcall(hooksecurefunc, ObjectiveTrackerFrame, "ApplySystemAnchor", applyTracker)
 end
 for _, event in ipairs({ "FWT_READY", "FWT_ENABLED", "EDIT_MODE_LAYOUTS_UPDATED" }) do ns.Listen(event, function() ns.AfterCombat("hudchrome", applyChrome) end) end
+-- On the wheel the chat's right edge follows the Jump button, which moves on its own or with the wheel cluster it is linked to.
+ns.Listen("FWT_LAYOUT", function(id) if (id == "key:JUMP" or id == "wheel") and not onGrid() then applyTracker() end end)
+local wasGrid
+ns.Listen("FWT_GRID", function()
+	if onGrid() == wasGrid then return end
+
+	wasGrid = onGrid()
+	applyTracker()
+end)
 ns.Listen("LOOT_OPENED", function()
 	if not (C_Timer and ns.db and ns.On("hud")) or editModeOpen() then return end
 
