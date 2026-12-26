@@ -256,6 +256,7 @@ private:
 
     ANativeWindow* window;
     int surfaceWidth, surfaceHeight, containerWidth, containerHeight;
+    std::atomic<uint64_t> reportedSize{0}; // width << 32 | height from Android, 0 until it reports one for this window
     void* adrenotoolsHandle = nullptr;
     int filterMode = 0;
     bool swapRB = false;
@@ -464,6 +465,7 @@ private:
     void pickPhysicalDevice();
     void createLogicalDevice();
     void createSwapchain();
+    VkExtent2D windowExtent(const VkSurfaceCapabilitiesKHR& caps) const;
     void createRenderPass();
     void createDSLayout();
     void createPipeline(bool blend, VkPipeline& out);
