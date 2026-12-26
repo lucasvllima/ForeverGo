@@ -94,14 +94,17 @@ class GameStorage(val dir: File) {
 
     private class Index(val file: File, val bucket: Int, val version: Int)
 
-    private fun indexes(): List<Index> = dir.listFiles().orEmpty().mapNotNull { file ->
-        INDEX_NAME.matchEntire(file.name)?.destructured?.let { (bucket, version) ->
-            Index(file, bucket.toInt(16), version.toLong(16).toInt())
+    private fun indexes(): List<Index> = names().mapNotNull { name ->
+        INDEX_NAME.matchEntire(name)?.destructured?.let { (bucket, version) ->
+            Index(File(dir, name), bucket.toInt(16), version.toLong(16).toInt())
         }
     }
 
+    /** Fails when the folder is there but can't be listed: taken for empty, its files would be replaced or written over. */
+    private fun names(): Array<String> = dir.list() ?: if (dir.exists()) throw IOException("Couldn't list $dir") else emptyArray()
+
     private fun highestSegment() =
-        dir.list().orEmpty().mapNotNull { SEGMENT_NAME.matchEntire(it)?.groupValues?.get(1)?.toInt() }.maxOrNull() ?: -1
+        names().mapNotNull { SEGMENT_NAME.matchEntire(it)?.groupValues?.get(1)?.toInt() }.maxOrNull() ?: -1
 
     companion object {
         /** In the staging folder while [add] runs: where each of its segments goes. */

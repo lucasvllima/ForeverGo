@@ -27,6 +27,7 @@ import app.gamenative.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -456,6 +457,29 @@ class FullDownloaderTest {
         assertEquals("only the loose file was missing", listOf(cdnPath("data", blte.getValue("loose").first)), archiveRequests())
         assertEquals("the game's", File(live, "data.002").readText())
         assertHasEverything(6)
+    }
+
+    @Test
+    fun aStorageThatCannotBeListedIsNotTakenForEmpty() {
+        // A plain file stands in for a folder the system fails to list: it is there, and listing it gives null.
+        val live = GameStorage(File(root, "unlistable").apply { writeText("") })
+        assertThrows(IOException::class.java) { live.isEmpty() }
+        assertThrows(IOException::class.java) { live.add(File(root, "staged").apply { mkdirs() }) }
+        assertTrue(GameStorage(File(root, "missing")).isEmpty())
+    }
+
+    @Test
+    fun aStorageThatLosesItsIndexesMeanwhileKeepsItsSegments() = runBlocking {
+        val live = gameHas("near1", "far")
+        val before = File(live, "data.000").readBytes()
+        var polls = 0
+        val losesIndexes = { live.listFiles { f -> f.name.endsWith(".idx") }!!.forEach { it.delete() }; polls++ == 0 }
+        try {
+            downloader(gameRunning = losesIndexes).run(req) {}
+            throw AssertionError("expected failure")
+        } catch (_: IOException) {
+        }
+        assertArrayEquals("the game's data is still there", before, File(live, "data.000").readBytes())
     }
 
     @Test

@@ -130,7 +130,8 @@ class FullDownloader(
         val added = builder.count > 0
         if (added) {
             waitForGameToClose(work.totalBytes, onProgress)
-            if (live.isEmpty()) {
+            // With anything reused, the download alone is no whole storage and must never replace the game's.
+            if (reused == 0L && live.isEmpty()) {
                 builder.finish(LocalStorage.highestIndexVersion(live.dir) + 1)
                 swap(data)
             } else {
