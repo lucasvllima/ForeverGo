@@ -37,7 +37,7 @@ Tap the small bag at the top left of the combined bag window to show the bag slo
 - On some Android 17 builds, the game closed right after you tapped Play. [Valkhes](https://github.com/Valkhes) fixed this in [#46](https://github.com/racha/ForeverGo/pull/46).
 - After you unfolded a phone with the game open, the picture could stay blurry. [lucasvllima](https://github.com/lucasvllima) fixed this in [#49](https://github.com/racha/ForeverGo/pull/49).
 - A strip of coloured pixels could show when the game had black bars. [lucasvllima](https://github.com/lucasvllima) fixed this in [#50](https://github.com/racha/ForeverGo/pull/50).
-- **Download the whole game** now fetches only what is missing. Before, it fetched the whole game again, even if most of it was already on your phone. [lucasvllima](https://github.com/lucasvllima) fixed this in [#47](https://github.com/racha/ForeverGo/pull/47).
+- **Download all game data** now fetches only what is missing. Before, it fetched the whole game again, even if most of it was already on your phone. [lucasvllima](https://github.com/lucasvllima) fixed this in [#47](https://github.com/racha/ForeverGo/pull/47).
 
 Everything in the last update is in the [Beta 5 release notes](https://github.com/racha/ForeverGo/releases/tag/v0.0.1-beta.5%2B500).
 
