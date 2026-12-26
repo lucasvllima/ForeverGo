@@ -58,11 +58,11 @@ class OpenerButton(context: Context, private val menu: Boolean, open: (View) -> 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(size, size)
 
-    /** Lays itself out in a layer of [w] by [h] px: where the player put it, or right under the minimap. */
+    /** Lays itself out in a layer of [w] by [h] px: where the player put it, or under the minimap, counted from the safe edge so the two keep their gap. */
     fun place(w: Int, h: Int, safe: SafeArea) {
         val x = prefs.getFloat("${key}X", -1f)
         val saved = x >= 0f
-        val left = if (saved) x * w - size / 2f else w - (if (menu) 1 else 2) * (SIZE_DP + GAP_DP) * density
+        val left = if (saved) x * w - size / 2f else w - safe.side - (if (menu) 1 else 2) * (SIZE_DP + GAP_DP) * density
         val top = if (saved) prefs.getFloat("${key}Y", 0f) * h - size / 2f else TOP_DP * density
         val (l, t) = inside(left, top, w, h, if (saved) safe.copy(side = 0f) else safe)
         layout(l, t, l + size, t + size)

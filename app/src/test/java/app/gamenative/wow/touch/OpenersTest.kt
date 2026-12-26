@@ -132,6 +132,24 @@ class OpenersTest {
         assertEquals(listOf(View.GONE, View.GONE), listOf(keyboard.visibility, menu.visibility))
     }
 
+    /** In dp, as Robolectric's screen has 1 px per dp. 37.6 is the inset of a phone where the two lay on top of each other. */
+    @Test fun defaultPlacesKeepTheirGapInsideAnySafeArea() {
+        val (keyboard, menu) = listOf(false, true).map { OpenerButton(app, it) {} }
+        for (side in listOf(0f, 20f, 37.6f, 60f)) for (corner in listOf(0f, 40f)) {
+            val safe = SafeArea(side, corner)
+            listOf(keyboard, menu).forEach { it.place(832, 384, safe) }
+            assertEquals("$safe", 8f, (menu.left - keyboard.right).toFloat(), 1f)
+            assertTrue("$safe", keyboard.left >= side && menu.right <= 832 - side)
+        }
+    }
+
+    @Test fun aSavedPlaceIgnoresTheSafeArea() {
+        app.getSharedPreferences("wow_settings", 0).edit().putFloat("touch_menuButtonX", 0.97f).putFloat("touch_menuButtonY", 0.5f).commit()
+        val menu = OpenerButton(app, true) {}
+        val places = listOf(SafeArea(), SafeArea(37.6f, 40f)).map { safe -> menu.place(832, 384, safe).let { menu.left to menu.top } }
+        assertEquals(listOf(790 to 175, 790 to 175), places)
+    }
+
     @Test fun holdingAButtonMovesItAndKeepsThePlaceWithoutOpening() {
         Openers.save(app, Openers(THREE, BUTTON))
         val layer = layer()
