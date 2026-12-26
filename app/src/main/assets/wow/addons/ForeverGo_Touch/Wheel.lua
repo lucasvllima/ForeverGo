@@ -951,9 +951,15 @@ function Link.Anchor(frame, place, point)
 	point = point or "CENTER"
 	local scale, k = place.scale or 1, wheelScale()
 	local cx, cy = Link.Center()
+	local W, H = ns.Screen()
+	-- Anchored to the wheel's own screen point so folding a phone in combat keeps linked buttons on screen with the wheel.
+	local wp = (ns.Place("wheel") or {}).point or "BOTTOMRIGHT"
+	local x, y = cx + ns.Dp(place.x or 0) * k, cy - ns.Dp(place.y or 0) * k
+	local ox = wp:find("RIGHT") and x - W or wp:find("LEFT") and x or x - W / 2
+	local oy = wp:find("BOTTOM") and H - y or wp:find("TOP") and -y or H / 2 - y
 	frame:SetScale(scale)
 	frame:ClearAllPoints()
-	frame:SetPoint(point, UIParent, "TOPLEFT", (cx + ns.Dp(place.x or 0) * k) / scale, -(cy - ns.Dp(place.y or 0) * k) / scale)
+	frame:SetPoint(point, UIParent, wp, ox / scale, oy / scale)
 end
 
 function Link.Add(id)

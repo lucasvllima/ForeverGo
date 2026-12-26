@@ -348,7 +348,8 @@ function Grid.At(id)
 	local k = now.k
 	l, t, w, h = l * k, t * k, w * k, h * k
 
-	return { shown = true, l = l, t = t, w = w, h = h, d = math.min(w, h) - 2 * padOf(grid, w, h), target = grid.targetOnly[id], square = Grid.Square(id) }
+	return { shown = true, l = l, t = t, w = w, h = h, d = math.min(w, h) - 2 * padOf(grid, w, h), target = grid.targetOnly[id], square = Grid.Square(id),
+		point = (p[2] == "T" and "TOP" or "BOTTOM") .. (p[1] == "L" and "LEFT" or "RIGHT") }
 end
 
 -- An element's or item's spot on the grid; nil while the wheel is active, and then everything goes on as without the grid.
@@ -374,15 +375,21 @@ end
 local LEVEL = 30
 
 -- Puts one button there: the frame is the drawn size, so all its art fits, and its touch area reaches over the whole place.
+-- Anchored to the button's own corner (spot.point) so folding a phone in combat keeps right- and bottom-pinned buttons on screen until
+-- AfterCombat runs Grid.Apply.
 function Grid.Put(frame, spot, inset, dy)
 	local d, cx, cy = spot.d, spot.l + spot.w / 2, spot.t + spot.h / 2
 	local x, y = (spot.w - d) / 2, (spot.h - d) / 2
+	local W, H = ns.Screen()
+	local point = spot.point or "TOPLEFT"
+	local ox = point:find("RIGHT") and cx - W or cx
+	local oy = point:find("BOTTOM") and H - cy or -cy
 	frame.fgOnGrid = frame.fgOnGrid or frame:GetFrameLevel()
 	frame:SetFrameLevel(LEVEL)
 	frame:SetScale(1)
 	frame:SetSize(d, d)
 	frame:ClearAllPoints()
-	frame:SetPoint("CENTER", UIParent, "TOPLEFT", cx, -cy)
+	frame:SetPoint("CENTER", UIParent, point, ox, oy)
 	frame:SetHitRectInsets(-x, -x, -y, -y)
 	ns.Slot.Shape(frame, spot.square)
 	ns.Slot.Size(frame, d, inset, dy)

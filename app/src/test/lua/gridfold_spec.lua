@@ -149,11 +149,22 @@ checkUseBeacon("folded back ")
 assert(ns.db.keys == nil, "no bogus key drift saved on fold back")
 same(savedItems, Grid.Data().items, "saved grid items untouched on fold back")
 
--- 2. Folding during a fight: zero blocked/tainted calls in combat; everything moves to the open screen as soon as combat ends.
+-- 2. Folding during a fight: zero blocked/tainted calls in combat; buttons stay on screen during the fight (anchored to their own
+-- corner, never lost off the right edge) and snap to the open screen's exact dp lattice as soon as combat ends.
 world.fight(true)
 world.resize(1010, 910)
 assert(ns.app.screen.w == 2184, "screen measures swapped in combat")
 world.check()
+do
+	local openW, openH = ns.Screen()
+	for _, id in ipairs({ "main", "s1", "s3", "enemy", "friend", "clear", "bags", "page" }) do
+		local f = frameOf(id)
+		local l, t, r, b = world.touch(f)
+		assert(f:IsVisible() and l >= 0 and r <= openW and t >= 0 and b <= openH, id .. " stays on screen during combat unfold: " .. l .. ".." .. r)
+	end
+	local bl, bt, br, bb = beaconUseRect()
+	assert(bl >= 0 and br <= 1 and bl < br and bt < bb, "Use beacon stays on screen in combat")
+end
 world.fight(false)
 world.update()
 world.check()
@@ -161,8 +172,27 @@ checkGrid("after combat unfold ")
 checkUseBeacon("after combat unfold ")
 assert(ns.db.keys == nil, "no bogus key drift after combat unfold")
 
--- Back to closed for Edit Mode checks.
+-- Folding back to closed during a fight: right-pinned buttons stay on the right edge (not stranded mid-screen), then snap after combat.
+world.fight(true)
 world.resize(1466, 628)
+assert(ns.app.screen.w == 2520, "closed screen measures swapped in combat")
+world.check()
+do
+	local closedW, closedH = ns.Screen()
+	for _, id in ipairs({ "main", "s1", "s3", "enemy", "friend", "clear", "bags", "page" }) do
+		local f = frameOf(id)
+		local l, t, r, b = world.touch(f)
+		assert(f:IsVisible() and l >= closedW * 0.5 and r <= closedW and t >= 0 and b <= closedH, id .. " stays on the right edge during combat fold: " .. l .. ".." .. r)
+	end
+	local bl, bt, br, bb = beaconUseRect()
+	assert(bl > 0.5 and br <= 1 and bl < br and bt < bb, "Use beacon stays on the right edge in combat fold")
+end
+world.fight(false)
+world.update()
+world.check()
+checkGrid("after combat fold ")
+checkUseBeacon("after combat fold ")
+assert(ns.db.keys == nil, "no bogus key drift after combat fold")
 
 -- 3. Edit Mode on Grid: built on closed screen, unfolded live to open screen (bar, row, pop, Choose, badges and pins all scale and fit).
 local list = { class = {}, racial = {}, professions = {}, macros = {}, go = {}, items = {} }
