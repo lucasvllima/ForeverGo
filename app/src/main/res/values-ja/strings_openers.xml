@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">キーボードを開く</string>
+    <string name="fw_open_menu">クイックメニューを開く</string>
+    <string name="fw_open_two">2本指</string>
+    <string name="fw_open_three">3本指</string>
+    <string name="fw_open_four">4本指</string>
+    <string name="fw_open_button">ボタン</string>
+    <string name="fw_open_back">戻る</string>
+</resources>

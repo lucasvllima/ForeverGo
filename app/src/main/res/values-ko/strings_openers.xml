@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">키보드 열기</string>
+    <string name="fw_open_menu">빠른 메뉴 열기</string>
+    <string name="fw_open_two">두 손가락</string>
+    <string name="fw_open_three">세 손가락</string>
+    <string name="fw_open_four">네 손가락</string>
+    <string name="fw_open_button">버튼</string>
+    <string name="fw_open_back">뒤로</string>
+</resources>

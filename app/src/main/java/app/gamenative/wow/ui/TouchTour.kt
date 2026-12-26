@@ -75,6 +75,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.gamenative.R
+import app.gamenative.wow.touch.Opener
+import app.gamenative.wow.touch.Openers
 import app.gamenative.wow.ui.components.FwButton
 import app.gamenative.wow.ui.components.FwButtonKind
 import app.gamenative.wow.ui.components.FwIcons
@@ -115,10 +117,15 @@ private const val LOOP_MS = 2800
 @Composable
 fun TouchTour(onDone: () -> Unit) {
     val context = LocalContext.current
+    // The tour teaches three and four fingers: a step whose tap the player changed is left out.
+    val steps = remember {
+        val (keyboard, menu) = Openers.load(context)
+        TOUR_STEPS.filterNot { (it.demo == Demo.KEYBOARD && keyboard != Opener.THREE) || (it.demo == Demo.QUICK_MENU && menu != Opener.FOUR) }
+    }
     // Saveable: locking the phone recreates the activity, and a plain remember restarted the tour at step 1.
     var index by rememberSaveable { mutableIntStateOf(0) }
     val page = rememberUpdatedState(index)
-    val last = index == TOUR_STEPS.lastIndex
+    val last = index == steps.lastIndex
     val nextFocus = remember { FocusRequester() }
     Dialog(
         onDismissRequest = onDone,
@@ -167,7 +174,7 @@ fun TouchTour(onDone: () -> Unit) {
                             onHorizontalDrag = { _, amount -> dragged += amount },
                             onDragEnd = {
                                 val i = page.value
-                                if (dragged <= -threshold && i < TOUR_STEPS.lastIndex) index = i + 1
+                                if (dragged <= -threshold && i < steps.lastIndex) index = i + 1
                                 else if (dragged >= threshold && i > 0) index = i - 1
                             },
                         )
@@ -179,7 +186,7 @@ fun TouchTour(onDone: () -> Unit) {
                             (slideOutHorizontally { width -> -dir * width } + fadeOut())
                     },
                 ) { stepIndex ->
-                    val (title, body, demo) = TOUR_STEPS[stepIndex]
+                    val (title, body, demo) = steps[stepIndex]
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 120.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -189,7 +196,7 @@ fun TouchTour(onDone: () -> Unit) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(title), style = Fw.Title.copy(fontSize = 18.sp, lineHeight = 23.sp))
                             Text(stringResource(body), style = Fw.Secondary)
-                            TourDots(stepIndex, TOUR_STEPS.size)
+                            TourDots(stepIndex, steps.size)
                         }
                     }
                 }

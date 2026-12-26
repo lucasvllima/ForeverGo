@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.gamenative.R
@@ -203,22 +202,7 @@ internal fun GesturesPage(onBack: () -> Unit) {
         { card(TouchOption.STICK_AUTORUN, R.string.fw_set_auto_run, R.string.fw_set_auto_run_tip) { GestureArt(Modifier.fillMaxWidth()) { drawAutoRun() } } },
     )
 
-    card(TouchOption.KB_SWIPE, R.string.fw_set_tap, R.string.fw_set_tap_tip) {
-        Row {
-            FingerTap(R.string.fw_set_tap_three, THREE_FINGERS, Modifier.weight(1f))
-
-            FingerTap(R.string.fw_set_tap_four, FOUR_FINGERS, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun FingerTap(@StringRes label: Int, fingers: List<Offset>, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        GestureArt { drawTap(fingers) }
-
-        Text(stringResource(label), style = Fw.Data, textAlign = TextAlign.Center)
-    }
+    OpenerCard()
 }
 
 /** A drawing on the board's 184 by 88 grid. */
@@ -227,8 +211,6 @@ private fun GestureArt(modifier: Modifier = Modifier, draw: DrawScope.() -> Unit
     Box(modifier.padding(top = 8.dp), contentAlignment = Alignment.Center) { Canvas(Modifier.size(184.dp, 88.dp)) { scale(density, Offset.Zero, draw) } }
 }
 
-private val THREE_FINGERS = listOf(Offset(64f, 44f), Offset(92f, 38f), Offset(120f, 44f))
-private val FOUR_FINGERS = listOf(Offset(50f, 44f), Offset(78f, 38f), Offset(106f, 38f), Offset(134f, 44f))
 private val ART_LINE = Stroke(3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val TURN_ARROWS = addPathNodes("M52 44H26m8-8-8 8 8 8M132 44h26m-8-8 8 8-8 8M92 26V10m-6 6 6-6 6 6M92 62v16m-6-6 6 6 6-6").toPath()
 private val AUTO_RUN_ARROW = addPathNodes("M130 40V14m-8 8 8-8 8 8").toPath()
@@ -237,11 +219,6 @@ private fun DrawScope.drawTurn() {
     drawPath(TURN_ARROWS, Fw.Sky, style = ART_LINE)
     drawCircle(Fw.Brass, 10f, Offset(78f, 44f))
     drawCircle(Fw.Brass, 10f, Offset(106f, 44f))
-}
-
-private fun DrawScope.drawTap(fingers: List<Offset>) = fingers.forEach {
-    drawCircle(Fw.Brass, 10f, it)
-    drawCircle(Fw.Brass, 15f, it, alpha = 0.5f, style = Stroke(2f))
 }
 
 private fun DrawScope.drawAutoRun() {
@@ -331,7 +308,6 @@ private val TOUCH_GROUPS = listOf(
     ),
     listOf(
         TouchRow(TouchOption.TWO_FINGER_TURN, R.string.fw_touch_two_finger_turn, FwIcons.Gesture),
-        TouchRow(TouchOption.KB_SWIPE, R.string.fw_touch_kb_swipe, FwIcons.Touch),
         TouchRow(TouchOption.HAPTICS, R.string.fw_touch_haptics, FwIcons.Vibration),
         TouchRow(TouchOption.PAD_HANDOFF, R.string.fw_touch_pad_handoff, FwIcons.Controller),
     ),
@@ -364,6 +340,8 @@ internal fun TouchControlsPage(onClose: () -> Unit) {
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TOUCH_GROUPS.forEach { rows -> TouchGroup(rows, ::on, ::change) }
+
+                OpenerCard()
             }
         }
     }

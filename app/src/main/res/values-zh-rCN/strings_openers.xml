@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">打开键盘</string>
+    <string name="fw_open_menu">打开快捷菜单</string>
+    <string name="fw_open_two">双指</string>
+    <string name="fw_open_three">三指</string>
+    <string name="fw_open_four">四指</string>
+    <string name="fw_open_button">按钮</string>
+    <string name="fw_open_back">返回</string>
+</resources>

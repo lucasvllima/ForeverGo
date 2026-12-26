@@ -17,8 +17,9 @@ sealed interface Out {
 /**
  * Pure finger-to-mouse decisions (D9-D11, D23). Feed it pointer events and clock ticks; it returns what to do to the
  * cursor. Coordinates are view px, times are uptime ms. Callers run [tick] at [wakeAt] and when the beacon changes.
+ * [taps]: what a tap with that many fingers does; missing = nothing.
  */
-class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = true, var kbSwipe: Boolean = true, private val gain: Float = TouchSpec.CAMERA_GAIN) {
+class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = true, var taps: Map<Int, Out> = Openers().taps, private val gain: Float = TouchSpec.CAMERA_GAIN) {
     /** Latest beacon facts; `at` is the uptime of the sample, compared with a finger's down time. */
     /** [dockRight]: right edge of the open panel or bags as a fraction of the view width (0 = none). */
     data class Beacon(val uiHover: Boolean, val window: Boolean, val at: Long, val dockRight: Float = 0f)
@@ -72,6 +73,9 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
     private var tapStart = 0L
     private var tapOk = false
     private var multi = false
+    /** Still a clean two finger tap (TWO_TAP_*), and when its first finger lifted. */
+    private var twoOk = false
+    private var liftAt = 0L
     private var most = 0
 
     private val slop get() = TouchSpec.DRAG_SLOP_DP * density
@@ -87,13 +91,15 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         flushClick()
         parkAt = 0
         fingers[id] = Finger(x, y, t)
-        if (fingers.size == 1) { tapStart = t; tapOk = true; multi = false; most = 0 }
+        if (fingers.size == 1) { tapStart = t; tapOk = true; multi = false; most = 0; twoOk = true; liftAt = 0L }
         most = maxOf(most, fingers.size)
-        if (t - tapStart > TouchSpec.TAP_MAX_MS) tapOk = false
+        if (t - tapStart > TouchSpec.MULTI_TAP_MAX_MS) tapOk = false
+        if (fingers.size == 2 && (liftAt != 0L || t - tapStart > TouchSpec.TWO_TAP_GAP_MS || apart() > TouchSpec.TWO_TAP_APART_DP * density)) twoOk = false
         when (phase) {
             Phase.IDLE -> begin(id, x, y, t)
             Phase.PENDING, Phase.WAIT -> startTwo(id)
-            Phase.WORLD -> if (cand == null && fingers.size == 2) cand = id
+            // The first finger slid far enough to start a drag before the third landed: still a tap.
+            Phase.WORLD, Phase.UI -> if (fingers.size == 3 && tapOk) startThree() else if (phase == Phase.WORLD && cand == null && fingers.size == 2) cand = id
             Phase.TWO -> if (fingers.size == 3) startThree()
             else -> Unit
         }
@@ -104,7 +110,8 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         val (px, py) = f.x to f.y
         f.x = x
         f.y = y
-        if (travel(f) > TouchSpec.TAP_MAX_TRAVEL_DP * density) tapOk = false
+        if (travel(f) > TouchSpec.MULTI_TAP_TRAVEL_DP * density) tapOk = false
+        if (travel(f) > TouchSpec.TWO_TAP_TRAVEL_DP * density) twoOk = false
         when (phase) {
             Phase.PENDING -> if (id == pid && travel(f) > slop) startDrag(t)
             Phase.WAIT -> if (id == pid) { if (buffered.size < MAX_BUFFER) buffered.add(Out.MoveTo(x, y)) else buffered[MAX_BUFFER - 1] = Out.MoveTo(x, y); decide(t) }
@@ -124,7 +131,9 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         val f = fingers[id] ?: return@run
         f.x = x
         f.y = y
-        if (t - f.downT > TouchSpec.TAP_MAX_MS || travel(f) > TouchSpec.TAP_MAX_TRAVEL_DP * density) tapOk = false
+        if (t - f.downT > TouchSpec.MULTI_TAP_MAX_MS || travel(f) > TouchSpec.MULTI_TAP_TRAVEL_DP * density) tapOk = false
+        if (t - tapStart > TouchSpec.TWO_TAP_MAX_MS || travel(f) > TouchSpec.TWO_TAP_TRAVEL_DP * density || (liftAt != 0L && t - liftAt > TouchSpec.TWO_TAP_GAP_MS)) twoOk = false
+        if (liftAt == 0L) liftAt = t
         when (phase) {
             Phase.PENDING -> if (id == pid) {
                 holdAt = 0
@@ -147,7 +156,7 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         }
         fingers.remove(id)
         if (fingers.isNotEmpty()) return@run
-        if (multi && tapOk) multiTap()
+        if (if (most == 2) twoOk else multi && tapOk) multiTap()
         val parkNow = held && (phase == Phase.HELD || beacon?.window != true)
         reset()
         // A stationary hold must leave its slot to disarm pickup, even with the book open.
@@ -237,6 +246,8 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
     }
 
     private fun travel(f: Finger) = hypot(f.x - f.downX, f.y - f.downY)
+
+    private fun apart() = fingers.values.toList().let { (a, b) -> hypot(a.x - b.x, a.y - b.y) }
 
     /** Only over UI (a fresh beacon says so, or camera drags are off): a hold on the world stays a right click. */
     private fun heldDrag(f: Finger) {
@@ -379,14 +390,16 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
     }
 
     private fun startThree() {
+        resumeAt = 0
+        button(MouseButton.LEFT, false)
         button(MouseButton.RIGHT, false)
         phase = Phase.THREE
         multi = true
     }
 
-    /** 4 fingers win over 3: a gesture that ever had 4 never opens the keyboard. */
+    /** The most fingers that were down at once count: a gesture that ever had 4 is never a three finger tap. */
     private fun multiTap() {
-        val tap = if (most >= 4) Out.QuickMenu else if (kbSwipe) Out.Keyboard else return
+        val tap = taps[most.coerceAtMost(4)] ?: return
         out.add(tap)
         out.add(Out.Haptic)
     }

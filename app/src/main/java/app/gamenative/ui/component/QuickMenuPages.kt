@@ -67,6 +67,7 @@ import app.gamenative.wow.touch.TouchOption
 import app.gamenative.wow.touch.TouchSession
 import app.gamenative.wow.touch.TouchSettings
 import app.gamenative.wow.touch.UiMode
+import app.gamenative.wow.ui.OpenerCard
 import app.gamenative.wow.ui.SettingsHeading
 import app.gamenative.wow.ui.components.FwButton
 import app.gamenative.wow.ui.components.FwButtonKind
@@ -512,6 +513,8 @@ internal fun ControlsPage(nav: QuickMenuNav) = QuickMenuPageFrame(stringResource
             FwSwitchRow(stringResource(R.string.fw_qm_pad_voice), voice, { voice = it; setVoice(context, it, pad = true) }, icon = FwIcons.Mic)
         }
     }
+
+    OpenerCard()
 }
 
 private enum class PerformanceHudPreset(val labelResId: Int) {
