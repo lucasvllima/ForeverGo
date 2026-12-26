@@ -49,6 +49,13 @@ add_custom_command(
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/winlator/window.${stage}
 )
 endforeach()
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.h
+    COMMAND ${GLSLANG_VALIDATOR} -V --vn window_passthrough_frag_code -x
+            -o ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/winlator/window_passthrough.frag
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/winlator/window_passthrough.frag
+)
 else()
 # The NDK ships glslc, not glslangValidator. Its C output is only the word list, so a fixed header wraps it.
 file(GLOB GLSLC_DIRS ${ANDROID_NDK}/shader-tools/*)
@@ -64,6 +71,15 @@ add_custom_command(
 )
 list(APPEND WINDOW_SHADER_INCS ${CMAKE_CURRENT_BINARY_DIR}/window_${stage}.inc)
 endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.h
+     "#pragma once\nconst uint32_t window_passthrough_frag_code[] =\n#include \"window_passthrough_frag.inc\"\n;\n")
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.inc
+    COMMAND ${GLSLC} -mfmt=c -o ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.inc
+            ${CMAKE_CURRENT_SOURCE_DIR}/winlator/window_passthrough.frag
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/winlator/window_passthrough.frag
+)
+list(APPEND WINDOW_SHADER_INCS ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.inc)
 endif()
 
 # WFG's shaders, each as the <name>_comp array and <name>_comp_size its source includes.
@@ -113,6 +129,7 @@ add_library(vulkan_renderer SHARED
             ${WFG_SHADER_INCS}
             ${CMAKE_CURRENT_BINARY_DIR}/window_vert.h
             ${CMAKE_CURRENT_BINARY_DIR}/window_frag.h
+            ${CMAKE_CURRENT_BINARY_DIR}/window_passthrough_frag.h
             ${WINDOW_SHADER_INCS})
 set_source_files_properties(zerofg/src/zerofg.cc zerofg/src/df/df_context.cc zerofg/src/hud/hud_layer.cc
                             framegen/framegen_zerofg.cpp

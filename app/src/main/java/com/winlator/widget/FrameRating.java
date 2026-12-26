@@ -102,7 +102,9 @@ public class FrameRating extends FrameLayout implements Runnable {
                 lastReadingTime = time;
             }
 
-            post(this);
+            if (isAttachedToWindow() && getVisibility() == View.VISIBLE) {
+                post(this);
+            }
             lastTime = time;
             frameCount = 0;
         }

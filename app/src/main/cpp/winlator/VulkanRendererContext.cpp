@@ -11,6 +11,7 @@
 #include <dlfcn.h>
 #include "window_vert.h"
 #include "window_frag.h"
+#include "window_passthrough_frag.h"
 
 VulkanRendererContext::VulkanRendererContext(ANativeWindow* win, int cW, int cH, void* aHandle, bool fgArmed)
     : window(win), surfaceWidth(cW), surfaceHeight(cH), containerWidth(cW), containerHeight(cH),
@@ -19,6 +20,11 @@ VulkanRendererContext::VulkanRendererContext(ANativeWindow* win, int cW, int cH,
     createInstance(); createSurface(); pickPhysicalDevice(); createLogicalDevice();
     createSwapchain(); createRenderPass(); createDSLayout();
     createPipeline(true, pipeline);
+    try {
+        createPipelineWithFrag(false, window_passthrough_frag_code, sizeof(window_passthrough_frag_code), passthroughPipeline);
+    } catch (...) {
+        passthroughPipeline = VK_NULL_HANDLE;
+    }
     createFramebuffers(); createCmdPool(); createSampler();
     createWinTexPool(); createCursorDS(); createCmdBufs(); createSyncObjects();
     isRunning = true;
@@ -54,6 +60,7 @@ VulkanRendererContext::~VulkanRendererContext() {
     
     vk_.DestroySampler(device, sampler, nullptr);
     vk_.DestroyDescriptorPool(device, winTexPool, nullptr);
+    if (passthroughPipeline != VK_NULL_HANDLE) vk_.DestroyPipeline(device, passthroughPipeline, nullptr);
     vk_.DestroyPipeline(device, pipeline, nullptr);
     vk_.DestroyPipelineLayout(device, pipeLayout, nullptr);
     vk_.DestroyDescriptorSetLayout(device, dsLayout, nullptr);
@@ -380,10 +387,43 @@ VkExtent2D VulkanRendererContext::windowExtent(const VkSurfaceCapabilitiesKHR& c
     return {(uint32_t)surfaceWidth,(uint32_t)surfaceHeight};
 }
 
+bool VulkanRendererContext::reducedSwapchainAllowed() const {
+    if (reducedSwapchainDisabled) return false;
+    if (filterMode != 0 || activeEffectId != 0 || activeEffectMask != 0) return false;
+    if (activeBrightness != 0.0f || activeContrast != 0.0f || activeGamma != 1.0f) return false;
+    if (framegenOn() && framegenNow.kind != FRAMEGEN_ZEROFG) return false;
+    if (xrTargetActive.load()) return false;
+    return true;
+}
+
+bool VulkanRendererContext::extentFitsSurfaceCaps(VkExtent2D ext) const {
+    return ext.width >= lastSurfaceCapsMin.width && ext.width <= lastSurfaceCapsMax.width
+        && ext.height >= lastSurfaceCapsMin.height && ext.height <= lastSurfaceCapsMax.height;
+}
+
+FramegenView VulkanRendererContext::planSwapchainView(VkExtent2D fullExt) {
+    FramegenScene scene;
+    {
+        std::lock_guard<std::mutex> lk(renderMutex);
+        scene = {(float)containerWidth, (float)containerHeight, sceneOffsetX, sceneOffsetY, sceneScaleX, sceneScaleY};
+    }
+    return framegenView(scene, fullExt.width, fullExt.height, reducedSwapchainAllowed());
+}
+
 void VulkanRendererContext::createSwapchain() {
     VkSurfaceCapabilitiesKHR caps;
     vk_.GetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice,surface,&caps);
-    swapchainExt=windowExtent(caps);
+    const VkExtent2D fullExt = windowExtent(caps);
+    swapchainFullExt = fullExt;
+    lastSurfaceCapsMin = caps.minImageExtent;
+    lastSurfaceCapsMax = caps.maxImageExtent;
+
+    FramegenView planned = planSwapchainView(fullExt);
+    bool useReduced = planned.reduced && extentFitsSurfaceCaps({planned.width, planned.height});
+    swapchainExt = useReduced ? VkExtent2D{planned.width, planned.height} : fullExt;
+    swapchainView = planned;
+    swapchainReduced = useReduced;
+
     uint32_t fmtN=0; vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,nullptr);
     std::vector<VkSurfaceFormatKHR> fmts(fmtN); vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,fmts.data());
     swapchainFmt = VK_FORMAT_R8G8B8A8_UNORM;
@@ -405,8 +445,10 @@ void VulkanRendererContext::createSwapchain() {
     if(verboseLog){
         std::string pmList;
         for(auto pm:availablePresentModes) pmList+=std::to_string((int)pm)+" ";
-        RLOG("createSwapchain: %dx%d fmt=%d supportedPresentModes=[%s] chosen=%d req=%d",
-            swapchainExt.width,swapchainExt.height,(int)swapchainFmt,pmList.c_str(),(int)presentMode,(int)requestedPresentMode);
+        RLOG("createSwapchain: %dx%d (full=%dx%d caps=%dx%d..%dx%d reduced=%d) fmt=%d supportedPresentModes=[%s] chosen=%d req=%d",
+            swapchainExt.width,swapchainExt.height,fullExt.width,fullExt.height,
+            caps.minImageExtent.width,caps.minImageExtent.height,caps.maxImageExtent.width,caps.maxImageExtent.height,
+            (int)swapchainReduced,(int)swapchainFmt,pmList.c_str(),(int)presentMode,(int)requestedPresentMode);
     }
 
     VkSurfaceTransformFlagBitsKHR pre=
@@ -429,7 +471,18 @@ void VulkanRendererContext::createSwapchain() {
     ci.compositeAlpha=compositeAlpha; ci.presentMode=presentMode; ci.clipped=VK_TRUE;
     ci.oldSwapchain=oldSwapchain;
     VkSwapchainKHR made=VK_NULL_HANDLE;
-    const VkResult created=vk_.CreateSwapchainKHR(device,&ci,nullptr,&made);
+    VkResult created=vk_.CreateSwapchainKHR(device,&ci,nullptr,&made);
+    // Multi-GPU failover: if a driver refuses a reduced swapchain extent despite advertising it in caps,
+    // immediately fall back to the full surface extent and disable reduced swapchains for this session.
+    if (created != VK_SUCCESS && swapchainReduced) {
+        RLOG("createSwapchain: reduced %dx%d failed (%d), falling back to full %dx%d",
+            swapchainExt.width, swapchainExt.height, (int)created, fullExt.width, fullExt.height);
+        reducedSwapchainDisabled = true;
+        swapchainReduced = false;
+        swapchainExt = fullExt;
+        ci.imageExtent = fullExt;
+        created = vk_.CreateSwapchainKHR(device, &ci, nullptr, &made);
+    }
     // The old swapchain is retired even when this fails. Presents queued on it may still wait for its semaphores.
     if (oldSwapchain!=VK_NULL_HANDLE||!swapchainRenderFinished.empty()) retirement.retire({oldSwapchain,std::move(swapchainRenderFinished)});
     swapchainRenderFinished.clear();
@@ -501,6 +554,10 @@ VkShaderModule VulkanRendererContext::makeShader(const uint32_t* code, size_t sz
 }
 
 void VulkanRendererContext::createPipeline(bool blend, VkPipeline& out) {
+    createPipelineWithFrag(blend, window_frag_code, sizeof(window_frag_code), out);
+}
+
+void VulkanRendererContext::createPipelineWithFrag(bool blend, const uint32_t* fragCode, size_t fragSize, VkPipeline& out) {
     if (pipeLayout==VK_NULL_HANDLE) {
         VkPushConstantRange pc{}; pc.stageFlags=VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT;
         pc.size=sizeof(WindowPushConstants);
@@ -509,7 +566,7 @@ void VulkanRendererContext::createPipeline(bool blend, VkPipeline& out) {
         if (vk_.CreatePipelineLayout(device,&li,nullptr,&pipeLayout)!=VK_SUCCESS) throw std::runtime_error("pipelayout");
     }
     auto vert=makeShader(window_vert_code,sizeof(window_vert_code));
-    auto frag=makeShader(window_frag_code,sizeof(window_frag_code));
+    auto frag=makeShader(fragCode,fragSize);
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; stages[0].stage=VK_SHADER_STAGE_VERTEX_BIT; stages[0].module=vert; stages[0].pName="main";
     stages[1].sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; stages[1].stage=VK_SHADER_STAGE_FRAGMENT_BIT; stages[1].module=frag; stages[1].pName="main";
@@ -941,7 +998,10 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targe
     vk_.CmdSetViewport(cb, 0, 1, &vp);
     VkRect2D sc{{0,0},tgtExt}; vk_.CmdSetScissor(cb, 0, 1, &sc);
 
-    vk_.CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    const bool plainDraw = (passthroughPipeline != VK_NULL_HANDLE)
+        && activeEffectId == 0 && activeEffectMask == 0
+        && activeBrightness == 0.0f && activeContrast == 0.0f && activeGamma == 1.0f;
+    vk_.CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, plainDraw ? passthroughPipeline : pipeline);
     for (auto& d : draws) {
         if (d.ds==VK_NULL_HANDLE) continue;
         vk_.CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout, 0, 1, &d.ds, 0, nullptr);
@@ -966,6 +1026,7 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targe
     }
 
     if (cursorDrawn) {
+        if (plainDraw) vk_.CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vk_.CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout, 0, 1, &cursorDS, 0, nullptr);
         float cx=(float)std::max(0,(int)ptrX-curHotX), cy=(float)std::max(0,(int)ptrY-curHotY);
         WindowPushConstants cpc{};
@@ -1200,6 +1261,14 @@ void VulkanRendererContext::renderFrame() {
     if (surfaceWidth==0||surfaceHeight==0) return;
 
     takeFramegenSettings();
+    if (!fbResized.load() && swapchainFullExt.width > 0 && swapchainFullExt.height > 0) {
+        const FramegenView wanted = planSwapchainView(swapchainFullExt);
+        const bool wantReduced = wanted.reduced && extentFitsSurfaceCaps({wanted.width, wanted.height});
+        const VkExtent2D wantedExt = wantReduced ? VkExtent2D{wanted.width, wanted.height} : swapchainFullExt;
+        if (wantedExt.width != swapchainExt.width || wantedExt.height != swapchainExt.height) {
+            fbResized.store(true);
+        }
+    }
     if (fbResized.load()) {
         for (auto& f:inFlightFences) {
             if (f != VK_NULL_HANDLE) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
@@ -1288,7 +1357,15 @@ void VulkanRendererContext::renderFrame() {
     VkResult res = VK_SUCCESS;
     if (!toXr) {
         res=vk_.AcquireNextImageKHR(device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
-        if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR){fbResized.store(true);return;}
+        if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR){
+            if (swapchainReduced && res==VK_ERROR_OUT_OF_DATE_KHR && ++reducedOutOfDateStreak >= 3) {
+                RLOG("renderFrame: acquire reduced swapchain %dx%d repeated OUT_OF_DATE, failing over to full %dx%d",
+                    swapchainExt.width, swapchainExt.height, swapchainFullExt.width, swapchainFullExt.height);
+                reducedSwapchainDisabled = true;
+            }
+            fbResized.store(true);
+            return;
+        }
         if (res!=VK_SUCCESS&&res!=VK_SUBOPTIMAL_KHR) return;
         if (imgIdx >= swapchainFBs.size() || imgIdx >= swapchainImages.size()) {
             RLOG_E("renderFrame: invalid acquired image index=%u (fb=%zu images=%zu)",
@@ -1407,6 +1484,9 @@ void VulkanRendererContext::renderFrame() {
             ox = view.scene.offsetX; oy = view.scene.offsetY;
             sx = view.scene.scaleX; sy = view.scene.scaleY;
         }
+    } else if (swapchainReduced) {
+        ox = swapchainView.scene.offsetX; oy = swapchainView.scene.offsetY;
+        sx = swapchainView.scene.scaleX; sy = swapchainView.scene.scaleY;
     }
 
     recordCmdBuf(cmdBufs[currentFrame], finalFb, finalPass, finalExt, frameDraws,
@@ -1627,8 +1707,16 @@ void VulkanRendererContext::renderFrame() {
         retirement.presented(imgIdx);
         if (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR) {
             presentedFrames.fetch_add(1, std::memory_order_relaxed);
+            if (res == VK_SUCCESS) reducedOutOfDateStreak = 0;
         }
         if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_ERROR_SURFACE_LOST_KHR || genPresentOutOfDate) {
+            if (swapchainReduced && (res == VK_ERROR_OUT_OF_DATE_KHR || genPresentOutOfDate)) {
+                if (++reducedOutOfDateStreak >= 3) {
+                    RLOG("renderFrame: reduced swapchain %dx%d repeated OUT_OF_DATE, failing over to full %dx%d",
+                        swapchainExt.width, swapchainExt.height, swapchainFullExt.width, swapchainFullExt.height);
+                    reducedSwapchainDisabled = true;
+                }
+            }
             fbResized.store(true);
         }
     } else {
@@ -1700,7 +1788,8 @@ void VulkanRendererContext::updatePointerPosition(short x, short y) {
 }
 
 void VulkanRendererContext::setCursorVisible(bool v) {
-    cursorVisible.store(v); cursorMoved.store(true); dirtyCV.notify_one();
+    if (cursorVisible.exchange(v) == v) return;
+    cursorMoved.store(true); dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::updateCursorImage(void* px, short w, short h, short hotX, short hotY) {
@@ -1788,6 +1877,16 @@ void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* 
 
 void VulkanRendererContext::setRenderList(const int64_t* ids, const int* xs, const int* ys, int count) {
     std::lock_guard<std::mutex> lk(renderMutex);
+    bool same = (int)renderList.size() == count;
+    if (same) {
+        for (int i = 0; i < count; i++) {
+            if (renderList[i].id != ids[i] || renderList[i].x != xs[i] || renderList[i].y != ys[i]) {
+                same = false;
+                break;
+            }
+        }
+    }
+    if (same) return;
     renderList.resize(count);
     for (int i=0;i<count;i++) renderList[i]={ids[i],xs[i],ys[i]};
     needsRender.store(true); dirtyCV.notify_one();

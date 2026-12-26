@@ -307,8 +307,9 @@ local function paintCooldown(button, start, duration, object)
 	ns.Slot.SetCooldown(cd, start, duration)
 end
 
+local WHITE = { 1, 1, 1 }
 local function tint(button, colour)
-	local c = colour or { 1, 1, 1 }
+	local c = colour or WHITE
 	button.icon:SetVertexColor(c[1], c[2], c[3])
 end
 
@@ -434,7 +435,13 @@ function S.Range(button)
 		if RANGE_INDICATOR and dot:GetText() ~= RANGE_INDICATOR then dot:SetText(RANGE_INDICATOR) end
 		return ActionButton_UpdateRangeIndicator(button, range == false, false)
 	end
-	if range == false then tint(button, OUT) end
+	if range == false then
+		button.fgOutOfRange = true
+		tint(button, OUT)
+	elseif button.fgOutOfRange then
+		button.fgOutOfRange = nil
+		tint(button, button.fgTint)
+	end
 end
 
 -- Sets (or with nil clears) what the button does. Out of combat only: false in combat, nothing changed.
@@ -729,7 +736,9 @@ for event, how in pairs(CASTS) do
 	end)
 end
 
+local dirty = false
 local function updateAll()
+	dirty = false
 	for _, button in ipairs(S.buttons) do
 		if button:IsVisible() then
 			S.Update(button)
@@ -738,6 +747,14 @@ local function updateAll()
 	end
 end
 S.UpdateAll = updateAll
+
+local function updateRangeAll()
+	for _, button in ipairs(S.buttons) do
+		if button:IsVisible() then S.Range(button) end
+	end
+end
+
+local function queueUpdateAll() dirty = true end
 
 -- The macros changed (or have loaded): every entry is matched again. FWT_MACROS: the owners do the ones not on a button here.
 local function syncMacros()
@@ -757,20 +774,29 @@ for _, event in ipairs({ "UPDATE_MACROS", "PLAYER_ENTERING_WORLD" }) do
 	ns.Listen(event, function() ns.AfterCombat("slotless:macros", syncMacros) end)
 end
 
-local EVENTS = { "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "BAG_UPDATE", "UPDATE_MACROS",
-	"PLAYER_TARGET_CHANGED", "CURRENT_SPELL_CAST_CHANGED", "ACTIONBAR_UPDATE_STATE", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
-	"START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "PLAYER_SOFT_ENEMY_CHANGED",
-	"ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE" }
-for _, event in ipairs(EVENTS) do
+local SYNC_EVENTS = { "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "UPDATE_MACROS", "PLAYER_TARGET_CHANGED" }
+for _, event in ipairs(SYNC_EVENTS) do
 	ns.Listen(event, updateAll)
 end
-ns.Listen("UNIT_POWER_FREQUENT", function(unit) if unit == "player" then updateAll() end end)
+
+local COALESCED_EVENTS = { "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "BAG_UPDATE",
+	"CURRENT_SPELL_CAST_CHANGED", "ACTIONBAR_UPDATE_STATE",
+	"START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "PLAYER_SOFT_ENEMY_CHANGED",
+	"ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE" }
+for _, event in ipairs(COALESCED_EVENTS) do
+	ns.Listen(event, queueUpdateAll)
+end
+ns.Listen("UNIT_POWER_FREQUENT", function(unit) if unit == "player" then queueUpdateAll() end end)
 
 local since = 0
 CreateFrame("Frame"):SetScript("OnUpdate", function(_, dt)
 	since = since + (dt or 0)
+	if dirty then
+		since = 0
+		return updateAll()
+	end
 	if since < RANGE_POLL then return end
 
 	since = 0
-	updateAll()
+	updateRangeAll()
 end)

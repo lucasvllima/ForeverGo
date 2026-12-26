@@ -304,28 +304,30 @@ class PerformanceHudView(
     }
 
     private fun collectSnapshot(currentFps: Float): HudSnapshot {
-        val cpuPercent = cpuSampler.sample()?.percent
-        val gpuPercent = gpuSampler.sample()?.percent
-        val batterySnapshot = collectBatterySnapshot()
+        val cfg = config
+        val cpuPercent = if (cfg.showCpuUsage || cfg.showCpuUsageGraph) cpuSampler.sample()?.percent else null
+        val gpuPercent = if (cfg.showGpuUsage || cfg.showGpuUsageGraph) gpuSampler.sample()?.percent else null
+        val needBattery = cfg.showBatteryLevel || cfg.showPowerDraw || cfg.showBatteryRuntime || cfg.showBatteryTemperature
+        val batterySnapshot = if (needBattery) collectBatterySnapshot() else null
         return HudSnapshot(
             fpsValue = currentFps,
             cpuValue = cpuPercent?.toFloat(),
             gpuValue = gpuPercent?.toFloat(),
-            fps = String.format(Locale.US, "FPS %.1f", currentFps),
+            fps = if (cfg.showFrameRate) String.format(Locale.US, "FPS %.1f", currentFps) else "",
             cpu = cpuPercent?.let { "CPU $it%" },
             gpu = gpuPercent?.let { "GPU $it%" },
-            ram = "RAM ${readUsedRamText()}",
-            battery = batterySnapshot.percent?.let { "BAT $it%" },
-            power = batterySnapshot.powerWatts?.let { watts ->
+            ram = if (cfg.showRamUsage) "RAM ${readUsedRamText()}" else "",
+            battery = if (cfg.showBatteryLevel) batterySnapshot?.percent?.let { "BAT $it%" } else null,
+            power = if (cfg.showPowerDraw) batterySnapshot?.powerWatts?.let { watts ->
                 String.format(Locale.US, "PWR %.1fW", watts)
-            },
-            runtime = batterySnapshot.runtimeText,
-            batteryTemp = batterySnapshot.temperatureC?.let { "BAT TEMP ${it}°C" },
-            clock = readClockText(),
-            cpuTemp = SystemMetricsSources.readTemperatureC(SystemMetricsSources.cpuTempPaths())
-                ?.let { "CPU TEMP ${it}°C" },
-            gpuTemp = SystemMetricsSources.readTemperatureC(SystemMetricsSources.gpuTempPaths())
-                ?.let { "GPU TEMP ${it}°C" },
+            } else null,
+            runtime = if (cfg.showBatteryRuntime) batterySnapshot?.runtimeText else null,
+            batteryTemp = if (cfg.showBatteryTemperature) batterySnapshot?.temperatureC?.let { "BAT TEMP ${it}°C" } else null,
+            clock = if (cfg.showClockTime) readClockText() else "",
+            cpuTemp = if (cfg.showCpuTemperature) SystemMetricsSources.readTemperatureC(SystemMetricsSources.cpuTempPaths())
+                ?.let { "CPU TEMP ${it}°C" } else null,
+            gpuTemp = if (cfg.showGpuTemperature) SystemMetricsSources.readTemperatureC(SystemMetricsSources.gpuTempPaths())
+                ?.let { "GPU TEMP ${it}°C" } else null,
             fan = readFanText(),
             tune = readTuneText(),
         )

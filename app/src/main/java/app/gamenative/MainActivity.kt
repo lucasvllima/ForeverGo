@@ -216,11 +216,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.gamenative.wow.StallWatchdog.setForeground(true)
         BatterySaver.onVisible(true)
     }
 
     override fun onStop() {
         super.onStop()
+        app.gamenative.wow.StallWatchdog.setForeground(false)
         BatterySaver.onVisible(false)
     }
 

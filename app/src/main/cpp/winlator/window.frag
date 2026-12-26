@@ -279,7 +279,7 @@ void main() {
 
     if (pc.useTexAlpha == 0) {
         if (hasEffect(EFFECT_MASK_FXAA)) rgb = applyFXAA(uv);
-        rgb = applyColorAdjustments(rgb);
+        if (pc.brightness != 0.0 || pc.contrast != 0.0 || pc.gamma != 1.0) rgb = applyColorAdjustments(rgb);
         if (hasEffect(EFFECT_MASK_TOON))  rgb = applyToon(rgb);
         if (hasEffect(EFFECT_MASK_VIVID)) rgb = applyVivid(rgb);
         if (hasEffect(EFFECT_MASK_CRT))   rgb = applyCRTOverlay(uv, rgb);

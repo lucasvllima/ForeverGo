@@ -970,13 +970,17 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
     public void setFpsLimit(int limit) {
         this.fpsLimit = limit;
         if (android.os.Build.VERSION.SDK_INT >= 30 && scanoutGameSC != null) {
-            float targetFps = limit > 0 ? (float)limit
-                : xServerView.getDisplay() != null
-                    ? xServerView.getDisplay().getRefreshRate() : 60f;
-            new android.view.SurfaceControl.Transaction()
-                .setFrameRate(scanoutGameSC, targetFps,
-                    android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                .apply();
+            float targetFps = limit > 0 ? (float) limit : 0f;
+            android.view.SurfaceControl.Transaction tx = new android.view.SurfaceControl.Transaction();
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                tx.setFrameRate(scanoutGameSC, targetFps,
+                    android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+            } else {
+                tx.setFrameRate(scanoutGameSC, targetFps,
+                    android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+            tx.apply();
         }
     }
     public int getRefreshRateLimit() { return refreshRateLimit; }

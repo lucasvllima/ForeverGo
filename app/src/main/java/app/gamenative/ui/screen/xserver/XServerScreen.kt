@@ -658,8 +658,10 @@ fun XServerScreen(
 
     fun applyLsfgMultiplier(mult: Int) {
         lsfgMultiplier = LsfgQuickMenuHelper.sanitizeMultiplier(mult)
-        applyLsfgSettings()
+        // Clear any surface refresh-rate vote BEFORE pushing FrameGen settings so the native pacer
+        // does not read a stale lowered refresh rate when switching from a 60 FPS cap to 2x+.
         applyFpsLimiterToEngines(effectiveFpsLimit())
+        applyLsfgSettings()
     }
 
     fun applyLsfgFlowScale(scale: Float) {
@@ -1276,9 +1278,31 @@ fun XServerScreen(
         if (BackPressGuard.onCallback(SystemClock.uptimeMillis())) gameBack()
     }
 
+    DisposableEffect(xServerView) {
+        val dm = context.getSystemService(DisplayManager::class.java)
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                val view = xServerView as? View ?: return
+                val display = view.display ?: return
+                if (display.displayId != displayId) return
+                val hz = display.refreshRate
+                if (hz.isFinite() && hz > 1f) {
+                    (xServerView?.renderer as? com.winlator.renderer.VulkanRenderer)
+                        ?.setFrameGenerationRefreshRate(hz)
+                }
+                detectedMaxRefreshRateHz = detectMaxRefreshRateHz(context, view)
+            }
+        }
+        dm?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { dm?.unregisterDisplayListener(listener) }
+    }
+
     DisposableEffect(container) {
         registerBackAction(gameBack)
-        if (isLsfgAvailable) {
+        // vsync.txt is only read by the legacy LSFG layer; skip 1 Hz disk writes on the native backend.
+        if (isLsfgAvailable && !LsfgVkManager.isNativeBackend(container)) {
             LsfgVkManager.startVsyncClock(context, container)
         }
         onDispose {

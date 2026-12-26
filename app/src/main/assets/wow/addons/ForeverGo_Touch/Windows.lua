@@ -17,7 +17,7 @@ if not (ns and ns.app) then return end
 
 -- POLL 0: every frame. OnUpdate runs before the frame is drawn, so a window Blizzard showed this frame is docked before it is
 -- ever seen in its stock place (at 0.1 s it showed there for several frames, then jumped).
-local POPUP_SCALE, CLOSE_SCALE, CLOSE_DP, FLOOR_SCALE, POLL, SCAN, MAP_EDGE = 1.3, 1.5, 44, 0.75, 0, 0.5, 0.05
+local POPUP_SCALE, CLOSE_SCALE, CLOSE_DP, FLOOR_SCALE, POLL, CHILD_POLL, SCAN, MAP_EDGE = 1.3, 1.5, 44, 0.75, 0, 0.1, 1.0, 0.05
 local SHEET_ALPHA, DIM_ALPHA = 0.25, 0.45
 -- A loot list is short: scale it so one row is a touch-sized LOOT_ROW_DP tall instead of filling the sheet. The fallback is the stock row height.
 local LOOT_ROW_DP, LOOT_ROW_FALLBACK = 46, 41
@@ -627,18 +627,43 @@ local function register(name, kind)
 	known[frame] = true
 end
 
--- What the poller compares: shown, size, the edges of attached side panels and bottom tabs, and an open letter or popup (secret
--- numbers read as unknown).
-local function signature(name)
-	local frame = info[name].frame
-	if not frame:IsShown() then return "" end
+-- What the poller compares: cheap frame geometry every frame (no string allocations or child walks while steady), and attached
+-- side panels / bottom tabs / open letters / popups on geometry change or every CHILD_POLL seconds (~10 Hz).
+local function checkWindow(name, checkChildren)
+	local entry = info[name]
+	local frame = entry.frame
+	local prev = entry.state
+	if not frame:IsShown() then
+		if not prev then return false, false end
+		entry.state = nil
+		return true, false
+	end
 
-	local beside = name == BESIDE_BAGS and ns.bagsLeft
+	local beside = name == BESIDE_BAGS and ns.bagsLeft or false
+	local gear = ns.gearOpen or false
+	local map = isMap(name) or false
 	local w, h = num(frame:GetWidth()), num(frame:GetHeight())
 	local _, _, _, x, y = frame:GetPoint(1)
 	x, y = num(x), num(y)
-	-- The anchor too: Blizzard re-places a panel when another one opens, and that must re-dock it.
-	return ("%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s"):format(tostring(beside), tostring(ns.gearOpen), tostring(isMap(name)), tostring(w), tostring(h), tostring(w and unionWidth(name, w)), tostring(h and unionHeight(name, h)), tostring(letterWidth(name)), tostring(popupWidth(name)), tostring(x and math.floor(x + 0.5)), tostring(y and math.floor(y + 0.5)), tostring(frame:GetScale()))
+	local xi = x and math.floor(x + 0.5)
+	local yi = y and math.floor(y + 0.5)
+	local scale = frame:GetScale()
+
+	local wasOpen = prev ~= nil
+	local baseChanged = not prev or prev.beside ~= beside or prev.gear ~= gear or prev.map ~= map
+		or prev.w ~= w or prev.h ~= h or prev.x ~= xi or prev.y ~= yi or prev.scale ~= scale
+	if not baseChanged and not checkChildren then return false, true end
+
+	local uw = w and unionWidth(name, w)
+	local uh = h and unionHeight(name, h)
+	local lw = letterWidth(name)
+	local pw = popupWidth(name)
+	if not baseChanged and prev.uw == uw and prev.uh == uh and prev.lw == lw and prev.pw == pw then return false, true end
+
+	if not prev then prev = {}; entry.state = prev end
+	prev.beside, prev.gear, prev.map, prev.w, prev.h, prev.x, prev.y, prev.scale = beside, gear, map, w, h, xi, yi, scale
+	prev.uw, prev.uh, prev.lw, prev.pw = uw, uh, lw, pw
+	return true, true, wasOpen
 end
 
 local function scan()
@@ -661,10 +686,11 @@ local SHORTCUTS = {
 }
 
 -- Show, hide, resize and side panels are read every POLL seconds instead of hooked (see the header).
-local seen, bagsOpen, gameOpen, elapsed, scanElapsed = {}, false, false, 0, 0
+local bagsOpen, gameOpen, elapsed, childElapsed, scanElapsed = false, false, 0, 0, 0
 local poller = CreateFrame("Frame")
 poller:SetScript("OnUpdate", function(_, dt)
-	scanElapsed, elapsed = scanElapsed + dt, elapsed + dt
+	local step = dt or 0
+	scanElapsed, childElapsed, elapsed = scanElapsed + step, childElapsed + step, elapsed + step
 	if scanElapsed >= SCAN and loggedIn then
 		scanElapsed = 0
 		safe(scanCloses)
@@ -672,17 +698,18 @@ poller:SetScript("OnUpdate", function(_, dt)
 	if elapsed < POLL or not loggedIn then return end
 
 	elapsed = 0
+	local checkChildren = childElapsed >= CHILD_POLL
+	if checkChildren then childElapsed = 0 end
 	local changed = false
 	for name in pairs(info) do
-		local now = signature(name)
-		if now ~= (seen[name] or "") then
-			local wasOpen, isOpen = (seen[name] or "") ~= "", now ~= ""
+		local diff, isOpen, wasOpen = checkWindow(name, checkChildren)
+		if diff then
 			if isOpen and not wasOpen then current = name end
 			if not isOpen then info[name].noted = nil end
 			if info[name].kind == "panel" and wasOpen ~= isOpen and (isOpen or SHORTCUTS[name]) then closeHudMenu() end
 			changed = true
 			safe(apply, name)
-			seen[name] = signature(name)
+			checkWindow(name, true)
 		end
 	end
 	local bags = not not bagsShown()

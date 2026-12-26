@@ -494,7 +494,7 @@ local function watchMenu()
 
 	menuWatcher:SetScript("OnUpdate", function(_, dt)
 		menuElapsed = menuElapsed + (dt or 0)
-		if menuElapsed < 0.1 then return end
+		if menuElapsed < 0.2 then return end
 
 		menuElapsed = 0
 		if editModeOpen() or InCombatLockdown() then return end

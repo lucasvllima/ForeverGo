@@ -27,8 +27,12 @@ local hover, bagsOpen, bookOpen = false, false, false
 local addonEdit, alertFlip, alertKind, pressFlip, errorFlip = false, false, 0, false, false
 local sampler
 
--- Touch only: a controller session only reads Blizzard frames, and not these.
-local function bagShown() return ns.Session() and #ns.BagsShown() > 0 end
+-- Touch only: a controller session only reads Blizzard frames, and not these. Allocation-free fast check for the 30 ms sampler.
+local function bagShown()
+	if not ns.Session() then return false end
+	if ns.AnyBagShown then return ns.AnyBagShown() end
+	return #ns.BagsShown() > 0
+end
 
 local function hoverNow()
 	local focus = (GetMouseFoci() or {})[1] or (GetMouseFocus and GetMouseFocus())
@@ -105,8 +109,9 @@ local function dockValue()
 	return math.min(DOCK_STEPS, math.floor(right / width * DOCK_STEPS + 0.5))
 end
 
+local encodedBits = {}
 local function encode()
-	local bits, dock = {}, dockValue()
+	local bits, dock = encodedBits, dockValue()
 	local function put(bit, on) bits[bit] = on and 1 or 0 end
 
 	put(0, ns.Session())
@@ -156,9 +161,10 @@ local function layout()
 	end
 end
 
+local paintValues = { 1, 0, 1, 1 }
 local function paint()
 	local bits, parity = encode()
-	local values = { 1, 0, 1, 1 }
+	local values = paintValues
 	for n = 0, PAYLOAD - 1 do values[n + 5] = bits[n] end
 	values[CELLS - 1], values[CELLS] = parity, 1
 
@@ -381,7 +387,10 @@ local POLL_TICK = 0.2
 local poller = CreateFrame("Frame")
 local polled, typed, edited = 0, false, false
 poller:SetScript("OnUpdate", function(_, dt)
-	if ns.beaconHooked then return end
+	if ns.beaconHooked then
+		poller:SetScript("OnUpdate", nil)
+		return
+	end
 
 	polled = polled + dt
 	if polled < POLL_TICK then return end

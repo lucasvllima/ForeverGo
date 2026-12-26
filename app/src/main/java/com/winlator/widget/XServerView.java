@@ -2,6 +2,8 @@ package com.winlator.widget;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.os.Build;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.ViewGroup;
@@ -23,6 +25,7 @@ public class XServerView extends SurfaceView implements SurfaceHolder.Callback, 
     private final XServer xServer;
     private final ExecutorService eventExecutor = Executors.newSingleThreadExecutor();
     private int frameRateLimit = 0;
+    private int appliedSurfaceRate = -1;
 
     public XServerView(Context context, XServer xServer, String selectedRenderer) {
         super(context);
@@ -48,6 +51,8 @@ public class XServerView extends SurfaceView implements SurfaceHolder.Callback, 
 
     @Override
     public void surfaceCreated(@NonNull SurfaceHolder holder) {
+        appliedSurfaceRate = -1;
+        applySurfaceFrameRate(holder.getSurface(), frameRateLimit);
         if (renderer instanceof VulkanRenderer vkRenderer) {
             vkRenderer.onSurfaceCreated(holder.getSurface());
         }
@@ -58,6 +63,8 @@ public class XServerView extends SurfaceView implements SurfaceHolder.Callback, 
 
     @Override
     public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int width, int height) {
+        appliedSurfaceRate = -1;
+        applySurfaceFrameRate(holder.getSurface(), frameRateLimit);
         if (renderer instanceof VulkanRenderer vkRenderer) {
             vkRenderer.onSurfaceChanged(width, height);
         }
@@ -68,6 +75,7 @@ public class XServerView extends SurfaceView implements SurfaceHolder.Callback, 
 
     @Override
     public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+        appliedSurfaceRate = -1;
         if (renderer instanceof VulkanRenderer vkRenderer) {
             vkRenderer.onSurfaceDestroyed();
         }
@@ -88,9 +96,39 @@ public class XServerView extends SurfaceView implements SurfaceHolder.Callback, 
     }
 
     public void setFrameRateLimit(int frameRateLimit) {
-        this.frameRateLimit = Math.max(0, frameRateLimit);
+        int next = Math.max(0, frameRateLimit);
+        this.frameRateLimit = next;
+        SurfaceHolder holder = getHolder();
+        if (holder != null) {
+            applySurfaceFrameRate(holder.getSurface(), next);
+        }
         if (renderer instanceof VulkanRenderer vkRenderer) {
-            vkRenderer.setFpsLimit(this.frameRateLimit);
+            vkRenderer.setFpsLimit(next);
+        }
+    }
+
+    /**
+     * Votes the player's chosen FPS limit on the SurfaceView's live surface so LTPO/variable-refresh
+     * panels (e.g. 120 Hz -> 60 Hz) can step down seamlessly without imposing any cap of our own.
+     * Clears the vote with 0f when uncapped or when frame generation multiplies output frames.
+     */
+    private void applySurfaceFrameRate(Surface surface, int limit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || surface == null || !surface.isValid()) return;
+        if (appliedSurfaceRate == limit) return;
+        try {
+            float rate = limit > 0 ? (float) limit : 0f;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                surface.setFrameRate(
+                    rate,
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                );
+            } else {
+                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+            appliedSurfaceRate = limit;
+        } catch (Throwable ignored) {
+            // Device or surface refused the vote; keep running without affecting rendering.
         }
     }
 

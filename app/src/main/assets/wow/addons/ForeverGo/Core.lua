@@ -294,6 +294,15 @@ function ns.Screen() return UIParent:GetWidth(), UIParent:GetHeight() end
 -- The frames themselves, never ContainerFrameSettingsManager:GetBagsShown(): that one stores its list (and the list of bag frames
 -- behind it) for Blizzard's own code, so a call from here taints the next bank visit. The free first bank slot is then refused
 -- ("blocked from an action") and BankPanel.bankType stays tainted, which blocks every item used from the bags after it.
+function ns.AnyBagShown()
+	local combined, container = ContainerFrameCombinedBags, ContainerFrameContainer
+	if combined and combined:IsShown() then return true end
+	for _, frame in ipairs(container and container.ContainerFrames or {}) do
+		if frame:IsShown() then return true end
+	end
+	return false
+end
+
 function ns.BagsShown()
 	local shown = {}
 	local combined, container = ContainerFrameCombinedBags, ContainerFrameContainer

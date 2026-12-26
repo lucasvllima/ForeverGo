@@ -23,6 +23,12 @@ class StallWatchdog(private val dir: File) {
         private const val MAX_REPORTS = 5
 
         @Volatile private var instance: StallWatchdog? = null
+        @Volatile private var foreground: Boolean = true
+
+        /** Pause main-thread pings while the app is backgrounded to avoid unnecessary 500 ms wakeups. */
+        fun setForeground(on: Boolean) {
+            foreground = on
+        }
 
         /** Starts the app-wide watchdog once per process. Not under Robolectric (unit tests). */
         fun start(context: Context) {
@@ -39,6 +45,12 @@ class StallWatchdog(private val dir: File) {
         Thread({
             var reported = false
             while (true) {
+                if (!foreground) {
+                    lastPong.set(now())
+                    reported = false
+                    Thread.sleep(PING_MS * 4)
+                    continue
+                }
                 main.post { lastPong.set(now()) }
                 Thread.sleep(PING_MS)
                 val stalledFor = now() - lastPong.get()
