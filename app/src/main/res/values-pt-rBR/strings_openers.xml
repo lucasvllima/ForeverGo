@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">Abrir teclado</string>
+    <string name="fw_open_menu">Abrir Menu rápido</string>
+    <string name="fw_open_two">2 dedos</string>
+    <string name="fw_open_three">3 dedos</string>
+    <string name="fw_open_four">4 dedos</string>
+    <string name="fw_open_button">Botão</string>
+    <string name="fw_open_back">Voltar</string>
+</resources>

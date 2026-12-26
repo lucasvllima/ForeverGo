@@ -60,7 +60,7 @@ class CursorGestureView(context: Context, private val sink: TouchSink) : View(co
                 // Controller mode: the pad owns the camera, so every drag is a mouse drag on the UI.
                 reducer.camera = TouchSession.mode != SessionMode.PAD
                 reducer.twoFingerTurn = reducer.camera && TouchSettings.bool(context, TouchOption.TWO_FINGER_TURN)
-                reducer.kbSwipe = TouchSettings.bool(context, TouchOption.KB_SWIPE)
+                reducer.taps = Openers.load(context).taps
                 apply(reducer.down(id, event.getX(i), event.getY(i), t))
             }
             MotionEvent.ACTION_POINTER_DOWN -> apply(reducer.down(id, event.getX(i), event.getY(i), t))
@@ -87,8 +87,7 @@ class CursorGestureView(context: Context, private val sink: TouchSink) : View(co
                 is Out.MoveBy -> sink.pointerBy(out.dx, out.dy)
                 is Out.Button -> sink.button(out.button, out.down)
                 is Out.Wheel -> sink.wheel(out.steps)
-                // Three fingers toggle: the same tap that opened the keyboard closes it.
-                Out.Keyboard -> if (imeShown()) sink.hideKeyboard() else sink.showKeyboard()
+                Out.Keyboard -> toggleKeyboard(sink)
                 Out.QuickMenu -> TouchSession.onQuickMenu?.invoke()
                 Out.Haptic -> tick(HapticFeedbackConstants.LONG_PRESS)
                 Out.AfterClick -> sink.afterClick()
@@ -97,8 +96,12 @@ class CursorGestureView(context: Context, private val sink: TouchSink) : View(co
         handler.removeCallbacks(wake)
         reducer.wakeAt?.let { handler.postDelayed(wake, (it - SystemClock.uptimeMillis()).coerceAtLeast(0L)) }
     }
+}
 
-    private fun imeShown() = ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+/** The same tap that opened the keyboard closes it. */
+internal fun View.toggleKeyboard(sink: TouchSink) {
+    val shown = ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    if (shown) sink.hideKeyboard() else sink.showKeyboard()
 }
 
 /** A real mouse is pointer capture's job, never a finger. Pure, unit tested. */

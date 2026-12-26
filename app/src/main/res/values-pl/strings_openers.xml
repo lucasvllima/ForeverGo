@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">Otwórz klawiaturę</string>
+    <string name="fw_open_menu">Otwórz Menu szybkie</string>
+    <string name="fw_open_two">2 palce</string>
+    <string name="fw_open_three">3 palce</string>
+    <string name="fw_open_four">4 palce</string>
+    <string name="fw_open_button">Przycisk</string>
+    <string name="fw_open_back">Wstecz</string>
+</resources>

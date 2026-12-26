@@ -339,10 +339,11 @@ object TouchSession {
     /** Lets go of every held key, button and latch before the app closes the game. */
     fun releaseAll() = sink?.releaseAll()
 
-    /** Back in the touch session is always Esc: returns true when sent (caller stops), false outside touch mode to open the Quick Menu as before. */
+    /** Back in the touch session is Esc: returns true when sent (caller stops). False opens the Quick Menu: outside touch mode, or when Back is its way in. */
     fun onBack(): Boolean {
         val target = sink
         if (target == null || mode != SessionMode.TOUCH) return false
+        if (context?.let { Openers.load(it).menu } == Opener.NONE) return false
         target.tap(Chord(emptyList(), XKeycode.KEY_ESC))
         target.hideKeyboard()
 

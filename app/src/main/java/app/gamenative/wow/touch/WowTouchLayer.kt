@@ -62,6 +62,8 @@ object WowTouchLayer {
             .sortedBy { ORDER.indexOf(it.id) }
             .mapNotNull { p -> viewFor(context, p, sink, typeText)?.let { p.id to it.apply { tag = p } } }
         controls.forEach { (_, view) -> layer.addView(view) }
+        layer.addView(OpenerButton(context, menu = false) { it.toggleKeyboard(sink) })
+        layer.addView(OpenerButton(context, menu = true, OpenerButton::openMenu))
         // The wheel already partitions the space around Use. A second shield here swallows neighbouring taps.
         layer.shielded = controls.filter { (id) -> id != "mic" && id != "key:USE" }.map { (_, view) -> view }
 
@@ -330,6 +332,7 @@ object WowTouchLayer {
                     // A pixel more on each side for the rounding: with bars it is black there anyway.
                     return@forEach child.layout((gl - 1).coerceAtLeast(0), gb - mh, gl + mw, (gb + 1).coerceAtMost(h))
                 }
+                if (child is OpenerButton) return@forEach child.place(w, h, safe)
                 val p = child.tag as? Placed
                 if (p == null) return@forEach child.layout(0, 0, w, h)
                 if (p.id == "key:USE") {

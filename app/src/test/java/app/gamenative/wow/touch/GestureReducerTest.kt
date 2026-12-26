@@ -290,14 +290,120 @@ class GestureReducerTest {
     }
 
     @Test fun slowThreeFingerHoldIsNoTap() {
-        multiTap(3, hold = TouchSpec.TAP_MAX_MS + 50)
+        multiTap(3, hold = TouchSpec.MULTI_TAP_MAX_MS + 50)
         assertFalse(log.contains(Out.Keyboard))
     }
 
-    @Test fun kbSwipeOffDisablesThreeFingerTapOnly() {
-        r.kbSwipe = false
+    @Test fun slowThreeFingerTapWithFingersLandingApartStillCounts() {
+        listOf(0, 1, 2).forEach { down(it, 100f + it * 100f, 500f, it * 120L) }
+        listOf(0, 1, 2).forEach { move(it, 100f + it * 100f, 525f, 300) }
+        listOf(0, 1, 2).forEach { up(it, 100f + it * 100f, 525f, 430L + it) }
+        assertEquals(1, log.count { it == Out.Keyboard })
+    }
+
+    @Test fun firstFingerThatStartedADragBeforeTheThirdLandedIsStillATap() {
+        for (ui in listOf(true, false)) {
+            log.clear()
+            r.beacon = Beacon(uiHover = ui, window = false, at = 20)
+            down(0, 100f, 500f, 0)
+            move(0, 115f, 500f, 30)
+            listOf(1, 2).forEach { down(it, 100f + it * 100f, 500f, 30L + it * 10L) }
+            listOf(0, 1, 2).forEach { up(it, if (it == 0) 115f else 100f + it * 100f, 500f, 120) }
+            assertEquals("ui $ui", 1, log.count { it == Out.Keyboard })
+            assertEquals("nothing stays pressed", log.count { it == left(true) }, log.count { it == left(false) })
+        }
+    }
+
+    @Test fun aGestureTheSystemCancelsOpensNothingAndTheNextOneWorks() {
+        listOf(0, 1, 2).forEach { down(it, 100f + it * 100f, 500f, it * 5L) }
+        r.feed(r.cancel())
+        assertFalse(log.contains(Out.Keyboard))
+        assertTrue(multiTap(3, at = 1000).contains(Out.Keyboard))
+    }
+
+    @Test fun keyboardOffDisablesThreeFingerTapOnly() {
+        r.taps = Openers().pickKeyboard(Opener.NONE).taps
         assertTrue(multiTap(3).isEmpty())
         assertEquals(listOf<Out>(Out.QuickMenu, Out.Haptic), multiTap(4, at = 5000))
+    }
+
+    private fun twoTap(gap: Long = 30, hold: Long = 120, lift: Long = 20, slide: Float = 4f, apart: Float = 120f): List<Out> {
+        r.taps = mapOf(2 to Out.QuickMenu)
+        log.clear()
+        down(0, 100f, 500f, 0)
+        down(1, 100f + apart, 500f, gap)
+        move(0, 100f + slide, 500f, gap + 10)
+        up(0, 100f + slide, 500f, hold - lift)
+        up(1, 100f + apart, 500f, hold)
+        return log.toList().also { r.cancel() }
+    }
+
+    @Test fun cleanTwoFingerTapOpensAndPressesNothing() {
+        val outs = twoTap()
+        assertTrue(outs.containsAll(listOf(Out.QuickMenu, Out.Haptic)))
+        assertFalse(outs.any { it is Button || it is Wheel || it is MoveBy })
+    }
+
+    @Test fun twoFingerTapUpToEachLimitButNotPast() {
+        assertTrue(Out.QuickMenu in twoTap(gap = TouchSpec.TWO_TAP_GAP_MS, hold = TouchSpec.TWO_TAP_MAX_MS, lift = TouchSpec.TWO_TAP_GAP_MS, slide = TouchSpec.TWO_TAP_TRAVEL_DP, apart = TouchSpec.TWO_TAP_APART_DP))
+        assertFalse("landed apart", Out.QuickMenu in twoTap(gap = TouchSpec.TWO_TAP_GAP_MS + 1, hold = 200))
+        assertFalse("too long", Out.QuickMenu in twoTap(hold = TouchSpec.TWO_TAP_MAX_MS + 1))
+        assertFalse("lifted apart", Out.QuickMenu in twoTap(hold = 240, lift = TouchSpec.TWO_TAP_GAP_MS + 1))
+        assertFalse("moved", Out.QuickMenu in twoTap(slide = TouchSpec.TWO_TAP_TRAVEL_DP + 1))
+        assertFalse("two thumbs", Out.QuickMenu in twoTap(apart = TouchSpec.TWO_TAP_APART_DP + 1))
+    }
+
+    @Test fun twoFingerTapLimitsStayUnderTheOtherTwoFingerGestures() {
+        assertTrue(TouchSpec.TWO_TAP_TRAVEL_DP <= TouchSpec.DRAG_SLOP_DP)
+        assertTrue(TouchSpec.TWO_TAP_TRAVEL_DP < TouchSpec.TWO_FINGER_SLOP_DP)
+        assertTrue(TouchSpec.TWO_TAP_TRAVEL_DP * 2 < TouchSpec.PINCH_STEP_DP)
+        assertTrue(TouchSpec.TWO_TAP_MAX_MS < TouchSpec.HOLD_RIGHT_CLICK_MS)
+    }
+
+    @Test fun twoFingerTurnPinchAndScrollNeverCountAsATap() {
+        for ((dx, dy) in listOf(40f to 0f, 0f to 40f)) {
+            r.taps = mapOf(2 to Out.QuickMenu)
+            listOf(0, 1).forEach { down(it, 100f + it * 100f, 500f, it * 5L) }
+            (1..4).forEach { s -> listOf(0, 1).forEach { move(it, 100f + it * 100f + dx * s / 4, 500f + dy * s / 4, 20L * s) } }
+            (3 downTo 0).forEach { s -> listOf(0, 1).forEach { move(it, 100f + it * 100f + dx * s / 4, 500f + dy * s / 4, 90) } }   // back to the start
+            listOf(0, 1).forEach { up(it, 100f + it * 100f, 500f, 120) }
+        }
+        listOf(0, 1).forEach { down(it, 100f + it * 100f, 500f, 5000 + it * 5L) }
+        move(1, 260f, 500f, 5060)
+        listOf(0, 1).forEach { up(it, if (it == 0) 100f else 260f, 500f, 5120) }
+        assertFalse(log.contains(Out.QuickMenu))
+        assertTrue(log.contains(right(true)))
+        assertTrue(log.any { it is Wheel })
+    }
+
+    @Test fun secondFingerTapDuringACameraDragStillClicksWithTwoFingerTapSet() {
+        r.taps = mapOf(2 to Out.QuickMenu)
+        r.beacon = Beacon(false, false, 50)
+        down(0, 100f, 100f, 10)
+        move(0, 130f, 100f, 60)
+        down(1, 200f, 100f, 80)
+        assertTrue(up(1, 200f, 100f, 110).containsAll(listOf(MoveTo(200f, 100f), left(true))))
+        up(0, 130f, 100f, 180)
+        assertFalse(log.contains(Out.QuickMenu))
+    }
+
+    @Test fun aSecondTapWhileOneFingerStaysIsNoTwoFingerTap() {
+        r.taps = mapOf(2 to Out.QuickMenu)
+        down(0, 100f, 500f, 0)
+        down(1, 200f, 500f, 10)
+        up(1, 200f, 500f, 40)
+        down(2, 200f, 500f, 60)
+        listOf(0, 2).forEach { up(it, 100f * maxOf(it, 1), 500f, 90) }
+        assertFalse(log.contains(Out.QuickMenu))
+    }
+
+    @Test fun eachFingerCountDoesOnlyWhatItWasGiven() {
+        r.taps = Openers(Opener.TWO, Opener.THREE).taps
+        assertTrue(multiTap(2).contains(Out.Keyboard))
+        assertTrue(multiTap(3, at = 5000).contains(Out.QuickMenu))
+        assertFalse(multiTap(4, at = 9000).any { it == Out.Keyboard || it == Out.QuickMenu })
+        r.taps = Openers().taps
+        assertFalse(multiTap(2, at = 12000).any { it == Out.Keyboard || it == Out.QuickMenu })
     }
 
     @Test fun twoFingerVerticalDragScrolls() {

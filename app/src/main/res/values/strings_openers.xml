@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What opens the keyboard and the Quick Menu in game. The choices share one line, so each is one or two short words. -->
+    <string name="fw_open_keyboard">Open keyboard</string>
+    <string name="fw_open_menu">Open Quick Menu</string>
+    <string name="fw_open_two">2 fingers</string>
+    <string name="fw_open_three">3 fingers</string>
+    <string name="fw_open_four">4 fingers</string>
+    <string name="fw_open_button">Button</string>
+    <string name="fw_open_back">Back</string>
+</resources>
