@@ -380,6 +380,7 @@ private:
     void destroyXrTargetResources();
 
     VkRenderPass          renderPass  = VK_NULL_HANDLE;
+    VkRenderPass          renderPassNoClear = VK_NULL_HANDLE;
     VkDescriptorSetLayout dsLayout    = VK_NULL_HANDLE;
     VkPipelineLayout      pipeLayout  = VK_NULL_HANDLE;
 

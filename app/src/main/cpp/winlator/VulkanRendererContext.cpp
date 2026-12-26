@@ -64,6 +64,7 @@ VulkanRendererContext::~VulkanRendererContext() {
     vk_.DestroyPipeline(device, pipeline, nullptr);
     vk_.DestroyPipelineLayout(device, pipeLayout, nullptr);
     vk_.DestroyDescriptorSetLayout(device, dsLayout, nullptr);
+    if (renderPassNoClear != VK_NULL_HANDLE) vk_.DestroyRenderPass(device, renderPassNoClear, nullptr);
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         if (i < imgAvailSems.size() && imgAvailSems[i] != VK_NULL_HANDLE) {
             vk_.DestroySemaphore(device, imgAvailSems[i], nullptr);
@@ -427,7 +428,8 @@ void VulkanRendererContext::createSwapchain() {
     uint32_t fmtN=0; vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,nullptr);
     std::vector<VkSurfaceFormatKHR> fmts(fmtN); vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,fmts.data());
     swapchainFmt = VK_FORMAT_R8G8B8A8_UNORM;
-    uint32_t imgCount = caps.minImageCount + 1 + framegenExtraImages();
+    const uint32_t baseImages = framegenOn() ? caps.minImageCount + 1 : std::max(3u, caps.minImageCount);
+    uint32_t imgCount = baseImages + framegenExtraImages();
     if (caps.maxImageCount > 0 && imgCount > caps.maxImageCount) imgCount = caps.maxImageCount;
 
     if (framegenArmed) {
@@ -535,6 +537,10 @@ void VulkanRendererContext::createRenderPass() {
     ci.attachmentCount=1; ci.pAttachments=&att; ci.subpassCount=1; ci.pSubpasses=&sub;
     ci.dependencyCount=1; ci.pDependencies=&dep;
     if (vk_.CreateRenderPass(device,&ci,nullptr,&renderPass)!=VK_SUCCESS) throw std::runtime_error("renderpass");
+    att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    if (vk_.CreateRenderPass(device, &ci, nullptr, &renderPassNoClear) != VK_SUCCESS) {
+        renderPassNoClear = VK_NULL_HANDLE;
+    }
 }
 
 void VulkanRendererContext::createDSLayout() {
@@ -983,11 +989,27 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targe
 
     bool toXr = xrTargetActive.load() && xrFb!=VK_NULL_HANDLE;
     VkExtent2D tgtExt = toXr ? xrExt : targetExt;
+    bool coversAll = false;
+    if (!toXr && targetRp == renderPass && renderPassNoClear != VK_NULL_HANDLE) {
+        for (const auto& d : draws) {
+            if (d.ds == VK_NULL_HANDLE) continue;
+            const float x0 = (ox + (float)d.x * sx) / cw * 2.f - 1.f;
+            const float y0 = (oy + (float)d.y * sy) / ch * 2.f - 1.f;
+            const float x1 = (ox + (float)(d.x + d.w) * sx) / cw * 2.f - 1.f;
+            const float y1 = (oy + (float)(d.y + d.h) * sy) / ch * 2.f - 1.f;
+            if (x0 <= -0.9999f && y0 <= -0.9999f && x1 >= 0.9999f && y1 >= 0.9999f) {
+                coversAll = true;
+                break;
+            }
+        }
+    }
     VkRenderPassBeginInfo rpi{}; rpi.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    rpi.renderPass = toXr ? xrRp : targetRp;
+    rpi.renderPass = toXr ? xrRp : (coversAll ? renderPassNoClear : targetRp);
     rpi.framebuffer = toXr ? xrFb : targetFb;
     rpi.renderArea={{0,0},tgtExt};
-    VkClearValue clr={{{0.f,0.f,0.f,1.f}}}; rpi.clearValueCount=1; rpi.pClearValues=&clr;
+    VkClearValue clr={{{0.f,0.f,0.f,1.f}}};
+    rpi.clearValueCount = coversAll ? 0 : 1;
+    rpi.pClearValues = coversAll ? nullptr : &clr;
 
     vk_.CmdBeginRenderPass(cb, &rpi, VK_SUBPASS_CONTENTS_INLINE);
     // The immersive quad flips vertically to suit the per-window game buffers, so the scene
