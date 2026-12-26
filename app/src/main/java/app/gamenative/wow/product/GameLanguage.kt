@@ -1,6 +1,7 @@
 package app.gamenative.wow.product
 
 import android.content.Context
+import java.util.Locale
 
 /** A language WoW ships, by its locale code (the `.build.info` Tags language and Config.wtf textLocale). */
 enum class GameLanguage(val code: String, val label: String) {
@@ -20,6 +21,24 @@ enum class GameLanguage(val code: String, val label: String) {
 
     companion object {
         fun fromCode(code: String?): GameLanguage? = entries.firstOrNull { it.code.equals(code, ignoreCase = true) }
+
+        /**
+         * The language a first install starts in on a phone set to [locale]: its own variant if WoW ships it, else the
+         * closest one of the same language, else English.
+         */
+        fun forDevice(locale: Locale): GameLanguage {
+            val language = locale.language
+            val country = locale.country
+            // The script decides first: a phone in Hong Kong can be set to Simplified Chinese.
+            if (language == "zh") {
+                val traditional = locale.script == "Hant" || (locale.script.isEmpty() && country in setOf("TW", "HK", "MO"))
+                return if (traditional) ZH_TW else ZH_CN
+            }
+            // Every Spanish outside Spain is closer to the Latin American one.
+            if (language == "es" && country.isNotEmpty() && country != "ES") return ES_MX
+
+            return fromCode(language + country) ?: entries.firstOrNull { it.code.take(2) == language } ?: EN_US
+        }
     }
 }
 
