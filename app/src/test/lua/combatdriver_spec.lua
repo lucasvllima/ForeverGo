@@ -129,10 +129,12 @@ world.setTarget(true) targeted(true)
 world.setTarget(false) targeted(false)
 world.click(fg.Grid.Bar.pager)
 world.setBonus(2)
-local file = assert(io.popen("cat app/src/main/assets/wow/addons/ForeverGo_Touch/{Grid,GridButtons,Wheel,Buttons,Slotless,Context}.lua"))
 local events = {}
-for name in file:read("*a"):gmatch('"([A-Z][A-Z]+_[A-Z_]+)"') do events[name] = true end
-file:close()
+for _, name in ipairs({ "Grid", "GridButtons", "Wheel", "Buttons", "Slotless", "Context" }) do
+	local file = assert(io.open("app/src/main/assets/wow/addons/ForeverGo_Touch/" .. name .. ".lua"))
+	for event in file:read("*a"):gmatch('"([A-Z][A-Z]+_[A-Z_]+)"') do events[event] = true end
+	file:close()
+end
 events.ADDON_LOADED, events.FWT_READY, events.FWT_LIFT, events.FWT_GRID, events.PLAYER_REGEN_ENABLED, events.PLAYER_REGEN_DISABLED = nil
 local fired = 0
 for name in pairs(events) do fg.Fire(name, "target", 1) fired = fired + 1 end
