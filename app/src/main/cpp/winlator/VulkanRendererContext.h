@@ -413,6 +413,8 @@ private:
     bool                  framegenSupported = false;
     bool                  framegenCanEnlarge = false;
     FramegenView          framegenAt;
+    // For the log: why the screen's size is in use. Empty at the game's size.
+    const char*           framegenWhy = "";
     bool                  swapchainTransferDst = false;
     float                 framegenRefreshRate = 60.0f;
     std::atomic<int32_t>  framegenRefreshMhz{60000};

@@ -249,9 +249,10 @@ void VulkanRendererContext::buildFramegen() {
         framegen->configure(framegenConfig());
         framegenWindow = {};
         if (built->fresh) framegenReport.line("on engine=\"%s\" multiplier=%u", framegen->name(), framegenNow.multiplier);
-        framegenReport.line("ready engine=\"%s\" size=%ux%u screen=%ux%u multiplier=%u images=%zu build_ms=%.0f",
+        framegenReport.line("ready engine=\"%s\" size=%ux%u screen=%ux%u mode=%s why=\"%s\" multiplier=%u images=%zu build_ms=%.0f",
                             framegen->name(), framegenAt.width, framegenAt.height, swapchainExt.width,
-                            swapchainExt.height, framegenNow.multiplier, swapchainImages.size(), built->ms);
+                            swapchainExt.height, framegenAt.reduced ? "game" : "screen", framegenWhy,
+                            framegenNow.multiplier, swapchainImages.size(), built->ms);
     }
 
     if (framegen) {
@@ -289,10 +290,14 @@ FramegenView VulkanRendererContext::planFramegenView() {
         std::lock_guard<std::mutex> lk(renderMutex);
         scene = {(float)containerWidth, (float)containerHeight, sceneOffsetX, sceneOffsetY, sceneScaleX, sceneScaleY};
     }
-    const bool plain = filterMode == 0 && activeEffectId == 0 && activeEffectMask == 0 && activeBrightness == 0.0f
-        && activeContrast == 0.0f && activeGamma == 1.0f;
-    return framegenView(scene, swapchainExt.width, swapchainExt.height,
-                        framegenNow.kind == FRAMEGEN_ZEROFG && framegenCanEnlarge && plain);
+    framegenWhy = framegenNow.kind != FRAMEGEN_ZEROFG ? "engine"
+        : !framegenCanEnlarge ? "format"
+        : filterMode != 0 ? "filter"
+        : activeEffectId != 0 || activeEffectMask != 0 ? "effect"
+        : activeBrightness != 0.0f || activeContrast != 0.0f || activeGamma != 1.0f ? "colour" : "";
+    const FramegenView view = framegenView(scene, swapchainExt.width, swapchainExt.height, !*framegenWhy);
+    if (!*framegenWhy && !view.reduced) framegenWhy = "game size";
+    return view;
 }
 
 // Plain frames from here on. The engine itself goes once no frame in flight uses it, when the swapchain is rebuilt.
@@ -361,10 +366,11 @@ void VulkanRendererContext::logFramegenStats(uint32_t planned) {
     const double samples = w.samples ? w.samples : 1;
     const double perMade = w.sampledFrames ? (w.prepareMs + w.makeMs) / w.sampledFrames : 0.0;
     const char* hold = framegen->holdReason();
-    framegenReport.line("stats engine=\"%s\" size=%ux%u multiplier=%u planned=%u real_fps=%.1f made_fps=%.1f "
+    framegenReport.line("stats engine=\"%s\" size=%ux%u screen=%ux%u mode=%s why=\"%s\" multiplier=%u planned=%u real_fps=%.1f made_fps=%.1f "
                         "screen_fps=%.1f gpu_ms_per_made=%.2f gpu_prepare_ms=%.2f gpu_make_ms=%.2f gpu_samples=%u "
                         "dropped=%llu present_errors=%llu hold=\"%s\"%s",
-                        framegen->name(), framegenAt.width, framegenAt.height, framegenNow.multiplier, planned,
+                        framegen->name(), framegenAt.width, framegenAt.height, swapchainExt.width, swapchainExt.height,
+                        framegenAt.reduced ? "game" : "screen", framegenWhy, framegenNow.multiplier, planned,
                         (double)w.real / seconds, (double)w.made / seconds, (double)(shown - w.onScreenStart) / seconds,
                         perMade, w.prepareMs / samples, w.makeMs / samples, w.samples, (unsigned long long)w.dropped,
                         (unsigned long long)w.presentErrors, hold ? hold : "", spacingStats().c_str());
