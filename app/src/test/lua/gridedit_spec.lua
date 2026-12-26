@@ -89,6 +89,8 @@ local function rects(...) local out = {} for _, f in ipairs({ ... }) do for _, v
 local function steady() return rects(bar, bar.switch, bar.undo, bar.cancel, bar.save) end
 assert(bar:IsShown() and not bar.style:IsShown() and not bar.pages:IsShown())
 local toGrid, spots = bar.switch.list[2], steady()
+assert(toGrid.mark.text == "New" and not bar.switch.list[1].mark, "only the grid is marked new")
+assert(toGrid:GetWidth() >= toGrid.label:GetStringWidth() + toGrid.mark:GetStringWidth() + 3 * ns.Dp(4), "the button has room for its name and the mark")
 press(toGrid)
 ui = setmetatable({ bar = bar, row = ns.EditBar.row }, { __index = GE.ui })
 same(spots, steady(), "the bar does not jump")

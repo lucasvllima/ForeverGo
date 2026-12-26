@@ -134,7 +134,7 @@ Hub.AddPage("wheel", { title = "Spellwheel", icon = "x", order = 20, build = fun
 	rows.refused = ui.Toggle("bags", "Bags", { get = function() return true end, set = function() return false end })
 	rows.guard = ui.Stepper("x", "Guarded", { min = 0, max = 10, step = 2, get = function() return 4 end, set = function() return false, "Too close" end })
 	rows.scale = ui.Stepper("bagScale", "Bag scale", { min = 1, max = 1.55, step = 0.05 })
-	rows.choice = ui.Choice("chatPreviewLines", "Lines", { 1, 3, 5 }, { "One", "Three", "Five" })
+	rows.choice = ui.Choice("chatPreviewLines", "Lines", { 1, 3, 5 }, { "One", "Three", "Five" }, { new = 3 })
 	rows.button = ui.Button("Reset", function() rows.pressed = true end)
 	rows.info = ui.Info("Version", function() return "4" end)
 end })
@@ -165,6 +165,7 @@ assert(rows.guard.value.text == "4" and rows.guard.desc.text == "Too close" and 
 
 -- Choice: segmented buttons, the current one lit.
 rows.choice.buttons[3]:Click()
+assert(rows.choice.buttons[2].mark.text == "New" and not rows.choice.buttons[1].mark and not rows.choice.buttons[3].mark, "one choice marked new")
 assert(ns.Get("chatPreviewLines") == 5 and rows.choice.buttons[3].lit and not rows.choice.buttons[2].lit, "choice")
 
 -- Swipe: past the slop the rows ignore taps until a frame after the finger lifts.

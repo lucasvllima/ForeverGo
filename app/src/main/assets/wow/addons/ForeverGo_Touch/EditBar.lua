@@ -219,7 +219,13 @@ function B.Build(parts)
 	bar.cancel = newButton(bar, CANCEL or "Cancel", function() EM.Cancel() end)
 	bar.save = newButton(bar, SAVE or "Save", function() EM.Save() end)
 	bar.save.color = RED
-	bar.switch = segments(bar, { newButton(bar, "Wheel", function() EM.SetView("wheel") end), newButton(bar, "Grid", function() EM.SetView("grid") end) })
+	local grid = newButton(bar, "Grid", function() EM.SetView("grid") end)
+	grid.mark = text(grid, "New", "GameFontGreenSmall")
+	grid.label:ClearAllPoints()
+	grid.label:SetPoint("LEFT", ns.Dp(8), 0)
+	grid.mark:SetPoint("LEFT", grid.label, "RIGHT", ns.Dp(4), 0)
+	grid:SetWidth(grid:GetWidth() + ns.Dp(4) + grid.mark:GetStringWidth())
+	bar.switch = segments(bar, { newButton(bar, "Wheel", function() EM.SetView("wheel") end), grid })
 	local left, wide = flow(bar, ns.Dp(PAD), y, { newGrip(), bar.switch }), 0
 	bar.parts = {}
 	for view, make in pairs(parts) do

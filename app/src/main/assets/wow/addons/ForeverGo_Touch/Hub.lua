@@ -16,7 +16,7 @@ if not (ns and ns.app) then return end
 -- opts.disabled() a reason string that greys it, opts.get / opts.set in place of ns.Get / ns.Set; a set returning false, why
 -- leaves the value and shows why):
 --   ui.Section(title)  ui.Toggle(key, label, opts)  ui.Stepper(key, label, { min, max, step, unit, fmt })
---   ui.Choice(key, label, ids, labels, opts)  ui.Button(label, fn, opts)  ui.Info(label, valueFn, opts)
+--   ui.Choice(key, label, ids, labels, opts) with opts.new the id marked "New"  ui.Button(label, fn, opts)  ui.Info(label, valueFn, opts)
 -- A key the app owns (ns.OWNER) renders as Info, as does a row whose Set was refused.
 --
 --   ns.Confirm(text, onAccept, accept?, cancel?)  ForeverGo's own yes/no dialog, centred on screen.
@@ -293,6 +293,10 @@ local function choice(page, key, label, ids, names, opts)
 
 			row.refresh()
 		end)
+		if opts.new == id then
+			button.mark = font(button, "GameFontGreenSmall", "New")
+			button.mark:SetPoint("RIGHT", -10, 0)
+		end
 		row.buttons[i] = button
 	end
 	function row.refresh()

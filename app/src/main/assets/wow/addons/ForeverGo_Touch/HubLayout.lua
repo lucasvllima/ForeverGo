@@ -35,7 +35,7 @@ end
 local function build(page, ui)
 	if ns.GridEdit then
 		ui.Section("Touch controls")
-		ui.Choice("gridMode", nil, { "wheel", "grid" }, { "Wheel", "Grid" }, { get = function() return onGrid() and "grid" or "wheel" end, set = ns.Grid.SetMode })
+		ui.Choice("gridMode", nil, { "wheel", "grid" }, { "Wheel", "Grid" }, { new = "grid", get = function() return onGrid() and "grid" or "wheel" end, set = ns.Grid.SetMode })
 		ui.Info("", nil, { desc = "Each has its own spells and their places. The first Grid starts as a copy of your wheel." })
 	end
 

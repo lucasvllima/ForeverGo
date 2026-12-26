@@ -14,7 +14,7 @@ local function rows(id)
 		Section = function(title) add("# " .. title, {}) end,
 		Toggle = function(key, label) add(label, { key = key }) end,
 		Stepper = function(_, label, opts) add(label, opts) end,
-		Choice = function(key, _, ids, names, opts) add(key, { ids = ids, names = names, get = opts.get, set = opts.set }) end,
+		Choice = function(key, _, ids, names, opts) add(key, { ids = ids, names = names, new = opts.new, get = opts.get, set = opts.set }) end,
 		Button = function(label, fn) local b = CreateFrame("Button") add(label, { click = fn }) return { button = b } end,
 		Info = function(label, _, opts) add(label ~= "" and label or opts.desc, {}) end,
 	}
@@ -33,6 +33,7 @@ end
 local ns = boot({ quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1, [1] = { { kind = "spell", id = 7, name = "Seven" } } } })
 local layout = rows("layout")
 assert(layout.gridMode.get() == "wheel" and layout.gridMode.names[1] == "Wheel" and layout.gridMode.names[2] == "Grid" and not ns.char.grid)
+assert(layout.gridMode.new == "grid", "the grid is marked new")
 assert(layout["Quick button size"] and layout["Reset whole layout"] and layout["Edit Mode"])
 local wheel, buttons = rows("wheel"), rows("buttons")
 assert(pages.wheel.title == "Spellwheel" and wheel["Arc start"] and buttons["How many"] and buttons.Menu)

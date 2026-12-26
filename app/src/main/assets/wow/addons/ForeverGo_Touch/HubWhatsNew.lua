@@ -5,8 +5,15 @@ if not (ns and ns.app) then return end
 -- seen once the page is opened (ns.db.whatsNewSeen); until then spec.badge() is true for the tab's "new" marker. A version
 -- with no items is never new.
 local NEWS = {
+	{ version = "0.6.0", date = "2026-12-26", items = {
+		"Grid layout: put every button where your thumbs reach. Choose Grid on the Layout page or in Edit Mode. Your wheel stays as it is.",
+		"Play with the game's own action bars: turn off Action bars on the Spellwheel page or in the quick menu.",
+		"Open the app's quick menu with one tap: Quick Options is in the gear's column.",
+		"Edit Mode has one bar for the wheel and the grid, with Undo, Cancel and Save always in the same place.",
+		"Round or square buttons: pick the shape in Edit Mode.",
+		"Change your bags from the combined bag window: tap the small bag at its top left to show the bag slots.",
+	} },
 	{ version = "0.5.5", date = "2026-12-23", items = {
-		"New: a button grid beside the Spellwheel. Choose Grid on the Layout page or in Edit Mode. Your wheel stays as it is.",
 		"Zoom in and Zoom out: two new camera buttons under Go actions in the spellbook.",
 	} },
 	{ version = "0.5.4", date = "2026-12-22", items = {
