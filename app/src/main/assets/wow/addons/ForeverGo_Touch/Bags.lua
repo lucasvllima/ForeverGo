@@ -500,6 +500,13 @@ local function coverEnchant()
 	enchantCover:SetShown(not not left)
 end
 
+-- Once per opening, a few polls in, so that BagSlots.lua had its turn. From here, because that file may be what is missing.
+local openPolls = 0
+local function reportSlots()
+	openPolls = #ns.BagsShown() > 0 and openPolls + 1 or 0
+	if openPolls == 3 and ns.debugOn then ns.Debug("window", "bag slots: " .. (ns.BagSlotsState and ns.BagSlotsState() or "BagSlots.lua is not loaded")) end
+end
+
 local elapsed = 0
 CreateFrame("Frame"):SetScript("OnUpdate", function(_, dt)
 	elapsed = elapsed + dt
@@ -510,6 +517,7 @@ CreateFrame("Frame"):SetScript("OnUpdate", function(_, dt)
 	watch()
 	coverEnchant()
 	follow()
+	reportSlots()
 end)
 
 ns.Listen("FWT_READY", function()

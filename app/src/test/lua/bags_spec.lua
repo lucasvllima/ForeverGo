@@ -638,6 +638,19 @@ openWindow() tapCover("enchant") hand = nil poll() closeWindow() settle() none("
 openWindow() tapCover("enchant") slots.center = newFrame(300, 400) closeWindow() assert(bagsUp() and not charUp(), "a merchant keeps the bags")
 slots.center = nil settle() setBags(false) openWindow() poll()
 
+-- The debug log gets one line per opening on the bag slots, also when their file is missing.
+setBags(false) poll()
+local lines, debugWas = {}, ns.Debug
+ns.DebugBox = function() return "box" end
+ns.debugOn, ns.Debug = true, function(_, text) if text:find("^bag slots") then lines[#lines + 1] = text end end
+setBags(true) for _ = 1, 9 do poll() end
+assert(#lines == 1 and lines[1] == "bag slots: BagSlots.lua is not loaded", "once, and named")
+ns.BagSlotsState = function() return "all of it" end
+setBags(false) poll() setBags(true) for _ = 1, 9 do poll() end
+assert(#lines == 2 and lines[2] == "bag slots: all of it", "again at the next opening")
+ns.debugOn, ns.Debug, ns.BagSlotsState = nil, debugWas, nil
+setBags(false) poll()
+
 -- The list itself: the combined bag first, hidden frames left out, and Blizzard's own cache never written.
 ContainerFrameCombinedBags = newFrame(430, 330)
 shown[1], shown[2] = newFrame(200, 100), newFrame(200, 100)
