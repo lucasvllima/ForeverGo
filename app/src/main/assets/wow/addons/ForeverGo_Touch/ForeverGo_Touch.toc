@@ -23,6 +23,7 @@ GridEdit.lua
 GridChoose.lua
 Windows.lua
 Bags.lua
+BagSlots.lua
 Hud.lua
 Quests.lua
 Chat.lua

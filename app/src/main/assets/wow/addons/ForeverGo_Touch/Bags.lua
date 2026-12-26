@@ -60,20 +60,24 @@ local function layout()
 		-- 37-unit slot, at most 40 dp, times bagScale inside that cap. The sheet takes at most 46% of the width
 		-- (10 columns at 44 dp covered the player frame), the full height, and clears a left sheet.
 		local cap = ns.Dp(40) / 37
+		-- The bag slots stand left of the first window while they are out (BagSlots.lua).
+		local side, sideH = 0, 0
+		if ns.BagSlotsSize then side, sideH = ns.BagSlotsSize() end
 		local s = math.min(cap, cap * ns.Get("bagScale"))
 		if w > 0 and h > 0 then
 			local room = W * 0.46
 			local panelRight = not onLeft and ns.PanelRight()
-			if onLeft then room = math.min(room, (ns.panelLeft or W) - gutter - ns.LeftInset()) end
-			if panelRight and not saved then room = math.min(room, W - panelRight - gutter - gutter) end
-			s = math.min(s, (H - top - bottom) / h)
+			local free = onLeft and (ns.panelLeft or W) - gutter - ns.LeftInset() or panelRight and not saved and W - panelRight - gutter - gutter
+			if free then room = math.min(room, free) end
+			s = math.min(s, (H - top - bottom) / math.max(h, sideH))
 			if room > 0 then s = math.min(s, room / w) end
+			if free and free > 0 then s = math.min(s, free / (w + side)) end
 			-- Smaller bags can also stack into fewer columns, so step down instead of dividing once.
-			while onLeft and room > 0 and columnsWidth(frames, s, H - top - bottom) * s > room + 0.01 do s = s * 0.98 end
+			while onLeft and room > 0 and (columnsWidth(frames, s, H - top - bottom) + side) * s > room + 0.01 do s = s * 0.98 end
 		end
 
 		local right, down = gutter, top
-		if saved then right, down = clamp(saved.right, saved.top, w * s, h * s) end
+		if saved then right, down = clamp(saved.right, saved.top, (w + side) * s, math.max(h, sideH) * s) end
 		local avail = H - top - bottom
 		local previous, columnStart
 		for i = 1, #frames do
@@ -82,12 +86,12 @@ local function layout()
 			frame:SetScale(s)
 			frame:ClearAllPoints()
 			if i == 1 then
-				if onLeft then frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", ns.LeftInset() / s, -top / s)
+				if onLeft then frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", ns.LeftInset() / s + side, -top / s)
 				else frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -right / s, -down / s) end
 				columnStart = frame
 			elseif previous:IsCombinedBagContainer() or avail / s < height then
 				if onLeft then frame:SetPoint("TOPLEFT", columnStart, "TOPRIGHT", COLUMN_GAP, 0)
-				else frame:SetPoint("TOPRIGHT", columnStart, "TOPLEFT", -COLUMN_GAP, 0) end
+				else frame:SetPoint("TOPRIGHT", columnStart, "TOPLEFT", -COLUMN_GAP - (columnStart == first and side or 0), 0) end
 				columnStart, avail = frame, H - top - bottom
 			else
 				frame:SetPoint("TOPRIGHT", previous, "BOTTOMRIGHT", 0, -4)
@@ -102,6 +106,8 @@ end
 function refresh()
 	if ns.On("bags") then return layout() end
 end
+
+ns.LayoutBags = refresh
 
 -- Drag handles: one invisible frame per open bag frame over its title strip, anchored to the window so it follows it. A drag moves
 -- the whole column through the first frame; nothing happens in combat.
