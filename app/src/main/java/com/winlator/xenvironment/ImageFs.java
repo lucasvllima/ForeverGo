@@ -8,6 +8,8 @@ import com.winlator.core.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class ImageFs {
@@ -149,6 +151,28 @@ public class ImageFs {
 
     public File getTmpDir() {
         return new File(rootDir, "/tmp");
+    }
+
+    /**
+     * Empties the temp folder of Wine and returns what is left, for the log. Only before a start, with no Wine process running:
+     * Wine keeps a lock file there which stays locked when its owner is killed, and the next Wine would wait for it forever.
+     * /tmp is a link to usr/tmp. FileUtils follows no link, so it is resolved here, to one of these two folders and nothing else.
+     */
+    public List<String> clearTmpDir() {
+        List<String> left = new ArrayList<>();
+        try {
+            File root = rootDir.getCanonicalFile();
+            File tmp = getTmpDir().getCanonicalFile();
+            boolean ours = tmp.equals(new File(root, "usr/tmp")) || tmp.equals(new File(root, "tmp"));
+            File[] files = ours ? tmp.listFiles() : null;
+
+            if (files != null) for (File file : files) if (!FileUtils.delete(file)) left.add(file.getName());
+            if (files == null && tmp.exists()) left.add(tmp + (ours ? " can't be read" : " is outside the image"));
+        }
+        catch (IOException e) {
+            left.add(e.toString());
+        }
+        return left;
     }
 
     public File getLibDir() { return new File(rootDir, "/usr/lib"); }

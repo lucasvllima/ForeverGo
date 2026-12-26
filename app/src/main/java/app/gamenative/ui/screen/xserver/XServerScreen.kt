@@ -2637,7 +2637,8 @@ private fun setupXEnvironment(
     }
 
     val rootPath = imageFs.getRootDir().getPath()
-    FileUtils.clear(imageFs.getTmpDir())
+    val leftInTmp = imageFs.clearTmpDir()
+    if (leftInTmp.isNotEmpty()) Timber.e("Wine's temp folder could not be emptied, so Wine may wait for an old lock: $leftInTmp")
 
     val usrGlibc: Boolean = container.getContainerVariant().equals(Container.GLIBC, ignoreCase = true)
     val guestProgramLauncherComponent = if (usrGlibc) {
