@@ -30,6 +30,7 @@ Tap the small bag at the top left of the combined bag window to show the bag slo
 - If your phone's graphics driver is too old for the game, the app warns you when you tap **Play**.
 - A first install starts in the closest game language for your phone's language.
 - ForeverGo now downloads only the game client for your region.
+- **ZeroFG** frame generation needs less GPU work when the game runs below your screen's resolution. [lucasvllima](https://github.com/lucasvllima) made this in [#48](https://github.com/racha/ForeverGo/pull/48).
 
 ## Fixes
 
