@@ -173,7 +173,7 @@ private fun connectedController(): String? {
     return name
 }
 
-private val GESTURES = listOf(TouchOption.TWO_FINGER_TURN, TouchOption.KB_SWIPE, TouchOption.STICK_AUTORUN)
+private val GESTURES = listOf(TouchOption.TWO_FINGER_TURN, TouchOption.STICK_AUTORUN)
 
 /** Settings, Controls, Gestures: the same saved options as in Touch controls, with a drawing of each. */
 @Composable
