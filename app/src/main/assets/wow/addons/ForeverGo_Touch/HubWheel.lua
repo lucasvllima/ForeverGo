@@ -37,9 +37,26 @@ local function sync()
 	ns.Print(ok and "Spellwheel synced from your action bars" or why)
 end
 
+local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
+
+local function switch(ui) ui.Toggle("wheel", "Action bars", { desc = "The spellwheel or the grid. Also in the quick menu." }) end
+
+-- What the grid shares with the wheel; the rest of this page shapes the wheel only.
+local function buildGrid(ui)
+	ui.Section("Button grid")
+	switch(ui)
+	ui.Button("Assign spells", function() ns.Book.Open() end)
+	ui.Info("Tap a grid button, then a spell", nil, { desc = "Tap the same button again to cancel." })
+	ui.Button("Edit Mode", function() ns.EditMode.Enter() end)
+	ui.Toggle("wheelHoldMove", "Hold to move spells", { desc = "Hold for the tooltip, then drag. Turn off for drags up or down." })
+	ui.Toggle("lockButtons", "Lock spell and quick buttons", { desc = "Blocks moving actions even after a hold. Shift overrides the lock." })
+end
+
 local function build(_, ui)
+	if onGrid() then return buildGrid(ui) end
+
 	ui.Section("Spellwheel")
-	ui.Toggle("wheel", "Spellwheel", { desc = "Also in the quick menu" })
+	switch(ui)
 	ui.Button("Assign spells", function() ns.Book.Open() end, { parent = "wheel" })
 	ui.Info("Tap a wheel slot, then a spell", nil, { desc = "Tap the same slot again to cancel." })
 	ui.Button("Undo last wheel change", function() Wheel.Undo() ns.Hub.Refresh() end,
@@ -81,5 +98,16 @@ local function build(_, ui)
 end
 
 local SPEC = { title = "Spellwheel", icon = "Interface\\AddOns\\ForeverGo\\Art\\tab_wheel", order = 20, hint = HINT, build = build }
-register = function() ns.Hub.AddPage("wheel", SPEC) end
+register = function()
+	SPEC.title = onGrid() and "Button grid" or "Spellwheel"
+	ns.Hub.AddPage("wheel", SPEC)
+end
 register()
+
+local was = false
+ns.Listen("FWT_GRID", function()
+	if onGrid() == was then return end
+
+	was = onGrid()
+	register()
+end)

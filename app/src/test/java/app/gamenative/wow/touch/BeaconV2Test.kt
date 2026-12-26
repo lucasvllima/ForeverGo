@@ -157,4 +157,94 @@ class BeaconV2Test {
         assertFalse("expires once", BeaconReader.expireUi(32 + 1600))
         assertTrue("the same message is delivered again after it went stale", feed(movie.chunks[0], 2000))
     }
+
+    /** What Beacon.lua paints with [taps] on Quick Options; [flags] is another part of the message. */
+    private fun strip(taps: Int, seq: Int = taps, flags: Int = 0): IntArray {
+        val bytes = IntArray(18)
+        bytes[0] = 0x47
+        bytes[1] = 2
+        bytes[2] = seq
+        bytes[3] = 1
+        bytes[4] = flags
+        bytes[4 + 9] = taps
+        var (a, b) = 0 to 0
+        for (n in 0 until 16) {
+            a = (a + bytes[n]) % 255
+            b = (b + a) % 255
+        }
+        bytes[16] = b
+        bytes[17] = a
+        val bits = bytes.flatMap { byte -> (7 downTo 0).map { byte shr it and 1 } }
+
+        return IntArray(BeaconV2.CELLS) { bits[3 * it] * 4 + bits[3 * it + 1] * 2 + bits[3 * it + 2] }
+    }
+
+    /** One presented frame, as onFrame reads it: true when it opens the Quick Menu. */
+    private fun opens(cells: IntArray, now: Long): Boolean {
+        val read = BeaconReader.readStrip(frame(0, cells), 400, 400, 40)
+        BeaconReader.stripStep(read == 1, now)
+
+        return BeaconReader.takeMenuTap()
+    }
+
+    @Test fun oneTapOpensOnceAndTheNextTapOpensAgain() {
+        assertFalse(opens(strip(0), 0))
+        assertTrue(opens(strip(1), 16))
+        for (n in 2..20) assertFalse("the same frame again", opens(strip(1), n * 16L))
+        assertFalse("another part of the message changed", opens(strip(1, seq = 2, flags = 1), 400))
+        assertTrue(opens(strip(2, seq = 3, flags = 1), 500))
+        assertFalse(opens(strip(2, seq = 3, flags = 1), 516))
+    }
+
+    @Test fun aTornFrameNeitherOpensNorLosesATap() {
+        assertFalse(opens(strip(4), 0))
+        val torn = strip(5).also { it[20] = 7 - it[20] }
+        assertFalse(opens(torn, 16))
+        assertTrue(opens(strip(5), 32))
+        assertFalse(opens(torn, 48))
+        assertFalse(opens(strip(5), 64))
+    }
+
+    @Test fun theFirstReadAfterAStartOpensNothing() {
+        assertFalse(opens(strip(1), 0))
+        BeaconReader.reset()
+        assertFalse(opens(strip(2), 16))
+        assertTrue(opens(strip(3), 32))
+    }
+
+    @Test fun aLostBeaconStartsCountingAnew() {
+        assertFalse(opens(strip(1), 0))
+        assertFalse("back with a count one higher", opens(strip(2), 1500))
+        assertFalse("back unchanged", opens(strip(2), 4000))
+        assertTrue("the next tap opens", opens(strip(3), 4016))
+        assertTrue(BeaconReader.expireUi(4016 + 1500))
+        assertFalse(opens(strip(4), 6000))
+        assertTrue(opens(strip(5), 6016))
+    }
+
+    @Test fun aUiLoadOpensNothing() {
+        assertFalse(opens(strip(7), 0))
+        assertFalse(opens(strip(0), 16))
+        assertTrue(opens(strip(1), 32))
+        assertFalse(opens(strip(0), 48))
+    }
+
+    @Test fun onlyOneMoreIsATap() {
+        assertFalse(opens(strip(3), 0))
+        assertFalse(opens(strip(9), 16))
+        assertFalse(opens(strip(3), 32))
+        assertFalse(opens(strip(255), 48))
+        assertTrue("255 goes round to 1", opens(strip(1), 64))
+    }
+
+    @Test fun anOldAddonOpensNothing() {
+        assertFalse(opens(IntArray(BeaconV2.CELLS), 0))
+        cases.filter { it.chunks.size == 1 }.forEachIndexed { n, case -> assertFalse(opens(case.chunks[0], 16L * (n + 1))) }
+        for (n in 0..9) assertFalse(opens(strip(0, seq = n, flags = n % 2), 200 + 16L * n))
+    }
+
+    @Test fun anOldAppReadsTheSameMessage() {
+        fun ui(cells: IntArray) = BeaconUi.of(BeaconV2.decode(cells)!!.payload)
+        assertEquals(ui(strip(0, flags = 1)), ui(strip(200, flags = 1)))
+    }
 }

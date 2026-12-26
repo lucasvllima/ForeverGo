@@ -1,7 +1,7 @@
 -- Run from the repo root: lua app/src/test/lua/hubbuttons_spec.lua
 -- Hub Buttons page: the buttons listed by cluster (not the wheel itself or HUD boxes), a card per button (size = element scale,
 -- visible, action), quick buttons change action through our touch spellbook as a picker and can be removed, Bags and the targets take a spell
--- or macro, keys point to Layout, the cog cannot be hidden, and the quick-button count, size and spacing rows.
+-- or macro, keys point to Layout, the cog cannot be hidden and is not listed on the grid, and the quick-button count, size and spacing rows.
 dofile("app/src/test/lua/guard.lua")
 local DIR = "app/src/main/assets/wow/addons/ForeverGo/"
 local TOUCH = "app/src/main/assets/wow/addons/ForeverGo_Touch/"
@@ -126,7 +126,7 @@ end
 el("wheel", "Spellwheel")
 el("chat", "Chat")
 el("target:enemy", "Target enemy", { link = "wheel" })
-el("menu", "Menu", { link = "wheel" })
+el("menu", "Menu", { link = "wheel", gridPlace = {} })
 el("bags", "Bags", { link = "wheel" })
 el("key:JUMP", "Jump")
 el("pet", "Pet")

@@ -220,8 +220,9 @@ wheelTab.scripts.OnEnter(wheelTab)
 assert(tooltip.owner == wheelTab and tooltip.text == "Spellwheel", "tooltip names the page")
 wheelTab.scripts.OnLeave(wheelTab)
 assert(not tooltip.shown, "tooltip hides")
+assert(not tabOf("quickoptions"), "Quick Options is in the gear's column (Buttons.lua), not here")
 -- Every glyph is a 64 x 64 uncompressed 32-bit TGA with alpha, bottom-left origin, as Crest.tga.
-for _, id in ipairs({ "layout", "wheel", "buttons", "windows", "party", "feel", "whatsnew", "app" }) do
+for _, id in ipairs({ "layout", "wheel", "buttons", "windows", "party", "feel", "whatsnew", "app", "quickoptions" }) do
 	local file = assert(io.open(DIR .. "Art/tab_" .. id .. ".tga", "rb"), "missing tab_" .. id)
 	local head = file:read(18)
 	local size = file:seek("end")

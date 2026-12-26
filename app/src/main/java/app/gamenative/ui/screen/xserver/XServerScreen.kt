@@ -1175,7 +1175,8 @@ fun XServerScreen(
         xServerView?.getxServer()?.winHandler?.releaseHeld()
     }
 
-    val openQuickMenu: () -> Unit = {
+    val openQuickMenu: () -> Unit = openQuickMenu@{
+        if (showQuickMenu) return@openQuickMenu
         val controllerManager = ControllerManager.getInstance()
         controllerManager.scanForDevices()
         hasPhysicalController = controllerManager.getDetectedDevices().isNotEmpty()

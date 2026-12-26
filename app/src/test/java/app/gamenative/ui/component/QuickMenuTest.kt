@@ -348,7 +348,7 @@ open class QuickMenuTest {
         text("Stats").assertIsOff().performClick()
         assertEquals(listOf(QuickMenuAction.PERFORMANCE_HUD), picked)
 
-        text("Spellwheel").assertIsOn().performClick().assertIsOff()
+        text("Action bars").assertIsOn().performClick().assertIsOff()
         assertFalse(TouchSettings.bool(context, TouchOption.WHEEL))
         verify { sink.control(Control.WHEEL_OFF) }
 
@@ -393,7 +393,7 @@ open class QuickMenuTest {
     fun whatNeedsTheTouchLayerIsOffWithoutIt() {
         TouchSession.detach()
         show()
-        listOf("Fix stick", "Touch UI", "Spellwheel", "Voice", "Controls", "Picture").forEach { text(it).assertIsNotEnabled() }
+        listOf("Fix stick", "Touch UI", "Action bars", "Voice", "Controls", "Picture").forEach { text(it).assertIsNotEnabled() }
         listOf("Keyboard", "Paste", "Stats", "Idle saver", "More").forEach { text(it).assertIsEnabled() }
     }
 
@@ -404,7 +404,7 @@ open class QuickMenuTest {
         pickUpController()
         text("Keyboard").assertIsFocused()
         var focused = "Keyboard"
-        listOf("Spellwheel" to Key.DirectionDown, "Off" to Key.DirectionDown, "Controls" to Key.DirectionDown, "Picture" to Key.DirectionLeft).forEach { (it, key) ->
+        listOf("Action bars" to Key.DirectionDown, "Off" to Key.DirectionDown, "Controls" to Key.DirectionDown, "Picture" to Key.DirectionLeft).forEach { (it, key) ->
             text(focused).performKeyInput { pressKey(key) }
             text(it).assertIsFocused()
             focused = it

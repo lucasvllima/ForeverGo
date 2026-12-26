@@ -7,14 +7,20 @@
 ## LoadOnDemand: 1
 
 TouchCore.lua
+Grid.lua
 Slotless.lua
 Wheel.lua
 Context.lua
 Buttons.lua
+GridButtons.lua
+GridCopy.lua
 GoActions.lua
 Actions.lua
 Spellbook.lua
+EditBar.lua
 EditMode.lua
+GridEdit.lua
+GridChoose.lua
 Windows.lua
 Bags.lua
 Hud.lua

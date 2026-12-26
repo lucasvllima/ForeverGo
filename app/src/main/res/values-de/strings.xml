@@ -602,7 +602,7 @@
     <string name="fw_touch_stick_lock">Stick fixieren: Er bleibt an seinem Platz, eine Berührung irgendwo im Bereich steuert ihn</string>
     <string name="fw_touch_stick_size">Größe des Bewegungssticks</string>
     <string name="fw_touch_two_finger_turn">Zwei Finger: seitlich ziehen zum Drehen, hoch oder runter zum Scrollen</string>
-    <string name="fw_touch_wheel">Zauberrad</string>
+    <string name="fw_touch_wheel">Aktionen</string>
     <string name="fw_try_again">Erneut versuchen</string>
     <string name="fw_try_anyway">Trotzdem versuchen</string>
     <string name="fw_unknown_error">unbekannter Fehler</string>
@@ -659,7 +659,7 @@
     <string name="fw_tour_keyboard_title">Tastatur</string>
     <string name="fw_tour_keyboard_body">Tippe mit drei Fingern, um die Tastatur für den Chat zu öffnen.</string>
     <string name="fw_tour_menu_title">Schnellmenü</string>
-    <string name="fw_tour_menu_body">Tippe mit vier Fingern für das Schnellmenü: Tastatur, Zauberrad, FPS-Limit und mehr.</string>
+    <string name="fw_tour_menu_body">Tippe mit vier Fingern für das Schnellmenü: Tastatur, Aktionsleisten, FPS-Limit und mehr.</string>
     <string name="fw_tour_change_title">Alles ändern</string>
     <string name="fw_tour_change_body">Unter Einstellungen › Steuerung › Gesten schaltest du Gesten ein oder aus.</string>
     <string name="fw_tour_more_title">Noch mehr?</string>

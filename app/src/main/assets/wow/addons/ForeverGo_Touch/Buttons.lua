@@ -34,7 +34,7 @@ local BAGS_ATLAS, BAGS_FILE, BAGS_INSET = "gamepad-radial-icon-bags", [[Interfac
 local LINKED = { menu = { 59, -79 }, bags = { 9, -77 }, MIC = { -64, -82 } }
 -- (menu rail below) a full-height ButtonFrameTemplate window on the right, rows in 2 columns, Game Menu across the bottom (dp).
 -- Close: Blizzard's close button at 1.5x in a 44 dp target.
-local MENU_DP = 32
+local MENU_DP, MENU_LEVEL = 32, 60
 local PET_UPDATE_EVENTS = { "PET_BAR_UPDATE", "UNIT_PET", "UNIT_FLAGS", "PET_UI_UPDATE", "PET_BAR_UPDATE_USABLE", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "UPDATE_VEHICLE_ACTIONBAR" }
 
 local api = { MAX_QUICK = MAX_QUICK }
@@ -59,6 +59,39 @@ local function put(frame, place, point)
 	if place.link and ns.Link then return ns.Link.Anchor(frame, place, point) end
 
 	anchor(frame, place)
+end
+
+-- Top-left (UIParent units) of a w x h rect at a screen place (ns.Element's x, y toward the centre).
+local function screenRect(place, w, h)
+	local W, H = ns.Screen()
+	local point, x, y = place.point or "CENTER", ns.Dp(place.x or 0), ns.Dp(place.y or 0)
+	local l = point:find("LEFT") and x or point:find("RIGHT") and W - x - w or W / 2 + x - w / 2
+	local t = point:find("TOP") and y or point:find("BOTTOM") and H - y - h or H / 2 - y - h / 2
+
+	return l, t
+end
+
+function api.placeRect(place, w, h, point)
+	if place.link then return ns.Link.Rect(place, w, h, point) end
+
+	return screenRect(place, w, h)
+end
+
+-- The grid's spot for a button while the grid is active, else nil (Grid.lua).
+local function gridSpot(id) return ns.GridSpot and ns.GridSpot(id) end
+
+-- True when the grid placed it. On the wheel: takes back what the grid left on it, and the caller goes on as ever.
+local function onGrid(frame, id, driven)
+	local spot = gridSpot(id)
+	if not spot then
+		if ns.GridLeave then ns.GridLeave(frame, driven) end
+		return false
+	end
+
+	ns.Grid.Put(frame, spot, frame.iconInset, frame.iconDy)
+	frame:SetAlpha(ns.Grid.Opacity())
+	ns.Grid.Drive(frame, spot)
+	return true
 end
 
 local function linkAdd(id) if ns.Link then ns.Link.Add(id) end end
@@ -89,6 +122,8 @@ local function quickCount() return ns.char and ns.char.quick.n or 0 end
 -- Quick button i's entry (Slotless): ns.char.quick.list[i], one plain table per button; its place is ns.char.layout["quick:i"].
 -- quick.v counts every change (a sync can tell which side is newer).
 local function quickList()
+	if gridSpot("main") then return ns.Grid.Data().quick end
+
 	local q = ns.char and ns.char.quick
 	if not q then return {} end
 
@@ -99,6 +134,7 @@ end
 -- Every quick data change (set, remove, migration): the version for the sync, and saved data not yet on disk (ns.Dirty).
 local function changed()
 	if not ns.char then return end
+	if gridSpot("main") then return ns.Grid.Changed() end
 
 	ns.char.quick.v = (ns.char.quick.v or 0) + 1
 	ns.Dirty(true)
@@ -111,6 +147,8 @@ for i = 1, MAX_QUICK do
 	button:Hide()
 	quick[i] = button
 end
+
+api.quick = quick
 
 function api.QuickEntry(i) return quickList()[i] end
 
@@ -142,11 +180,24 @@ function api.quickDefault(i)
 	return { point = "BOTTOMRIGHT", x = QUICK.x + col * pitch, y = QUICK.y + row * pitch, scale = 1, visible = true }
 end
 
+-- Quick button i on the wheel: its entry, centre (UIParent units from the top left), and whether it shows.
+function api.QuickSpot(i)
+	local id, q = quickId(i), ns.char.quick
+	local saved = ns.char.layout[id]
+	local place = type(saved) == "table" and saved or api.quickDefault(i)
+	local side = ns.Dp(api.QuickGrid().slot) * (place.scale or 1)
+	local l, t = api.placeRect(place, side, side)
+
+	return (q.list or {})[i], l + side / 2, t + side / 2, ns.On("quickButtons") and place.visible ~= false
+end
+
 local function applyQuick(i, place)
 	local button = quick[i]
+	if onGrid(button, quickId(i), true) then return end
+
 	sizeSlot(button, ns.Dp(api.QuickGrid().slot))
 	anchor(button, place)
-	button:SetShown(ns.On("quickButtons") and i <= quickCount() and place.visible ~= false)
+	button:SetShown(ns.On("wheel") and ns.On("quickButtons") and i <= quickCount() and place.visible ~= false)
 end
 
 local function registerQuick(i)
@@ -169,6 +220,17 @@ local function registerQuick(i)
 	return def
 end
 
+-- After a switch between wheel and grid: every quick button gets that layout's action and place.
+function api.SwitchLayout()
+	for i, button in ipairs(quick) do
+		local grid = gridSpot(quickId(i))
+		if grid or button.fgOnGrid then
+			ns.Slotless.Set(button, quickList()[i])
+			if grid or not quickRegistered[i] then applyQuick(i, { visible = false }) end
+		end
+	end
+end
+
 local function refreshQuick()
 	for i = 1, MAX_QUICK do
 		if quickRegistered[i] then ns.Fire("FWT_LAYOUT", quickId(i)) end
@@ -188,7 +250,7 @@ end
 -- A new quick button, holding entry (nil: empty, the hub's "How many" fills it later). Out of combat only.
 function ns.AddQuick(entry)
 	local n = quickCount()
-	if not ns.char or n >= MAX_QUICK or InCombatLockdown() then return false end
+	if not ns.char or n >= MAX_QUICK or InCombatLockdown() or gridSpot("main") then return false end
 
 	ns.char.quick.n = n + 1
 	ns.Dirty(true)
@@ -217,6 +279,19 @@ end
 
 -- Removes button i: later buttons renumber down, each keeping its entry and place together, so nothing else moves on screen.
 function ns.RemoveQuick(i)
+	if gridSpot("main") then
+		local grid, id = ns.Grid.Data(), "q" .. tostring(i)
+		if InCombatLockdown() or not grid.items[id] then return false end
+
+		-- Numbers stay with their button.
+		grid.items[id], grid.quick[i], grid.hidden[id], grid.targetOnly[id] = nil, nil, nil, nil
+		changed()
+		ns.Slotless.Set(quick[i], nil)
+		applyQuick(i)
+		ns.Fire("FWT_QUICK", i)
+		return true
+	end
+
 	local n = quickCount()
 	if not ns.char or type(i) ~= "number" or i < 1 or i > n or InCombatLockdown() then return false end
 
@@ -260,7 +335,8 @@ end)
 -- through the cursor; a Max Rank record goes with it. Buttons with nothing go. Recorded as ns.char.quick.slotless.
 function api.MigrateQuick()
 	local q = ns.char and ns.char.quick
-	if not q or q.slotless or InCombatLockdown() or GetCursorInfo() then return false end
+	-- On the grid quickList is the grid's.
+	if not q or q.slotless or gridSpot("main") or InCombatLockdown() or GetCursorInfo() then return false end
 	if not ns.Slotless.BarsLoaded() and quickCount() > 0 then return false end
 
 	-- The wheel reads its old slots first: slot 37-48 is also main bar page 4.
@@ -304,7 +380,7 @@ function api.petSlots(r, count)
 end
 
 local petRoot = CreateFrame("Frame", "ForeverywhereTouchPet", ns.Secure)
-local petPortrait = Slot.Skin(petRoot).icon
+local petFace = Slot.Skin(petRoot)
 -- Slot.Skin's mouse scripts turn the mouse on for the whole box, which then keeps taps and camera drags from the world.
 petRoot:EnableMouse(false)
 -- The action buttons' own parent: collapsing hides it alone, so each button keeps its own shown state for empty slots.
@@ -370,7 +446,8 @@ end
 local function updatePet()
 	if not petRoot:IsShown() then return end
 
-	SetPortraitTexture(petPortrait, "pet")
+	-- The client's own round cut would leave a square one without corners.
+	SetPortraitTexture(petFace.icon, "pet", petFace.square)
 	for i, button in pairs(pet) do
 		pcall(button.UpdateButtonState, button)
 		local name = GetPetActionInfo(i)
@@ -410,8 +487,10 @@ local function applyPet(place)
 	local d = ns.Dp(PET.slot)
 	local box = 2 * ns.Dp(PET.r) + d
 	petRoot:SetSize(box, box)
+	Slot.Shape(petRoot, place.square)
 	Slot.Size(petRoot, ns.Dp(PET.portrait))
 	for i, button in pairs(pet) do
+		Slot.Shape(button, place.square)
 		sizeSlot(button, d)
 		button:ClearAllPoints()
 		button:SetPoint("CENTER", petRoot, "CENTER", ns.Dp(petSlots[i].x), ns.Dp(petSlots[i].y))
@@ -421,12 +500,15 @@ local function applyPet(place)
 	petHold:SetShown(not editing)
 	petRing:SetShown(editing or not (ns.char and ns.char.petCollapsed))
 
-	local option = ns.On("petCluster")
+	-- The grid's editor leaves out what this character never has.
+	local option = ns.On("petCluster") and not (editing and ns.GridSpot and ns.GridSpot("wheel") and not ns.Grid.Used("pet"))
 	RegisterStateDriver(petRoot, "visibility", api.petCondition(option and place.visible ~= false, editing and option))
+	-- The portrait's cut follows the shape.
+	updatePet()
 end
 
 ns.Element({
-	id = "pet", name = "Pet", frame = petRoot, minScale = 0.6, maxScale = 1.4, apply = applyPet,
+	id = "pet", name = "Pet", frame = petRoot, shape = true, minScale = 0.6, maxScale = 1.4, apply = applyPet,
 	default = { point = "TOPRIGHT", x = 8, y = 120, scale = 1, visible = true },
 })
 
@@ -498,6 +580,8 @@ local function linkedElement(id, name, button, size, spot)
 		id = id, name = name, frame = button, minScale = 0.6, maxScale = 1.4, link = "wheel",
 		default = { link = "wheel", x = spot[1], y = spot[2], scale = 1, visible = true },
 		apply = function(place)
+			if onGrid(button, id, true) then return end
+
 			sizeSlot(button, ns.Dp(size), button.iconInset)
 			put(button, place)
 			button:SetShown(place.visible ~= false)
@@ -508,7 +592,20 @@ end
 local menu = roundButton("ForeverywhereTouchMenu", function() end, "SecureHandlerClickTemplate")
 paintGlyph(menu, MENU_ATLAS, MENU_FILE, MENU_INSET)
 if menu.icon:GetAtlas() == MENU_ATLAS then menu.iconDy = MENU_DY end
-linkedElement("menu", "Menu", menu, MENU_DP, LINKED.menu)
+-- The way into the settings. With the grid on: always bottom right and over whatever else stands there, also when the grid's code fails.
+local menuLevel = menu:GetFrameLevel()
+linkAdd("menu")
+ns.Element({
+	id = "menu", name = "Menu", frame = menu, minScale = 0.6, maxScale = 1.4, link = "wheel",
+	default = { link = "wheel", x = LINKED.menu[1], y = LINKED.menu[2], scale = 1, visible = true },
+	gridPlace = { point = "BOTTOMRIGHT", x = 16, y = 10, scale = 1, visible = true },
+	apply = function(place)
+		sizeSlot(menu, ns.Dp(MENU_DP), menu.iconInset)
+		menu:SetFrameLevel(ns.char.mode == "grid" and MENU_LEVEL or menuLevel)
+		put(menu, place)
+		menu:SetShown(place.visible ~= false)
+	end,
+})
 
 -- What the menu rail opens. Camelot shows SpellbookMicroButton and TalentMicroButton, not PlayerSpellsMicroButton.
 -- SocialsMicroButton is absent and QuickJoin is mainline-only; GuildMicroButton is the social button. The micro menu has no
@@ -538,11 +635,12 @@ bindSecure(bags, _G[ALL_BAGS] and {} or { "MainMenuBarBackpackButton" }, ALL_BAG
 -- The same press as macro text, for Bags.lua.
 api.BAGS_MACRO = _G[ALL_BAGS] and ALL_BAGS_MACRO or "/click MainMenuBarBackpackButton"
 linkedElement("bags", "Bags", bags, SIZE, LINKED.bags)
+api.bags = bags
 
 -- Menu rail ----------------------------------------------------------------------------------------------------------------
 -- Design B: no window. The Menu cog opens ONE scrollable column of round controller slots (ns.Slot: gold circle border, drop
 -- shadow, CircleMask, the entry's icon inside) down the right edge, 40 dp each with 6 dp gaps, from just under the top safe edge
--- to just above the cog, top to bottom: Game Menu, ForeverGo, Character ... Shop. Each slot has its name to its left, always visible, gold with a
+-- to just above the cog (or under a cog in the upper half), top to bottom: Game Menu, ForeverGo, Quick Options, Character ... Shop. Each slot has its name to its left, always visible, gold with a
 -- shadow. Behind the column a scrim fades from transparent to 82% black at the right edge (a texture: touches pass through to
 -- the tap-outside catcher). The UI underneath stays visible and untouched: the rail (DIALOG strata, above the cluster) and the
 -- full-screen tap catcher swallow the touches. Plain show and hide, no animation.
@@ -561,6 +659,7 @@ linkedElement("bags", "Bags", bags, SIZE, LINKED.bags)
 --   Game Menu: ForeverGoGameMenu (below).
 --   Spellbook: no secure action; PostClick opens our touch spellbook (ns.Book, Spellbook.lua). Blizzard's stays on its key.
 --   ForeverGo (the crest): no secure action; PostClick opens the settings hub (ns.Hub.Open, its last page).
+--   Quick Options: no secure action; PostClick tells the app through the beacon (ns.BeaconMenu).
 local EXTRAS = {
 	collections = { id = "collections", frame = "Collections", name = "Collections", icon = [[Interface\Icons\Ability_Mount_RidingHorse]], names = { "CollectionsMicroButton" } },
 	shop = { id = "shop", frame = "Shop", name = "Shop", icon = [[Interface\Icons\INV_Misc_Coin_02]], names = { "StoreMicroButton", "ShopMicroButton" } },
@@ -570,9 +669,11 @@ local EXTRAS = {
 -- ForeverGo crest (from the launcher icon), 64x64 uncompressed 32-bit TGA.
 local CREST = [[Interface\AddOns\ForeverGo\Crest]]
 local FOREVERGO = { id = "forevergo", frame = "ForeverGo", name = "ForeverGo", icon = CREST, names = {} }
-local specs = { forevergo = FOREVERGO }
+-- The app's Quick Menu, over the game.
+local QUICK_OPTIONS = { id = "quickoptions", frame = "QuickOptions", name = "Quick Options", icon = [[Interface\AddOns\ForeverGo\Art\tab_quickoptions]], glyph = 0.12, names = {} }
+local specs = { forevergo = FOREVERGO, quickoptions = QUICK_OPTIONS }
 for id, spec in pairs(EXTRAS) do specs[id] = spec end
-local NO_BINDING = { forevergo = true, spellbook = true }
+local NO_BINDING = { forevergo = true, quickoptions = true, spellbook = true }
 for i = 1, #PANELS do specs[PANELS[i].id] = PANELS[i] end
 local LABELS = { map = "World Map", lfg = "Group Finder" }
 -- dp. top = distance under the top safe edge, bottom = distance over the cog, label = room for the names left of the slot,
@@ -581,7 +682,7 @@ local RAIL = {
 	size = 40, gap = 6, top = 6, bottom = 6, labelGap = 8, label = 150, slop = 8, bar = 4, minThumb = 24,
 	scrim = 0.45, fade = 0.73, strata = "DIALOG", level = 20,
 }
-local RAIL_IDS = { "gamemenu", "forevergo", "character", "spellbook", "professions", "talents", "map", "quest", "achievements", "social", "lfg", "guide", "collections", "shop" }
+local RAIL_IDS = { "gamemenu", "forevergo", "quickoptions", "character", "spellbook", "professions", "talents", "map", "quest", "achievements", "social", "lfg", "guide", "collections", "shop" }
 local HIDE_SNIPPET = "control:Hide()"
 
 -- The one way into the game menu: the rail's entry and the "Game menu" action (GoActions.lua) click this, a hold on the cog runs
@@ -756,6 +857,8 @@ local function paintIcon(icon, spec)
 	if spec.id == "character" and SetPortraitTexture and pcall(SetPortraitTexture, icon, "player") then return icon:SetTexCoord(0, 1, 0, 1) end
 
 	icon:SetTexture(spec.icon)
+	-- A white glyph, gold on the black disc.
+	if spec.glyph then return icon:SetVertexColor(1, 0.82, 0) end
 	crop(icon)
 end
 
@@ -766,7 +869,8 @@ local function makeEntry(spec)
 	button:SetFrameStrata(RAIL.strata)
 	button:SetFrameLevel(RAIL.level + 5)
 	button.icon = Slot.Skin(button).icon
-	Slot.Empty(button, false)
+	Slot.Empty(button, spec.glyph ~= nil)
+	button.iconInset = spec.glyph
 	paintIcon(button.icon, spec)
 	button.name = LABELS[spec.id] or spec.name
 	button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -781,6 +885,7 @@ local function makeEntry(spec)
 	button:HookScript("PostClick", function()
 		mirror(false)
 		if spec.id == "forevergo" and ns.Hub then ns.Hub.Open() end
+		if spec.id == "quickoptions" then ns.BeaconMenu() end
 		if spec.id == "spellbook" and ns.Book then ns.Book.Open() end
 	end)
 
@@ -812,8 +917,11 @@ local function layoutRail()
 	local g, dp = ns.Grid(), ns.Dp
 	local place = ns.Place("menu")
 	local side = dp(MENU_DP) * (place.scale or 1)
-	local _, cogTop = ns.Link.Rect(place, side, side)
-	local top, bottom = g.T + dp(RAIL.top), cogTop - dp(RAIL.bottom)
+	local _, cogTop = api.placeRect(place, side, side)
+	local top, low = g.T + dp(RAIL.top), g.h - g.B
+	local bottom, under = math.min(low, cogTop - dp(RAIL.bottom)), math.max(top, cogTop + side + dp(RAIL.bottom))
+	-- With the cog in the upper half there is more room under it.
+	if low - under > bottom - top then top, bottom = under, low end
 	local d, step, width = dp(RAIL.size), dp(RAIL.size + RAIL.gap), dp(RAIL.size + RAIL.labelGap + RAIL.label)
 	scroll:SetSize(width, bottom - top)
 	scroll:ClearAllPoints()
@@ -824,7 +932,7 @@ local function layoutRail()
 	strip:SetPoint("TOPLEFT", scroll, "TOPRIGHT", dp(2), 0)
 	for i, button in ipairs(list) do
 		button:SetSize(d, d)
-		Slot.Size(button, d)
+		Slot.Size(button, d, button.iconInset)
 		button:ClearAllPoints()
 		button:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, -(i - 1) * step)
 		button.text:ClearAllPoints()
@@ -865,7 +973,7 @@ api.rail, api.railParent, api.railEntries, api.railOutside, api.railScrim = rail
 api.railScroll, api.railChild, api.railStrip = scroll, child, strip
 
 local function openRail()
-	if InCombatLockdown() or ns.railOpen then return end
+	if InCombatLockdown() or ns.railOpen or editing then return end
 
 	layoutRail()
 	mirror(true)
@@ -970,16 +1078,6 @@ end
 
 local function round(v) return math.floor(v * 10 + 0.5) / 10 end
 
--- Top-left (UIParent units) of a w x h rect at a screen place (ns.Element's x, y toward the centre).
-local function screenRect(place, w, h)
-	local W, H = ns.Screen()
-	local point, x, y = place.point or "CENTER", ns.Dp(place.x or 0), ns.Dp(place.y or 0)
-	local l = point:find("LEFT") and x or point:find("RIGHT") and W - x - w or W / 2 + x - w / 2
-	local t = point:find("TOP") and y or point:find("BOTTOM") and H - y - h or H / 2 - y - h / 2
-
-	return l, t
-end
-
 -- Width and height at the place's scale. Keys are square; the stick zone sends its own height.
 local function keySize(key, place)
 	local s = place.scale or 1
@@ -1034,6 +1132,7 @@ local function applyKey(key, place)
 	if key.face then
 		local d = size * (KEY_FILL[key.key] or 1)
 		key.face:SetSize(d, d)
+		Slot.Shape(key.face, place.square)
 		Slot.Size(key.face, d, KEY_ICONS[key.key].inset)
 	end
 	key.frame:SetShown(place.visible ~= false)
@@ -1064,7 +1163,7 @@ for _, entry in ipairs(type(appKeys) == "table" and appKeys or {}) do
 		key.linked = default.link ~= nil
 		if key.linked then linkAdd("key:" .. entry.key) end
 		key.def = ns.Element({
-			id = "key:" .. entry.key, name = name, frame = holder, default = default, link = default.link,
+			id = "key:" .. entry.key, name = name, frame = holder, icon = key.face, shape = key.face ~= nil, default = default, link = default.link,
 			minScale = tonumber(entry.minScale) or 0.7, maxScale = tonumber(entry.maxScale) or 1.2,
 			option = entry.key == "STICK" and { key = "stickLock", label = "Lock stick" } or nil,
 			apply = function(place) applyKey(key, place) end, onSave = function(place) api.saveKey(entry.key, api.keyScreen(key, place)) end,
@@ -1132,6 +1231,11 @@ local function syncKeyPlaces()
 		local saved = pending and pending[key.key]
 		local place = type(saved) == "table" and keyPlace(saved) or nil
 		if key.linked then place = api.keyLinked(key, place or key.app) end
+		-- The shape is this character's, not the app's.
+		if (char.layout[key.def.id] or {}).square then
+			place = place or keyPlace(key.app)
+			place.square = true
+		end
 		char.layout[key.def.id] = place
 	end
 	keysSynced = true
@@ -1239,6 +1343,7 @@ local function applyStance(place)
 		local form = forms[i]
 		button.formIndex = form and form.index
 		button:SetAttribute("spell", form and form.spell)
+		Slot.Shape(button, place.square)
 		sizeSlot(button, d)
 		button:ClearAllPoints()
 		local offset = (n - i) * (d + gap)
@@ -1253,7 +1358,7 @@ end
 
 linkAdd("stance")
 ns.Element({
-	id = "stance", name = "Stances", frame = stanceRoot, minScale = 0.6, maxScale = 1.4, link = "wheel", linkPoint = "BOTTOMRIGHT",
+	id = "stance", name = "Stances", frame = stanceRoot, shape = true, minScale = 0.6, maxScale = 1.4, link = "wheel", linkPoint = "BOTTOMRIGHT",
 	default = api.stanceDefault(), apply = applyStance, option = { place = "vertical", label = "Vertical layout" },
 })
 
@@ -1344,7 +1449,7 @@ local function refreshAll()
 	ns.Fire("FWT_LAYOUT", "pet")
 end
 
-ns.Listen("FWT_SETTING", function(key) if key == "quickButtons" or key == "petCluster" then refreshAll() end end)
+ns.Listen("FWT_SETTING", function(key) if key == "wheel" or key == "quickButtons" or key == "petCluster" then refreshAll() end end)
 ns.Listen("FWT_ENABLED", refreshAll)
 ns.Listen("FWT_EDIT", function(on)
 	editing = not not on

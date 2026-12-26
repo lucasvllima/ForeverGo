@@ -43,6 +43,7 @@ M.CreateFontString, M.CreateMaskTexture = M.CreateTexture, M.CreateTexture
 function M.SetPoint(f, ...) f.point = { ... } end
 function M.SetAllPoints(f, on) f.covers = on end
 function M.GetHeight() return 10 end
+function M.GetFrameLevel() return 1 end
 M.GetWidth, M.GetVerticalScroll, M.GetEffectiveScale = M.GetHeight, function() return 0 end, function() return 1 end
 function M.GetAtlas(f) return f.atlas end
 function M.SetAtlas(f, v) f.atlas = v end
@@ -130,6 +131,7 @@ InCombatLockdown = function() return combat end
 GetTime = function() return 0 end
 RegisterStateDriver, RegisterAttributeDriver, hooksecurefunc, ClearCursor = function() end, function() end, function() end, function() end
 GetCursorInfo, GetPetActionInfo, GetActionInfo = function() end, function() end, function() end
+GetPetActionCooldown, SetPortraitTexture = function() end, function() end
 GetCursorPosition = function() return 0, 0 end
 -- No glyph or vignette atlas: the plain icon files.
 C_Texture = { GetAtlasInfo = function() end }
@@ -297,7 +299,7 @@ do
 	for _, b in pairs(ns.Buttons.railEntries) do rows[#rows + 1] = b end
 	table.sort(rows, function(a, b) return a.point[5] > b.point[5] end)
 	for i, b in ipairs(rows) do names[i] = b.name end
-	eq(table.concat(names, ", "), "Game Menu, ForeverGo, Character, Spellbook, Professions, Talents, World Map, Quest Log, Social, Group Finder, Collections")
+	eq(table.concat(names, ", "), "Game Menu, ForeverGo, Quick Options, Character, Spellbook, Professions, Talents, World Map, Quest Log, Social, Group Finder, Collections")
 end
 
 print("gamemenu_spec ok")

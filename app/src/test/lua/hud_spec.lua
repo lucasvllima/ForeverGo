@@ -39,8 +39,9 @@ local ns = {
 	Session = function() return true end,
 	app = {},
 	db = { hud = {} },
+	WHEEL_REACH_DP = 231.1,
 	char = { layout = {} },
-	flags = { hud = true, hudUnitFrames = true, hudMinimap = true, hudTracker = true, hudBuffs = true, hudChat = true, hudMicroMenu = true, touch = true },
+	flags = { hud = true, hudUnitFrames = true, hudMinimap = true, hudTracker = true, hudBuffs = true, hudChat = true, hudMicroMenu = true, touch = true, wheel = true },
 	Screen = function() return 1734, 768 end,
 	Rect = function(name)
 		local r = ({ wheel = { 0.731, 0.417, 1, 1 }, gear = { 0.005, 0.01, 0.04, 0.1 }, mic = { 0.014, 0.167, 0.06, 0.266 } })[name]
@@ -51,6 +52,7 @@ local ns = {
 }
 function ns.On(key) return not not ns.flags[key] end
 function ns.Dp(v) local _, h = ns.Screen() return v * h / 384 end
+function ns.WheelLeft() return ns.Screen() - ns.Dp(246) end
 function ns.Cutout() return ns.Dp(37) end
 function ns.Grid()
 	local w, h = ns.Screen()
@@ -431,35 +433,10 @@ CreateFrame = function()
 	local f = { shown = true }
 	function f:Hide() self.shown = false end
 	function f:Show() self.shown = true end
-	for _, m in ipairs({ "ClearAllPoints", "SetPoint", "SetSize", "EnableMouse", "SetFrameStrata", "SetFrameLevel" }) do f[m] = function() end end
+	for _, m in ipairs({ "ClearAllPoints", "SetPoint", "SetAllPoints", "SetSize", "EnableMouse", "SetFrameStrata", "SetFrameLevel" }) do f[m] = function() end end
 	function f:SetScript(which, fn) if which == "OnUpdate" then menuTick = fn end end
 	return f
 end
-local uiparent = {}
-MainActionBar = { parent = uiparent, events = 4, shown = true }
-function MainActionBar:UnregisterEvent() self.events = self.events - 1 end
-function MainActionBar:RegisterEvent() self.events = self.events + 1 end
-function MainActionBar:Hide() self.shown = false end
-function MainActionBar:Show() self.shown = true end
-function MainActionBar:GetParent() return self.parent end
-function MainActionBar:SetParent(p) assert(not combat, "SetParent in lockdown") self.parent = p end
-MultiBarRight = { parent = uiparent, GetParent = function(self) return self.parent end, SetParent = function(self, p) self.parent = p end }
-PetActionBar = { parent = uiparent, GetParent = function(self) return self.parent end, SetParent = function(self, p) self.parent = p end }
-ns.flags.hudHideBars = true
-waiting = {}
-fire("FWT_SETTING", "hudHideBars")
-assert(MainActionBar.parent ~= uiparent and not MainActionBar.parent.shown and not MainActionBar.shown and MainActionBar.events == 0, "bar 1 hidden, reparented, events off")
-assert(MultiBarRight.parent == MainActionBar.parent, "bars 2-8 parked too, so the Spellbook shows no empty grids")
-assert(PetActionBar.parent == MainActionBar.parent, "pet bar parked, not hidden through the layout")
-ns.flags.hudHideBars = false
-combat = true
-fire("FWT_SETTING", "hudHideBars")
-assert(MainActionBar.parent ~= uiparent, "no reparent in combat")
-combat = false
-for _, fn in pairs(waiting) do fn() end
-assert(MainActionBar.parent == uiparent and MainActionBar.shown and MainActionBar.events == 4, "bar 1 back")
-assert(MultiBarRight.parent == uiparent and PetActionBar.parent == uiparent, "bars back")
-
 -- The Blizzard micro menu and bags bar stay parked on a hidden frame while the HUD is on, open menu or not.
 -- HUD off restores parent, points and scale.
 local function widget(parent, scale, point)
@@ -914,7 +891,7 @@ tick()
 assert(Q[1] == 2 and timers[1].delay == 0, "after 4 s the next one")
 tip.rect = { 1100, 300, 300, 200 }
 tick()
-local wl = ns.Rect("wheel")
+local wl = ns.WheelLeft()
 assert(tip.point and tip.point[1] == "TOPRIGHT" and math.abs(tip.point[4] - (wl - ns.Grid().gap)) < 1e-6 and tip.point[5] == -268, "over the wheel: moved left of it")
 tip.onUp()
 assert(#Q == 0 and not tip.shown, "a tap clears the queue")
@@ -932,6 +909,34 @@ C_CVar = nil
 fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = 1 } }, removedAuraInstanceIDs = { 1 } })
 assert(#Q == 0, "removed in the same update")
 for _, t in ipairs(timers) do t.cancelled = true end
+
+-- Only a frame of ours is shown and hidden, by a state driver, and a snippet moves the bars there once (actionbars_spec runs both).
+UIParent.GetFrameLevel = function() return 0 end
+CreateFrame = function() return { SetAllPoints = function() end, SetFrameLevel = function() end } end
+local frameRefs, barDriver = {}, {}
+ns.Secure = { SetFrameRef = function(_, key, f) frameRefs[key] = f end, Execute = function() assert(not combat) frameRefs.bar.parent = frameRefs.holder end }
+RegisterStateDriver = function(f, state, value) assert(not combat and state == "visibility") barDriver[f] = value end
+local function stockBar() return setmetatable({ parent = UIParent, GetParent = function(self) return self.parent end }, { __index = function(_, k) error("called from our code: " .. k) end }) end
+MainActionBar, MultiBarRight, PetActionBar = stockBar(), stockBar(), stockBar()
+ns.flags.hudHideBars = true
+waiting = {}
+fire("FWT_SETTING", "hudHideBars")
+local bars, own = MainActionBar.parent, PetActionBar.parent
+assert(bars ~= UIParent and MultiBarRight.parent == bars and barDriver[bars] == "hide", "the bars hidden in one frame, so the Spellbook shows no empty grids")
+assert(own ~= UIParent and own ~= bars and barDriver[own] == "hide", "the pet bar in its own")
+ns.flags.wheel = false
+fire("FWT_SETTING", "wheel")
+assert(barDriver[bars] == "show" and barDriver[own] == "hide", "Action bars off: the game's bars, without the pet bar")
+ns.flags.wheel = true
+fire("FWT_SETTING", "wheel")
+ns.flags.hudHideBars = false
+combat = true
+fire("FWT_SETTING", "hudHideBars")
+assert(barDriver[bars] == "hide", "not in combat")
+combat = false
+for _, fn in pairs(waiting) do fn() end
+assert(barDriver[bars] == "show" and barDriver[own] == "show" and MainActionBar.parent == bars, "bars back")
+
 print("hud_spec v2 ok")
 
 -- Held tooltips: every shown GameTooltip sits bottom-centre on the screen's centre line, just above the chat, at the chat's
@@ -1062,26 +1067,14 @@ assert(vb.parent == UIParent, "HUD on: out again")
 C_Timer = nil
 assert(#guard.violations == 0, "no guarded write")
 
--- Chat stops short of the Jump button wherever our Edit Mode moved it.
+-- The chat has one place: neither Jump nor the wheel moves or narrows it.
 ns.Screen = function() return 1664, 768 end
-local baseRect, jump = ns.Rect, nil
-ns.Rect = function(name) if name == "key:JUMP" and jump then return unpack(jump) end return baseRect(name) end
-local base = ns.HudRects().chat
+local baseRect, base = ns.Rect, ns.HudRects().chat
 ForeverywhereTouchKeyJUMP = { shown = true, IsShown = function(self) return self.shown end }
-jump = { 900, 700, 984, 764 }
+ns.Rect = function(name) if name == "key:JUMP" or name == "wheel" then return 900, 700, 984, 764 end return baseRect(name) end
+fire("FWT_LAYOUT", "key:JUMP")
 local cr = ns.HudRects().chat
-near(cr.r, 900 - ns.Dp(6), "chat ends 6 dp left of the Jump button")
-near(cr.l, base.l, "left edge unchanged")
-jump = { 1400, 700, 1484, 764 }
-near(ns.HudRects().chat.r, base.r, "Jump right of the wheel limit: the wheel limit holds")
-jump = { 900, 100, 984, 160 }
-near(ns.HudRects().chat.r, base.r, "Jump above the chat row: no cap")
-jump = { 900, 700, 984, 764 }
-ForeverywhereTouchKeyJUMP.shown = false
-near(ns.HudRects().chat.r, base.r, "Jump hidden: no cap")
-ForeverywhereTouchKeyJUMP.shown = true
-jump = { 200, 700, 284, 764 }
-assert(ns.HudRects().chat.w >= ns.Dp(80), "never narrower than 80 dp")
+assert(cr.l == base.l and cr.r == base.r and cr.t == base.t and cr.b == base.b, "the chat stays")
 ns.Rect, ForeverywhereTouchKeyJUMP = baseRect, nil
 
 -- A hold on a buff is a right click from the app (GestureReducer): a shield of ours takes it, and shows the tooltip instead.

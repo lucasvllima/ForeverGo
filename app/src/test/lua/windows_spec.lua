@@ -117,6 +117,7 @@ local ns = {
 	Buttons = { latchEdges = function() if keys then return keys[1], keys[2] end end },
 	BagsShown = function() return shownBags end,
 	app = {},
+	WHEEL_REACH_DP = 231.1,
 	Print = print,
 	Get = function(k) return settings[k] end,
 	On = function(k) return not not settings[k] end,
@@ -156,7 +157,7 @@ local function mapSheet(w, h, union, talent)
 	union = union or w
 	local W, H = ns.Screen()
 	local left = ns.Cutout() + ns.Dp(10)
-	local space = W - ns.Dp(16) - left
+	local space = W - ns.Dp(talent and 231.1 + 8 or 16) - left
 	local s = math.min(H * 0.9 / h, space / union)
 
 	return s, talent and left or left + math.max(0, (space - union * s) / 2), H * 0.05
@@ -298,11 +299,11 @@ end
 -- the minimap's left edge caps the talent window's right edge; the map keeps the wide margin
 do
 	local own, W = _G.ClassTalentFrame, ns.Screen()
-	_G.MinimapCluster = { GetLeft = function() return W * 0.85 end }
+	_G.MinimapCluster = { GetLeft = function() return W * 0.6 end }
 	own.w = 2400
 	blizzShow(own)
-	assert(math.abs(panelRight - (W * 0.85 - ns.Dp(8))) < 1e-6 and panelRight < W - ns.Dp(16), "talent right edge capped at the minimap, below the map margin " .. panelRight)
-	assert(panelRight <= W * 0.85 - ns.Dp(8) + 1e-6, "talent right edge stays left of the minimap " .. panelRight)
+	assert(math.abs(panelRight - (W * 0.6 - ns.Dp(8))) < 1e-6 and panelRight < W - ns.Dp(16), "talent right edge capped at the minimap, below the map margin " .. panelRight)
+	assert(panelRight <= W * 0.6 - ns.Dp(8) + 1e-6, "talent right edge stays left of the minimap " .. panelRight)
 	assert(math.abs(own.point[4] * own.scale - (ns.Cutout() + ns.Dp(10))) < 1e-6, "talents stay left aligned")
 	blizzHide(own)
 	_G.MinimapCluster = nil

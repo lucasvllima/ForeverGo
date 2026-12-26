@@ -653,7 +653,7 @@
     <string name="fw_touch_stick_lock">Blochează stickul: rămâne pe loc, o atingere oriunde în zona lui îl controlează</string>
     <string name="fw_touch_stick_size">Dimensiunea joystickului de mișcare</string>
     <string name="fw_touch_two_finger_turn">Două degete: trage lateral pentru a roti, în sus sau în jos pentru a derula</string>
-    <string name="fw_touch_wheel">Roata de vrăji</string>
+    <string name="fw_touch_wheel">Bare de acțiune</string>
     <string name="fw_try_again">Încearcă din nou</string>
     <string name="fw_try_anyway">Încearcă oricum</string>
     <string name="fw_unknown_error">eroare necunoscută</string>
@@ -710,7 +710,7 @@
     <string name="fw_tour_keyboard_title">Tastatură</string>
     <string name="fw_tour_keyboard_body">Atinge cu trei degete ca să deschizi tastatura pentru chat.</string>
     <string name="fw_tour_menu_title">Meniu rapid</string>
-    <string name="fw_tour_menu_body">Atinge cu patru degete pentru Meniul rapid: tastatură, roata de vrăji, limită FPS și altele.</string>
+    <string name="fw_tour_menu_body">Atinge cu patru degete pentru Meniul rapid: tastatură, bare de acțiune, limită FPS și altele.</string>
     <string name="fw_tour_change_title">Schimbă orice</string>
     <string name="fw_tour_change_body">Din Setări › Comenzi › Gesturi pornești sau oprești gesturile.</string>
     <string name="fw_tour_more_title">Mai ai nevoie?</string>

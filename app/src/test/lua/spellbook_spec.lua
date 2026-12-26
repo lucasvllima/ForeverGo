@@ -201,7 +201,7 @@ local ns = {
 	app = {}, char = {},
 	Place = function() return { point = "CENTER", x = 0, y = 0 } end,
 	Dp = function(v) return v * DP end, Unit = function(v) return v / DP end, Print = noop,
-	Get = function(key) if key == "lockButtons" then return lockButtons end end,
+	Get = function(key) if key == "lockButtons" then return lockButtons end return key == "wheel" end,
 	CrestPortrait = function(owner) local crest = owner:CreateTexture() crest.isCrest = true return crest end,
 	CrestTop = function(top, scale) return top + 4 * DP + 16 * scale end,
 	Screen = function() return SCREEN_W, SCREEN_H end,
@@ -281,7 +281,7 @@ local n = 0
 for code, t in pairs(Book.STRINGS) do
 	n = n + 1
 	for _, k in ipairs(keys) do assert(type(t[k]) == "string" and t[k] ~= "", code .. " misses " .. k) end
-	assert(t.rankTip:find("%d", 1, true) and t.choose:find("%s", 1, true) and t.onWheel:find("%s", 1, true), code .. " keeps its placeholders")
+	assert(t.rankTip:find("%d", 1, true) and t.choose:find("%s", 1, true) and t.onWheel:find("%s", 1, true) and t.onGrid:find("%s", 1, true), code .. " keeps its placeholders")
 end
 eq(n, 10, "enUS, deDE, frFR, esES, itIT, ptBR, ruRU, koKR, zhCN, zhTW")
 eq(Book.Strings("enGB"), Book.STRINGS.enUS) eq(Book.Strings("esMX"), Book.STRINGS.esES) eq(Book.Strings("xxXX"), Book.STRINGS.enUS)

@@ -31,7 +31,8 @@ import app.gamenative.wow.ui.theme.Fw
 import kotlin.math.hypot
 
 /**
- * The box with the traffic light over every screen of a Dev build, from [DevStatus]. A plain view on each activity's
+ * The box with the traffic light over every screen of a Dev build while a script tests, from [DevStatus]; otherwise it is gone and takes no
+ * touches. A plain view on each activity's
  * window, so the game screen needs no change. The text and the step before it wrap onto as many lines as they need, so
  * the box grows with them. Between two statuses it draws once a minute, for the age. The square on its right is [DevTest]'s play/pause. It floats: no screen makes
  * room for it, a finger drags it out of the way, and it stays there while the app runs. A touch beside the text and the square goes through to the screen below.
@@ -84,15 +85,18 @@ internal class DevStatusBox(context: Context) : View(context) {
     fun refresh() {
         removeCallbacks(tick)
         test = DevTest.load(context)
-        status = test.shown(DevStatus.load(context))
-        visibility = if (status == null) GONE else VISIBLE
         val now = System.currentTimeMillis()
-        contentDescription = status?.let { if (isStale(it, now)) STALE else "${it.light.name.lowercase()}: ${it.text}" }
+        val script = DevStatus.load(context, now)
+        status = test.shown(script, now)
+        visibility = if (status == null) GONE else VISIBLE
+        contentDescription = status?.let { "${it.light.name.lowercase()}: ${it.text}" }
         val action = if (test.isRunning) "Pause tests" else "Play tests"
         ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, action) { _, _ -> performClick() }
         requestLayout()
         invalidate()
-        status?.takeUnless { isStale(it, now) }?.let { postDelayed(tick, 60_000 - (now - it.atMs).coerceAtLeast(0) % 60_000) }
+        val minute = status?.let { 60_000 - (now - it.atMs).coerceAtLeast(0) % 60_000 } ?: return
+        val end = script?.takeUnless { it.hasEnded(now) }?.let { it.endsAtMs - now } ?: minute
+        postDelayed(tick, minOf(minute, end))
     }
 
     override fun onAttachedToWindow() {
@@ -130,9 +134,6 @@ internal class DevStatusBox(context: Context) : View(context) {
         removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
-
-    /** The owner's pause or a wait for their go is never stale. */
-    private fun isStale(status: DevStatus, nowMs: Long) = test.isRunning && status.isStale(nowMs)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val inButton = event.x >= width - BUTTON * dp && event.y <= BUTTON * dp
@@ -176,16 +177,15 @@ internal class DevStatusBox(context: Context) : View(context) {
     /** Wraps the text between the lights and the labels, the step before it under them; returns the box's height. */
     private fun lay(status: DevStatus, width: Float, now: Long): Float {
         val (light, text, _, step, steps) = status
-        val stale = isStale(status, now)
-        val bar = steps > 0 && !stale
+        val bar = steps > 0
         words.textSize = 12 * sp
         labels = listOfNotNull(
-            if (stale) null else status.minutes(now).let { if (it == 0L) "now" else "$it min" } to Fw.Ash,
+            status.minutes(now).let { if (it == 0L) "now" else "$it min" } to Fw.Ash,
             if (bar) "$step/$steps" to Fw.Bone else null,
         )
         val end = width - 10 * dp - labels.sumOf { (label) -> (words.measureText(label) + 8 * dp).toDouble() }.toFloat()
-        val main = wrap(if (stale) STALE else text, end - START * dp, if (stale) Fw.Ash else Fw.Bone)
-        val before = status.before?.takeUnless { stale || light == Light.GREEN }
+        val main = wrap(text, end - START * dp, Fw.Bone)
+        val before = status.before?.takeUnless { light == Light.GREEN }
             ?.let { wrap("✓ $it", width - (START + 10) * dp, Fw.Muted) }
         textLayout = main
         beforeLayout = before
@@ -203,10 +203,9 @@ internal class DevStatusBox(context: Context) : View(context) {
         val status = status ?: return
         val main = textLayout ?: return
         val (light, _, _, step, steps) = status
-        val stale = isStale(status, System.currentTimeMillis())
         val width = width - (GAP + BUTTON) * dp
         button(canvas, width + GAP * dp)
-        val bar = steps > 0 && !stale
+        val bar = steps > 0
         val height = rows + if (bar) BAR * dp else 0f
 
         fill.color = Fw.Ground.copy(alpha = 0.8f).toArgb()
@@ -215,7 +214,7 @@ internal class DevStatusBox(context: Context) : View(context) {
         canvas.drawRoundRect(dp / 2, dp / 2, width - dp / 2, height - dp / 2, 8 * dp, 8 * dp, edge)
 
         Light.entries.forEachIndexed { at, each ->
-            fill.color = (if (each == light && !stale) each.colour else each.colour.copy(alpha = 0.22f)).toArgb()
+            fill.color = (if (each == light) each.colour else each.colour.copy(alpha = 0.22f)).toArgb()
             canvas.drawCircle((14 + at * 13) * dp, ROW / 2 * dp, 4.5f * dp, fill)
         }
 
@@ -281,7 +280,6 @@ internal class DevStatusBox(context: Context) : View(context) {
         private const val ROW = 24f
         private const val BAR = 5f
         private const val START = 52
-        private const val STALE = "No update for ${DevStatus.STALE_MINUTES} min"
 
         private val shown = mutableListOf<DevStatusBox>()
 
@@ -293,7 +291,8 @@ internal class DevStatusBox(context: Context) : View(context) {
 
         fun install(app: Application) = app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                if (shown.any { it.context === activity }) return
+                // The tick stands still while the phone sleeps, so a box that ended meanwhile goes now.
+                shown.find { it.context === activity }?.let { return it.refresh() }
                 val box = DevStatusBox(activity).also(shown::add)
                 (activity.window.decorView as ViewGroup).addView(
                     box,

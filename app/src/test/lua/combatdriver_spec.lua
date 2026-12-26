@@ -99,4 +99,49 @@ ns.SetEditing(false)
 assert(main.attrs.type == "macro" and slot.attrs.type == "action", "exit restores")
 assert(custom.attrs.type == "macro" and custom.attrs["fwt-type"] == nil, "a newer type is kept")
 
+-- The button grid's own buttons, on the real files: silent while editing, and the drivers alone bring them back when a fight starts.
+local world = dofile("app/src/test/lua/grid_world.lua")
+local sets, list = {}, {}
+for _, s in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 21, 22 }) do sets[s] = {} for i = 1, 12 do sets[s][i] = { kind = "spell", id = s * 100 + i, name = "Spell" } end end
+local char = { mode = "grid", quickSeed = 1, quick = { n = 0, slotless = 1 }, wheelSets = { v = 1, migrated = 1 }, grid = { v = 3, pages = 2, sets = sets, targetOnly = { s3 = true, s15 = true, q1 = true, enemy = true, main = true } } }
+local fg = world.boot({ char = char, forms = 3 })
+world.addQuick({ kind = "spell", id = 5, name = "Spell" })
+fg.Grid.Data().targetOnly.q1 = true
+fg.Grid.Changed() fg.Grid.Apply()
+for _, b in ipairs(fg.Grid.Bar.buttons) do list[#list + 1] = b end
+for _, b in pairs(fg.Wheel.targets) do list[#list + 1] = b end
+for _, name in ipairs({ "Quick1", "Stance1", "Stance2", "Stance3", "Bags" }) do list[#list + 1] = world.named["ForeverywhereTouch" .. name] end
+list[#list + 1] = fg.Wheel.main
+assert(#list == 36 + 3 + 5 + 1)
+local types = {}
+for _, b in ipairs(list) do types[b] = assert(b.attrs.type, b.name) end
+local TARGETED = { fg.Grid.Bar.buttons[3], fg.Grid.Bar.buttons[15], world.named.ForeverywhereTouchQuick1, fg.Wheel.targets.enemy, fg.Wheel.main }
+local function targeted(want) for _, b in ipairs(TARGETED) do assert(b:IsVisible() == want, b.name .. (want and " shows with" or " hides without") .. " a target") end end
+targeted(false)
+fg.SetEditing(true)
+for _, b in ipairs(list) do assert(b.attrs.type == nil, b.name .. " silent while editing") end
+world.fight(true)
+for _, b in ipairs(list) do assert(b.attrs.type == types[b], b.name .. " works again in the fight") end
+
+-- In a fight: targets come and go, pages and stances change, and every event the addon knows arrives. Nothing protected is touched
+-- (the fake client raises on it), and "Target only" follows the target.
+world.setTarget(true) targeted(true)
+world.setTarget(false) targeted(false)
+world.click(fg.Grid.Bar.pager)
+world.setBonus(2)
+local file = assert(io.popen("cat app/src/main/assets/wow/addons/ForeverGo_Touch/{Grid,GridButtons,Wheel,Buttons,Slotless,Context}.lua"))
+local events = {}
+for name in file:read("*a"):gmatch('"([A-Z][A-Z]+_[A-Z_]+)"') do events[name] = true end
+file:close()
+events.ADDON_LOADED, events.FWT_READY, events.FWT_LIFT, events.FWT_GRID, events.PLAYER_REGEN_ENABLED, events.PLAYER_REGEN_DISABLED = nil
+local fired = 0
+for name in pairs(events) do fg.Fire(name, "target", 1) fired = fired + 1 end
+world.check()
+assert(fired > 40, "events")
+assert(not fg.AddQuick({ kind = "spell", id = 6 }) and not fg.RemoveQuick(1) and not fg.Grid.SetMode("wheel"), "no edits in a fight")
+world.setBonus(0)
+world.setTarget(true) targeted(true)
+world.fight(false)
+targeted(true)
+
 io.write("combatdriver_spec ok\n")

@@ -35,10 +35,12 @@ import timber.log.Timber
  * report, with every picture, and answers with `report`, its path for `adb pull`. Only the newest one is kept.
  *
  * `--method status --arg 'red|Comparing ZeroFG|3/8'` shows the owner what is going on ([DevStatusBox]): red, yellow or green,
- * a text without `|`, and how far it is if that is known. `--arg off` hides it.
+ * a text without `|`, and how far it is if that is known. The box is there only during a test: repeat red and yellow at least every
+ * 5 minutes, after 10 without one it goes. Green ends the test and a pause left from it, and is off after 10 seconds. `--arg off` hides it.
  *
  * `--method test_state` answers `running`, `paused` or `ready` ([DevTest], the box's play/pause), also as the bundle's own
- * `test_state`. `--arg ready` asks the owner for a go, `--arg running` starts without one. Every answer carries it.
+ * `test_state`. `--arg ready` asks the owner for a go and shows the box without a status too, `--arg running` starts without one. A
+ * pause stays while the box is gone. Every answer carries the state.
  */
 class DevControlProvider : ContentProvider() {
     override fun onCreate(): Boolean {
@@ -123,7 +125,7 @@ class DevControlProvider : ContentProvider() {
         } catch (e: IllegalArgumentException) {
             refuse(e.message.orEmpty())
         }
-        DevStatus.save(context, status)
+        DevTest.report(context, status)
         onMain(DevStatusBox::refreshAll)
     }
 

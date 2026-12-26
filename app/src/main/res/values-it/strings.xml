@@ -654,7 +654,7 @@
     <string name="fw_touch_stick_lock">Blocca lo stick: resta fermo, un tocco in qualsiasi punto della sua area lo guida</string>
     <string name="fw_touch_stick_size">Dimensione dello stick di movimento</string>
     <string name="fw_touch_two_finger_turn">Due dita: trascina di lato per ruotare, su o giù per scorrere</string>
-    <string name="fw_touch_wheel">Ruota degli incantesimi</string>
+    <string name="fw_touch_wheel">Barre delle azioni</string>
     <string name="fw_try_again">Riprova</string>
     <string name="fw_try_anyway">Prova comunque</string>
     <string name="fw_unknown_error">errore sconosciuto</string>
@@ -711,7 +711,7 @@
     <string name="fw_tour_keyboard_title">Tastiera</string>
     <string name="fw_tour_keyboard_body">Tocca con tre dita per aprire la tastiera della chat.</string>
     <string name="fw_tour_menu_title">Menu rapido</string>
-    <string name="fw_tour_menu_body">Tocca con quattro dita per il Menu rapido: tastiera, ruota degli incantesimi, limite FPS e altro.</string>
+    <string name="fw_tour_menu_body">Tocca con quattro dita per il Menu rapido: tastiera, barre delle azioni, limite FPS e altro.</string>
     <string name="fw_tour_change_title">Cambia quello che vuoi</string>
     <string name="fw_tour_change_body">Attiva o disattiva i gesti in Impostazioni › Comandi › Gesti.</string>
     <string name="fw_tour_more_title">Ti serve altro?</string>

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -98,6 +99,15 @@ object WowTouchLayer {
                 TouchSession.detach()
             }
         })
+    }
+
+    /** Quick Options in the hub. Fingers still down are cancelled first: unlike a four-finger tap, one may hold a control or the camera. */
+    fun quickOptions() {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        root?.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        TouchSession.onQuickMenu?.invoke()
     }
 
     private fun viewFor(context: Context, p: Placed, sink: TouchSink, typeText: (String) -> Unit): View? = when (p.id) {

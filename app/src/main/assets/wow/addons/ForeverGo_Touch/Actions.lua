@@ -294,13 +294,14 @@ end
 -- badge key -> "page·slot" for everything on the wheel (the first place wins), from its stored sets: page 1 the main bar or
 -- stance set on show.
 function api.WheelMap()
-	local map, wheel = {}, ns.Wheel
+	local map, wheel = {}, ns.SpellBar and ns.SpellBar() or ns.Wheel
 	if not (wheel and wheel.PageSet) then return map end
 
-	for page = 1, api.Pages() do
+	local shown = wheel.SlotShown or api.SlotShown
+	for page = 1, (wheel.Pages or api.Pages)() do
 		local set = wheel.PageSet(page)
-		for i = 1, SLOTS do
-			local key = api.SlotShown(i) and ns.Slotless.Key(wheel.Entry(set, i))
+		for i = 1, wheel.SlotShown and #wheel.buttons or SLOTS do
+			local key = shown(i) and ns.Slotless.Key(wheel.Entry(set, i))
 			if key and not map[key] then map[key] = page .. "·" .. i end
 		end
 	end
@@ -313,6 +314,8 @@ function api.Placed(map)
 	local set, buttons = {}, ns.Buttons
 	for key in pairs(map or api.WheelMap()) do set[key] = true end
 	local n = buttons and ns.char and ns.char.quick and ns.char.quick.n or 0
+	-- The grid's quick buttons keep their numbers, so there can be gaps.
+	if ns.GridSpot and ns.GridSpot("wheel") then n = buttons.MAX_QUICK end
 	for i = 1, n do
 		local key = ns.Slotless.Key(buttons.QuickEntry(i))
 		if key then set[key] = true end

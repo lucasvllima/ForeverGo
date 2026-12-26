@@ -603,7 +603,7 @@
     <string name="fw_touch_stick_lock">Lås pinden: den bliver på sin plads, et tryk hvor som helst i feltet styrer den</string>
     <string name="fw_touch_stick_size">Størrelse på bevægelsesstick</string>
     <string name="fw_touch_two_finger_turn">To fingre: træk til siden for at dreje, op eller ned for at rulle</string>
-    <string name="fw_touch_wheel">Magihjul</string>
+    <string name="fw_touch_wheel">Handlinger</string>
     <string name="fw_try_again">Prøv igen</string>
     <string name="fw_try_anyway">Prøv alligevel</string>
     <string name="fw_unknown_error">ukendt fejl</string>
@@ -660,7 +660,7 @@
     <string name="fw_tour_keyboard_title">Tastatur</string>
     <string name="fw_tour_keyboard_body">Tryk med tre fingre for at åbne tastaturet til chat.</string>
     <string name="fw_tour_menu_title">Hurtig menu</string>
-    <string name="fw_tour_menu_body">Tryk med fire fingre for Hurtig menu: tastatur, magihjul, FPS-grænse og mere.</string>
+    <string name="fw_tour_menu_body">Tryk med fire fingre for Hurtig menu: tastatur, handlingsbjælker, FPS-grænse og mere.</string>
     <string name="fw_tour_change_title">Skift hvad som helst</string>
     <string name="fw_tour_change_body">Slå bevægelser til eller fra under Indstillinger › Styring › Bevægelser.</string>
     <string name="fw_tour_more_title">Brug for mere?</string>

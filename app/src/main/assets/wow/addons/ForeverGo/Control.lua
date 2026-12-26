@@ -15,7 +15,7 @@ local COMMANDS = {
 	SESSION_PAD = function() ns.SetSession(false, "pad") end,
 	SESSION_DESKTOP = function() ns.SetSession(false, "desktop") end,
 	RESYNC = function() ns.Fire("FWT_ENABLED", ns.Session()) end,
-	-- Quick menu Spellwheel switch; Settings.lua only carries it from the next launch.
+	-- Quick menu Action bars switch; Settings.lua only carries it from the next launch.
 	WHEEL_ON = function() ns.Set("wheel", true) end,
 	WHEEL_OFF = function() ns.Set("wheel", false) end,
 	-- Quick menu "Open ForeverGo settings"; the hub refuses in combat. In controller mode it is the voice button's Edit Mode.

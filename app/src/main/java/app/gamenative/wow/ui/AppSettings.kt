@@ -71,11 +71,14 @@ internal fun AppPane(launcher: LauncherController, onShowTour: () -> Unit, onOpe
     )
 }
 
+/** For the screens: the owner tells dev builds apart by their number. Reports and the updater use the full name. */
+internal val shownVersion = if (BuildConfig.DEV) "Dev ${BuildConfig.VERSION_CODE}" else BuildConfig.VERSION_NAME
+
 /** The app's version and everything about its update. */
 @Composable
 private fun VersionCard(launcher: LauncherController) {
     val update = launcher.appUpdate
-    val version = "v${BuildConfig.VERSION_NAME}"
+    val version = if (BuildConfig.DEV) shownVersion else "v$shownVersion"
     val state = when {
         update != null -> stringResource(R.string.fw_version_1_s_is_available, update.version)
         launcher.appUpdateCheckFailed -> stringResource(R.string.fw_couldn_t_reach_github_to_check_for)

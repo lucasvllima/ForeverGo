@@ -402,9 +402,10 @@ local ux, uy, us = kt:match('Placed%("key:USE", Anchor%.BOTTOMRIGHT, ([%d%.]+)f,
 local half = 19 * tonumber(us)
 assert(math.abs(2 * half - G.main) < 0.5, "Use is as big as the main button")
 assert(math.abs(tonumber(ux) + half - G.insetX) < 0.2 and math.abs(tonumber(uy) + half - G.insetY) < 0.2, "Use stays centred on the main button")
-local hud = assert(io.open(TOUCH .. "Hud.lua")):read("*a")
-assert(math.abs(W.Reach(G) - tonumber(hud:match("WHEEL_REACH_DP = ([%d%.]+)"))) < 0.05, "Hud.lua WHEEL_REACH_DP matches")
+local core = assert(io.open(TOUCH .. "TouchCore.lua")):read("*a")
+assert(math.abs(W.Reach(G) - tonumber(core:match("WHEEL_REACH_DP = ([%d%.]+)"))) < 0.05, "TouchCore.lua WHEEL_REACH_DP matches")
 assert(W.Reach(G) >= spec.box - spec.slots[1].x + G.slot / 2 - 1e-9 and W.Reach(G) > jump.x + jump.size, "Reach covers the leftmost slot")
+assert(tonumber(core:match("WHEEL_DP = ([%d%.]+)")) == spec.box, "TouchCore.lua WHEEL_DP is the default wheel")
 local jr, jcx, jcy = jump.size / 2, jump.x + jump.size / 2, jump.y + jump.size / 2
 local worst = 1e9
 local obs = { spec.main, spec.enemy, spec.friend, spec.clear }

@@ -603,7 +603,7 @@
     <string name="fw_touch_stick_lock">Travar o analógico: ele fica no lugar, um toque em qualquer ponto da área o move</string>
     <string name="fw_touch_stick_size">Tamanho do direcional de movimento</string>
     <string name="fw_touch_two_finger_turn">Dois dedos: arraste para o lado para girar, para cima ou para baixo para rolar</string>
-    <string name="fw_touch_wheel">Roda de feitiços</string>
+    <string name="fw_touch_wheel">Barras de ação</string>
     <string name="fw_try_again">Tentar de novo</string>
     <string name="fw_try_anyway">Tentar mesmo assim</string>
     <string name="fw_unknown_error">erro desconhecido</string>
@@ -660,7 +660,7 @@
     <string name="fw_tour_keyboard_title">Teclado</string>
     <string name="fw_tour_keyboard_body">Toque com três dedos para abrir o teclado do chat.</string>
     <string name="fw_tour_menu_title">Menu rápido</string>
-    <string name="fw_tour_menu_body">Toque com quatro dedos para o Menu rápido: teclado, roda de feitiços, limite de FPS e mais.</string>
+    <string name="fw_tour_menu_body">Toque com quatro dedos para o Menu rápido: teclado, barras de ação, limite de FPS e mais.</string>
     <string name="fw_tour_change_title">Mude o que quiser</string>
     <string name="fw_tour_change_body">Ligue ou desligue os gestos em Configurações › Controles › Gestos.</string>
     <string name="fw_tour_more_title">Precisa de mais?</string>
