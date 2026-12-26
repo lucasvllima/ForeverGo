@@ -10,6 +10,8 @@ import com.winlator.widget.XServerRendererView;
  */
 public interface XServerRenderer {
     boolean isFullscreen();
+    /** Whether the game keeps its shape inside the surface, with bars where that has another one. */
+    default boolean isLetterboxed() { return !isFullscreen(); }
     void setCursorVisible(boolean visible);
     String getForceFullscreenWMClass();
     void setForceFullscreenWMClass(String wmClass);
