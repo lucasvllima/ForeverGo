@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public abstract class ProcessHelper {
     public static final boolean PRINT_DEBUG = false;
@@ -35,6 +37,7 @@ public abstract class ProcessHelper {
     static final int LIVE = 1;
     static final int LEFTOVER = 2;
     private static final int COMM_MAX = 15;
+    private static final Pattern PID_IN_TO_STRING = Pattern.compile("\\bpid=(\\d+)\\b");
 
     /** Set true when a pause sweep is in progress; cleared by resumeAllWineProcesses() so the
      *  background verification thread does not re-stop processes that were already resumed. */
@@ -302,10 +305,10 @@ public abstract class ProcessHelper {
 
             process = Runtime.getRuntime().exec(splitCommand(command), envp, workingDir);
 
-            Field pidField = process.getClass().getDeclaredField("pid");
-            pidField.setAccessible(true);
-            pid = pidField.getInt(process);
-            pidField.setAccessible(false);
+            pid = extractPid(process);
+            if (pid <= 0) {
+                Log.w("ProcessHelper", "Could not determine PID for started process: " + process);
+            }
 
             if (!debugCallbacks.isEmpty()) {
                 createDebugThread(process.getInputStream());
@@ -323,6 +326,52 @@ public abstract class ProcessHelper {
             if (terminationCallback != null) terminationCallback.call(-1);
         }
         return pid;
+    }
+
+    /**
+     * Extracts the OS PID of a started {@link java.lang.Process} without failing on Android 17+,
+     * where ART switched to OpenJDK's {@code java.lang.ProcessImpl} and blocked hidden-API
+     * reflection on its {@code pid} field.
+     */
+    static int extractPid(java.lang.Process process) {
+        if (process == null) return -1;
+
+        // 1. Public java.lang.Process.pid() (Java 9+ / Android 17+), looked up on the public
+        //    base class so this compiles against Android SDK <= 36 without touching private classes.
+        try {
+            Object result = java.lang.Process.class.getMethod("pid").invoke(process);
+            if (result instanceof Number) {
+                int pid = ((Number) result).intValue();
+                if (pid > 0) return pid;
+            }
+        } catch (Throwable ignored) {}
+
+        // 2. Parse `Process[pid=12345, ...]` / `UNIXProcess[pid=12345]` from toString() — no reflection.
+        int parsed = parsePidFromToString(process.toString());
+        if (parsed > 0) return parsed;
+
+        // 3. Legacy fallback for older Android runtimes if toString() doesn't include `pid=<n>`.
+        try {
+            Field pidField = process.getClass().getDeclaredField("pid");
+            pidField.setAccessible(true);
+            int pid = pidField.getInt(process);
+            pidField.setAccessible(false);
+            if (pid > 0) return pid;
+        } catch (Throwable ignored) {}
+
+        return -1;
+    }
+
+    static int parsePidFromToString(String text) {
+        if (text == null) return -1;
+        Matcher matcher = PID_IN_TO_STRING.matcher(text);
+        if (!matcher.find()) return -1;
+        try {
+            int pid = Integer.parseInt(matcher.group(1));
+            return pid > 0 ? pid : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     public static java.lang.Process startProcess(String command, String[] envp, File workingDir) {
