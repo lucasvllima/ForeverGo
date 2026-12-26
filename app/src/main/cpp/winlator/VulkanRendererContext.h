@@ -466,6 +466,7 @@ private:
     VkDescriptorPool winTexPool = VK_NULL_HANDLE;
 
     std::atomic<bool> needsRender{false};
+    std::atomic<bool> configDirty{false};
     std::thread       renderThread;
     std::atomic<bool> isRunning{false};
     std::atomic<bool> fbResized{false};

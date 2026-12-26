@@ -1188,7 +1188,8 @@ int64_t VulkanRendererContext::enableXrTarget() {
     if (xrAhb!=nullptr) { xrTargetActive.store(false); destroyXrTargetResources(); }
     if (!createXrTargetResources(w,h)) return 0;
     xrTargetActive.store(true);
-    needsRender.store(true); dirtyCV.notify_one();
+    configDirty.store(true, std::memory_order_release);
+    needsRender.store(true, std::memory_order_release); dirtyCV.notify_one();
     return (int64_t)(intptr_t)xrAhb;
 }
 
@@ -1204,7 +1205,8 @@ void VulkanRendererContext::disableXrTarget() {
     if (device!=VK_NULL_HANDLE) vk_.DeviceWaitIdle(device);
     xrTargetActive.store(false);
     destroyXrTargetResources();
-    needsRender.store(true); dirtyCV.notify_one();
+    configDirty.store(true, std::memory_order_release);
+    needsRender.store(true, std::memory_order_release); dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::renderLoop() {
@@ -1264,6 +1266,7 @@ void VulkanRendererContext::renderFrame() {
 
     needsRender.store(false,std::memory_order_relaxed);
     cursorMoved.store(false,std::memory_order_relaxed);
+    configDirty.store(false,std::memory_order_relaxed);
 
     if (surfaceDetached.load(std::memory_order_acquire)) return;
     if (scanoutActive.load()) {
@@ -1488,6 +1491,15 @@ void VulkanRendererContext::renderFrame() {
             isCursorImageDirty.store(false); hasCurUpload=true; curUpload=cursorStg;
 
             cursorUploadSize = csz;
+        }
+
+        // Everything updated under renderMutex up to this snapshot is being rendered in this pass.
+        // Clearing needsRender here avoids a duplicate redraw when a new AHB arrived during fence/acquire waits.
+        if (!configDirty.load(std::memory_order_acquire)) {
+            needsRender.store(false, std::memory_order_release);
+        }
+        if (pointerX.load() == ptrX && pointerY.load() == ptrY && cursorVisible.load() == curVis) {
+            cursorMoved.store(false, std::memory_order_release);
         }
     }
 
@@ -1793,6 +1805,7 @@ bool VulkanRendererContext::reattachSurface(ANativeWindow* newWindow) {
         }
         surfaceDetached.store(false, std::memory_order_release);
     }
+    configDirty.store(true, std::memory_order_release);
     needsRender.store(true, std::memory_order_release);
     dirtyCV.notify_all();
     __android_log_print(ANDROID_LOG_DEBUG, "Winlator_Renderer", "reattachSurface: OK");
@@ -1800,12 +1813,19 @@ bool VulkanRendererContext::reattachSurface(ANativeWindow* newWindow) {
 }
 
 void VulkanRendererContext::setTransform(float ox, float oy, float sx, float sy) {
-    { std::lock_guard<std::mutex> lk(renderMutex); sceneOffsetX=ox;sceneOffsetY=oy;sceneScaleX=sx;sceneScaleY=sy; }
-    needsRender.store(true); dirtyCV.notify_one();
+    {
+        std::lock_guard<std::mutex> lk(renderMutex);
+        if (sceneOffsetX == ox && sceneOffsetY == oy && sceneScaleX == sx && sceneScaleY == sy) return;
+        sceneOffsetX = ox; sceneOffsetY = oy; sceneScaleX = sx; sceneScaleY = sy;
+        needsRender.store(true, std::memory_order_release);
+    }
+    dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::updatePointerPosition(short x, short y) {
-    pointerX.store(x); pointerY.store(y);
+    const short prevX = pointerX.exchange(x);
+    const short prevY = pointerY.exchange(y);
+    if (prevX == x && prevY == y) return;
     if (cursorVisible.load()) { cursorMoved.store(true); dirtyCV.notify_one(); }
 }
 
@@ -1850,8 +1870,9 @@ void VulkanRendererContext::updateWindowContent(int64_t id, void* px, short w, s
         if (spacingTiming) spacingSource.fresh(id, spacingClock());
         auto it=texMap.find(id);
         if (it!=texMap.end()) it->second.dirty=true;
+        needsRender.store(true, std::memory_order_release);
     }
-    needsRender.store(true); dirtyCV.notify_one();
+    dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* ahb, short, short, int, int) {
@@ -2008,7 +2029,8 @@ void VulkanRendererContext::setFilterMode(int mode) {
 
     for (auto& [ahb,wt]:ahbImportCache) updateDS(wt.ds, wt.view);
     if (cursorDS!=VK_NULL_HANDLE&&cursorView!=VK_NULL_HANDLE) updateDS(cursorDS, cursorView);
-    needsRender.store(true); dirtyCV.notify_one();
+    configDirty.store(true, std::memory_order_release);
+    needsRender.store(true, std::memory_order_release); dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::setSwapRB(bool enabled) {
@@ -2028,7 +2050,8 @@ void VulkanRendererContext::setEffect(int effectId, float sharpness, int effectM
     activeGamma = std::max(0.1f, std::min(4.0f, gamma));
     RLOG("setEffect: id=%d sharpness=%.3f mask=%d brightness=%.3f contrast=%.3f gamma=%.3f",
         activeEffectId, activeSharpness, activeEffectMask, activeBrightness, activeContrast, activeGamma);
-    needsRender.store(true);
+    configDirty.store(true, std::memory_order_release);
+    needsRender.store(true, std::memory_order_release);
     dirtyCV.notify_one();
 }
 

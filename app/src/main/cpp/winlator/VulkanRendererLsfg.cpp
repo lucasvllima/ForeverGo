@@ -445,7 +445,8 @@ void VulkanRendererContext::setFrameGeneration(const FramegenSettings& settings)
         framegenWanted = settings;
         framegenChanged = true;
     }
-    needsRender.store(true);
+    configDirty.store(true, std::memory_order_release);
+    needsRender.store(true, std::memory_order_release);
     dirtyCV.notify_one();
 }
 
