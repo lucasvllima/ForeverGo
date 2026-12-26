@@ -30,7 +30,6 @@ Tap the small bag at the top left of the combined bag window to show the bag slo
 - If your phone's graphics driver is too old for the game, the app warns you when you tap **Play**.
 - A first install starts in the closest game language for your phone's language.
 - ForeverGo now downloads only the game client for your region.
-- Test builds now say that they get no updates, and link to the release.
 
 ## Fixes
 
