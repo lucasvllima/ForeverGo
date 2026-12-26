@@ -2,7 +2,9 @@ package app.gamenative.wow.install
 
 import app.gamenative.R
 import app.gamenative.utils.Net
+import app.gamenative.wow.casc.GameStorage
 import app.gamenative.wow.casc.LocalStorage
+import app.gamenative.wow.casc.SegmentReader
 import app.gamenative.wow.casc.StorageBuilder
 import app.gamenative.wow.product.BuildInfo
 import app.gamenative.wow.product.WowProduct
@@ -17,6 +19,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.util.BitSet
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -35,8 +38,9 @@ import timber.log.Timber
 /**
  * Downloads everything the game would otherwise stream while it runs, about 50 GB for WoW Forever, straight
  * into the game's own storage. The files come from Blizzard's CDN archives in ranged requests, several at
- * once, into a separate folder; the finished storage replaces `Data/data` only once complete, so the game
- * keeps working (and can even be played) until then. Interrupted runs resume from the builder's journal.
+ * once, into a separate folder. What the game already has in `Data/data` is checked and left where it is; only the rest is
+ * fetched, and added to it once complete, so the game keeps working (and can even be played) until then. Interrupted runs
+ * resume from the builder's journal.
  */
 class FullDownloader(
     private val http: OkHttpClient = Net.http,
@@ -53,6 +57,13 @@ class FullDownloader(
         onProgress(InstallProgress(InstallProgress.Phase.RESOLVING, 0, 0, null))
         val data = File(req.root, "Data")
         recoverSwap(data)
+        val live = GameStorage(File(data, "data"))
+        val staging = File(data, STAGING)
+        if (GameStorage.isAdding(staging)) {
+            waitForGameToClose(0, onProgress)
+            live.add(staging)
+            FileUtils.delete(staging)
+        }
         val row = BuildInfo.read(req.root)?.active(req.product)?.takeIf { it["Product"] == req.product.code }
             ?: throw IOException("Install ${req.product.displayName} before downloading its game data")
         val buildKey = row.getValue("Build Key")
@@ -65,16 +76,21 @@ class FullDownloader(
         val wanted = setOf("Windows", req.arch, manifest.shippedLocale(req.locale), req.region.uppercase())
         val selected = manifest.select(wanted, DownloadManifest.OPTIONAL_TAGS)
         val work = Work(manifest, selected)
-        val builder = StorageBuilder(File(data, STAGING))
+        checkLive(work, live, onProgress)
+        val reused = work.doneBytes.get()
+        // An older app fetched files the game already had. Those copies go.
+        val builder = StorageBuilder(staging) { keys, at -> work.find(keys, at).let { it < 0 || !work.isDone(it) } }
         builder.forEachKey { key, offset -> work.find(key, offset).takeIf { it >= 0 }?.let { work.markDone(it) } }
         val previous = work.doneBytes.get()
 
-        val needed = ((work.totalBytes - previous) * SPACE_MARGIN).toLong() + SPACE_RESERVE
-        val available = usableSpace(req.root)
-        if (available < needed) throw InsufficientSpaceException(needed, available)
+        if (previous < work.totalBytes) {
+            val needed = ((work.totalBytes - previous) * SPACE_MARGIN).toLong() + SPACE_RESERVE
+            val available = usableSpace(req.root)
+            if (available < needed) throw InsufficientSpaceException(needed, available)
+        }
 
         val archives = cdnConfig["archives"].orEmpty()
-        locate(work, archives, cdn, data, onProgress)
+        if (previous < work.totalBytes) locate(work, archives, cdn, data, onProgress)
         val queue = ConcurrentLinkedQueue(work.tasks())
 
         val fetched = AtomicLong()
@@ -86,7 +102,7 @@ class FullDownloader(
                 work.totalBytes,
                 null,
                 // Earlier runs' bytes came from the network too, so the time left stays honest after a resume.
-                previous + fetched.get(),
+                previous - reused + fetched.get(),
                 detail = InstallProgress.Step(R.string.fw_dl_data, work.doneCount.get(), work.size),
             ),
         )
@@ -108,18 +124,73 @@ class FullDownloader(
             builder.commit()
         }
         report()
-        if (work.skipped.get() > 0) Timber.w("Full download: the CDN has no copy of ${work.skipped.get()} files")
+        if (!work.missing.isEmpty) Timber.w("Full download: the CDN has no copy of ${work.missing.cardinality()} files")
 
         onProgress(InstallProgress(InstallProgress.Phase.FINALIZING, work.totalBytes, work.totalBytes, null, detail = InstallProgress.Step(R.string.fw_dl_writing)))
-        val live = File(data, "data")
-        builder.finish(LocalStorage.highestIndexVersion(live) + 1)
-        while (gameRunning()) {
-            onProgress(InstallProgress(InstallProgress.Phase.FINALIZING, work.totalBytes, work.totalBytes, null, detail = InstallProgress.Step(R.string.fw_dl_waiting)))
-            delay(gamePollMs)
+        val added = builder.count > 0
+        if (added) {
+            waitForGameToClose(work.totalBytes, onProgress)
+            if (live.isEmpty()) {
+                builder.finish(LocalStorage.highestIndexVersion(live.dir) + 1)
+                swap(data)
+            } else {
+                live.add(staging)
+            }
         }
-        swap(data)
+        FileUtils.delete(staging)
+        // The game may have run during the download and dropped a file that was counted as there.
+        if (added && !hasEverything(work, live)) {
+            throw IOException("The game changed its data during the download. Try again to fetch the rest.")
+        }
         File(req.root, MARKER).writeText(identity(buildKey, req))
         onProgress(InstallProgress(InstallProgress.Phase.DONE, work.totalBytes, work.totalBytes, null))
+    }
+
+    private suspend fun waitForGameToClose(bytes: Long, onProgress: (InstallProgress) -> Unit) {
+        while (gameRunning()) {
+            val waiting = InstallProgress.Step(R.string.fw_dl_waiting)
+            onProgress(InstallProgress(InstallProgress.Phase.FINALIZING, bytes, bytes, null, detail = waiting))
+            delay(gamePollMs)
+        }
+    }
+
+    /** Marks the files the game already has as done, once their data is read and matches. Segments are read side by side. */
+    private suspend fun checkLive(work: Work, live: GameStorage, onProgress: (InstallProgress) -> Unit) = coroutineScope {
+        val found = work.locateIn(live)
+        if (found.segments.isEmpty()) return@coroutineScope
+        fun report() = onProgress(InstallProgress(InstallProgress.Phase.DOWNLOADING, work.doneBytes.get(), work.totalBytes, null))
+        val ticker = launch {
+            while (isActive) {
+                report()
+                delay(TICK_MS)
+            }
+        }
+        val queue = ConcurrentLinkedQueue(found.segments)
+        List(workers) {
+            launch {
+                while (true) {
+                    val (segment, files) = queue.poll() ?: break
+                    val opened = runCatching { SegmentReader(live.segment(segment)) }.getOrNull() ?: continue
+                    opened.use { reader ->
+                        for (spot in files) {
+                            ensureActive()
+                            val j = spotPosition(spot)
+                            if (reader.holds(work.key(j), spotOffset(spot), found.sizes[j])) work.markDone(j)
+                        }
+                    }
+                }
+            }
+        }.joinAll()
+        ticker.cancel()
+    }
+
+    private fun hasEverything(work: Work, live: GameStorage): Boolean {
+        val seen = work.missing.clone() as BitSet
+        for (bucket in 0 until LocalStorage.BUCKETS) {
+            for (entry in live.entries(bucket)) work.findStart(entry.key).let { if (it >= 0) seen.set(it) }
+        }
+        // Two files whose keys start alike share one index entry.
+        return (0 until work.size).all { seen[it] || work.findStart(work.key(it)) != it }
     }
 
     /** Takes tasks until none are left. A failed task goes back on the queue for another worker, a few times. */
@@ -262,6 +333,9 @@ class FullDownloader(
         var finished = 0
     }
 
+    /** Files in the game's storage: each segment's [packSpot]s in order, and every file's size with its header, by position. */
+    private class Stored(val segments: List<IndexedValue<LongArray>>, val sizes: IntArray)
+
     /**
      * The files to download, by position in the selection: key, sizes, where each lives and whether it's done.
      * Keys are found through an open-addressing table on their first 8 bytes.
@@ -277,7 +351,8 @@ class FullDownloader(
         val totalBytes = selected.sumOf { manifest.size(it) }
         val doneBytes = AtomicLong()
         val doneCount = AtomicInteger()
-        val skipped = AtomicInteger()
+        /** The files the CDN has no copy of. */
+        val missing = BitSet()
 
         init {
             selected.forEachIndexed { j, i ->
@@ -296,15 +371,43 @@ class FullDownloader(
 
         fun length(j: Int) = lengths[j]
 
+        fun isDone(j: Int) = done[j]
+
         /** The position of the 16-byte key at [bytes] + [at], or -1 if it isn't wanted. */
-        fun find(bytes: ByteArray, at: Int): Int {
+        fun find(bytes: ByteArray, at: Int): Int = find(bytes, at, 16)
+
+        /** As [find], for the start of a key as the game's indexes hold it. */
+        fun findStart(key: ByteArray): Int = find(key, 0, LocalStorage.KEY_BYTES)
+
+        private fun find(bytes: ByteArray, at: Int, length: Int): Int {
             var slot = slotOf(bytes, at)
             while (true) {
                 val j = slots[slot]
                 if (j < 0) return -1
-                if ((0 until 16).all { keys[j * 16 + it] == bytes[at + it] }) return j
+                if ((0 until length).all { keys[j * 16 + it] == bytes[at + it] }) return j
                 slot = (slot + 1) and (slots.size - 1)
             }
+        }
+
+        /** The wanted files [live] lists, by segment and in the order they lie there, with their sizes by position. */
+        fun locateIn(live: GameStorage): Stored {
+            val segments = IntArray(size) { -1 }
+            val places = LongArray(size)
+            val sizes = IntArray(size)
+            for (bucket in 0 until LocalStorage.BUCKETS) {
+                for (entry in live.entries(bucket)) {
+                    val j = findStart(entry.key)
+                    if (j < 0) continue
+                    segments[j] = entry.segment
+                    places[j] = entry.offset
+                    sizes[j] = entry.size
+                }
+            }
+            val counts = IntArray(LocalStorage.MAX_SEGMENTS)
+            segments.forEach { if (it >= 0) counts[it]++ }
+            val spots = counts.map { LongArray(it) }
+            for (j in 0 until size) if (segments[j] >= 0) spots[segments[j]].let { it[--counts[segments[j]]] = packSpot(places[j], j) }
+            return Stored(spots.withIndex().filter { it.value.isNotEmpty() }.onEach { it.value.sort() }, sizes)
         }
 
         fun locate(j: Int, archiveIndex: Int, offset: Long, length: Int) {
@@ -324,7 +427,7 @@ class FullDownloader(
 
         /** A file the CDN doesn't have counts as handled: the game can't stream it from there either. */
         fun skip(j: Int) {
-            skipped.incrementAndGet()
+            synchronized(missing) { missing.set(j) }
             markDone(j)
         }
 
@@ -392,6 +495,8 @@ class FullDownloader(
         internal fun packSpot(offset: Long, position: Int) = (offset shl 31) or position.toLong()
 
         internal fun spotPosition(spot: Long) = (spot and 0x7FFFFFFF).toInt()
+
+        internal fun spotOffset(spot: Long) = spot ushr 31
 
         /**
          * Whether everything for the installed build, language and region is downloaded. A game update, or another

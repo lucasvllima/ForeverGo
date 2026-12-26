@@ -2,6 +2,7 @@ package app.gamenative.wow.casc
 
 import app.gamenative.wow.tact.Jenkins
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -31,9 +32,20 @@ object LocalStorage {
         0x27F64B7D, 0xC6F5C11B.toInt(), 0xD5757E3A.toInt(), 0x6C388745,
     )
 
-    /** Update journal entries start on a 64 KB boundary after the sorted entries; the client appends there. */
+    /** Room for the update journal, which the client appends to. */
     private const val UPDATE_ALIGNMENT = 0x10000
     private const val UPDATE_SECTION_SIZE = 0x7800
+
+    /**
+     * The journal starts on the first 4 KB boundary after the sorted entries, in pages of 21 entries. Each is a hash, the
+     * 18 bytes of a sorted entry and a state. Checked against the indexes of a desktop install: the sorted entries with
+     * their journal applied this way list the same files as the next version the client wrote.
+     */
+    private const val JOURNAL_ALIGNMENT = 0x1000
+    private const val JOURNAL_PAGE = 0x200
+    private const val JOURNAL_ENTRY = 24
+    private const val STATE_DELETED = 3
+    private const val STATE_RESERVED = 6
 
     /** Which of the sixteen index files holds [key]: the first 9 bytes XORed together, then the two nibbles. */
     fun bucket(key: ByteArray, offset: Int = 0): Int {
@@ -63,8 +75,11 @@ object LocalStorage {
         return header
     }
 
-    /** One index entry: [size] counts the 30-byte header, and [offset] points at it. */
-    class Entry(val key: ByteArray, val segment: Int, val offset: Long, val size: Int)
+    /**
+     * One index entry: [size] counts the 30-byte header, and [offset] points at it. [reserved] is space the game set aside
+     * for a file: the file may or may not have got there.
+     */
+    class Entry(val key: ByteArray, val segment: Int, val offset: Long, val size: Int, val reserved: Boolean = false)
 
     /** Writes a version 7 index for [bucket], with an empty update journal for the client to append to. */
     fun writeIndex(file: File, bucket: Int, entries: List<Entry>) {
@@ -92,7 +107,10 @@ object LocalStorage {
         out.putInt(body.size).putInt(entriesHash(body)).put(body)
 
         val temp = File(file.parentFile, "${file.name}.tmp")
-        temp.writeBytes(out.array())
+        FileOutputStream(temp).use { stream ->
+            stream.write(out.array())
+            stream.fd.sync()
+        }
         if (!temp.renameTo(file)) throw IOException("Couldn't write ${file.name}")
     }
 
@@ -104,17 +122,42 @@ object LocalStorage {
         if (buffer.getShort(8).toInt() != 7 || data[10].toInt() != bucket) return null
         val size = buffer.getInt(0x20)
         if (0x28L + size > data.size || buffer.getInt(0x24) != entriesHash(data.copyOfRange(0x28, 0x28 + size))) return null
-        return (0 until size / ENTRY_SIZE).map { i ->
-            val at = 0x28 + i * ENTRY_SIZE
-            val high = data[at + 9].toInt() and 0xFF
-            val packed = ByteBuffer.wrap(data, at + 10, 4).int.toLong() and 0xFFFFFFFFL
-            Entry(
-                data.copyOfRange(at, at + KEY_BYTES),
-                (high shl 2) or (packed ushr SEGMENT_BITS).toInt(),
-                packed and (SEGMENT_SIZE - 1),
-                buffer.getInt(at + 14),
-            )
+        return (0 until size / ENTRY_SIZE).map { entryAt(data, 0x28 + it * ENTRY_SIZE) }
+    }
+
+    /** The entries of an index as the game sees them: the sorted ones with the update journal applied. Null if they are damaged. */
+    fun readCurrent(data: ByteArray, bucket: Int): List<Entry>? {
+        val sorted = readIndex(data, bucket) ?: return null
+        val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val updates = LinkedHashMap<ByteBuffer, Entry?>()
+        var page = (0x28 + sorted.size * ENTRY_SIZE + JOURNAL_ALIGNMENT - 1) / JOURNAL_ALIGNMENT * JOURNAL_ALIGNMENT
+        while (page + JOURNAL_PAGE <= data.size) {
+            var at = page
+            while (at + JOURNAL_ENTRY <= page + JOURNAL_PAGE) {
+                val hash = buffer.getInt(at)
+                // Zero ends a page. So does an entry the game was still writing.
+                if (hash == 0 || hash != (Jenkins.hashLittle(data, at + 4, ENTRY_SIZE + 1) or Int.MIN_VALUE)) break
+                val state = data[at + 4 + ENTRY_SIZE].toInt()
+                val entry = entryAt(data, at + 4, reserved = state == STATE_RESERVED)
+                updates[ByteBuffer.wrap(entry.key)] = entry.takeIf { state != STATE_DELETED }
+                at += JOURNAL_ENTRY
+            }
+            page += JOURNAL_PAGE
         }
+        if (updates.isEmpty()) return sorted
+        return sorted.filter { ByteBuffer.wrap(it.key) !in updates } + updates.values.filterNotNull()
+    }
+
+    private fun entryAt(data: ByteArray, at: Int, reserved: Boolean = false): Entry {
+        val high = data[at + 9].toInt() and 0xFF
+        val packed = ByteBuffer.wrap(data, at + 10, 4).int.toLong() and 0xFFFFFFFFL
+        return Entry(
+            data.copyOfRange(at, at + KEY_BYTES),
+            (high shl 2) or (packed ushr SEGMENT_BITS).toInt(),
+            packed and (SEGMENT_SIZE - 1),
+            ByteBuffer.wrap(data, at + 14, 4).order(ByteOrder.LITTLE_ENDIAN).int,
+            reserved,
+        )
     }
 
     /** The highest index version in [dir], or 0 if it has none. */

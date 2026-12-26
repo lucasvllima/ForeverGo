@@ -11,6 +11,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.CancellationException
@@ -20,8 +22,9 @@ import java.util.concurrent.CancellationException
  * download appends to its own segment. Finished files are listed in a journal, written only after their
  * data is synced to disk, so an interrupted build resumes where it stopped: anything past the journal is cut
  * off and fetched again.
+ * Files [keep] turns down are taken out when a build is resumed, and the space they took is freed.
  */
-class StorageBuilder(val dir: File) {
+class StorageBuilder(val dir: File, private val keep: (ByteArray, Int) -> Boolean = { _, _ -> true }) {
     private val journalFile = File(dir, JOURNAL)
     private val records = RecordList()
     private val pending = RecordList()
@@ -89,21 +92,64 @@ class StorageBuilder(val dir: File) {
     private fun loadJournal() {
         if (!journalFile.isFile) return
         val bytes = journalFile.readBytes()
-        val whole = bytes.size / RecordList.RECORD_SIZE * RecordList.RECORD_SIZE
         // Only files whose data is all still there: storage can lose a segment, or its end, behind the app's back.
         val lengths = HashMap<Int, Long>()
-        records.addJournal(bytes, whole) { segment, end -> end <= lengths.getOrPut(segment) { segmentFile(segment).length() } }
+        val holed = sortedSetOf<Int>()
+        records.addJournal(bytes) { key, segment, end ->
+            val whole = end <= lengths.getOrPut(segment) { segmentFile(dir, segment).length() }
+            val needed = keep(key, 0)
+            if (whole && !needed) holed += segment
+            whole && needed
+        }
         // A record cut short by a crash goes too, along with the bytes it described.
         if (records.size * RecordList.RECORD_SIZE == bytes.size) return
+        rewriteJournal()
+        holed.forEach { compact(it) }
+    }
+
+    private fun rewriteJournal() {
         val next = File(dir, "$JOURNAL.new")
         FileOutputStream(next).use { out ->
             out.write(records.toJournal())
             out.fd.sync()
         }
-        if (!next.renameTo(journalFile)) throw IOException("Couldn't rewrite the download journal")
+        Files.move(next.toPath(), journalFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
     }
 
-    private fun segmentFile(number: Int) = File(dir, "data.%03d".format(Locale.ROOT, number))
+    /**
+     * Copies what is left of a segment into a new one and drops the old. Until the journal names the new one the old one
+     * counts, and [recoverSegments] deletes whichever isn't in it.
+     */
+    private fun compact(segment: Int) {
+        val rest = RecordList()
+        val copied = RecordList()
+        records.forEach { key, s, offset, size -> (if (s == segment) copied else rest).add(key, s, offset, size) }
+        if (copied.size == 0) return
+        val target = dir.list().orEmpty().filter { SEGMENT_NAME.matches(it) }.maxOf { it.substringAfter('.').toInt() } + 1
+        RandomAccessFile(segmentFile(dir, segment), "r").use { from ->
+            RandomAccessFile(segmentFile(dir, target), "rw").use { to ->
+                var end = 0L
+                copied.forEach { key, _, offset, size ->
+                    var done = 0L
+                    while (done < size) {
+                        val n = from.channel.transferTo(offset + done, size - done, to.channel.position(end + done))
+                        if (n <= 0) throw IOException("Segment ended early")
+                        done += n
+                    }
+                    // It holds a checksum of the place it lies at.
+                    to.seek(end)
+                    to.write(LocalStorage.entryHeader(key, size - HEADER_SIZE, end))
+                    rest.add(key, target, end, size)
+                    end += size
+                }
+                to.fd.sync()
+            }
+        }
+        records.clear()
+        records.addAll(rest)
+        rewriteJournal()
+        segmentFile(dir, segment).delete()
+    }
 
     /** Cuts each segment back to its last journaled file and remembers the ones with room left. */
     private fun recoverSegments() {
@@ -125,7 +171,7 @@ class StorageBuilder(val dir: File) {
 
     /** One `data.NNN` file, appended to by a single download at a time. */
     inner class Segment internal constructor(val number: Int, private var end: Long) : Closeable {
-        private val file = RandomAccessFile(segmentFile(number), "rw").apply { setLength(end) }
+        private val file = RandomAccessFile(segmentFile(dir, number), "rw").apply { setLength(end) }
         private val buffer = ByteArray(256 * 1024)
 
         fun fits(size: Long) = end + HEADER_SIZE + size <= SEGMENT_SIZE
@@ -213,6 +259,13 @@ class StorageBuilder(val dir: File) {
         const val JOURNAL = "journal.bin"
         private const val MAX_BLTE_HEADER = 4 * 1024 * 1024
         private val SEGMENT_NAME = Regex("data\\.\\d{3}")
+
+        internal fun segmentFile(dir: File, number: Int) = File(dir, "data.%03d".format(Locale.ROOT, number))
+
+        /** What the journal in [dir] lists, whether or not its data is still there. */
+        internal fun readJournal(dir: File) = RecordList().apply {
+            File(dir, JOURNAL).takeIf { it.isFile }?.let { addJournal(it.readBytes()) { _, _, _ -> true } }
+        }
     }
 }
 
@@ -255,17 +308,17 @@ internal class RecordList {
         return out.array()
     }
 
-    /** Adds the records [keep] accepts, by segment and the end of their data. */
-    fun addJournal(bytes: ByteArray, length: Int, keep: (Int, Long) -> Boolean) {
+    /** Adds the whole records [keep] accepts, by key, segment and the end of their data. */
+    fun addJournal(bytes: ByteArray, keep: (ByteArray, Int, Long) -> Boolean) {
         val buffer = ByteBuffer.wrap(bytes)
         val key = ByteArray(16)
-        for (at in 0 until length step RECORD_SIZE) {
+        for (at in 0 until bytes.size / RECORD_SIZE * RECORD_SIZE step RECORD_SIZE) {
             buffer.position(at)
             buffer.get(key)
             val segment = buffer.short.toInt() and 0xFFFF
             val offset = buffer.int.toLong() and 0xFFFFFFFFL
             val size = buffer.int
-            if (keep(segment, offset + size)) add(key, segment, offset, size)
+            if (keep(key, segment, offset + size)) add(key, segment, offset, size)
         }
     }
 
