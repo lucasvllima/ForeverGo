@@ -23,6 +23,9 @@ local function frame(name)
 	function f:SetAlpha(v) self.alpha = v end
 	function f:SetAllPoints() end
 	function f:SetColorTexture() end
+	function f:RegisterForDrag(v) self.drag = v end
+	function f:SetDesaturated(v) self.gray = v end
+	function f:IsVisible() return self.shown end
 	function f:SetTexture(v) assert(v, "a texture") self.texture = v end
 	function f:SetScript(k, fn) self.scripts[k] = fn end
 	function f:CreateTexture() return frame() end
@@ -51,9 +54,9 @@ for i, key in ipairs(KEYS) do
 	menu, menus[i] = blizzard(key .. " menu", { EnableMouse = true })
 	set[key], slots[i] = blizzard(key, PLACE, { BagDropdownButton = menu })
 end
-local titleBar = blizzard("title", {}, { level = 510 })
-local bag, bagFrame = blizzard("bag", {}, { shown = false, scale = 1.5, level = 7, TitleContainer = titleBar })
-_G.ContainerFrameCombinedBags, _G.GamepadBagBar = bag, (blizzard("bar", {}, set))
+local bag, bagFrame = blizzard("bag", {}, { shown = false, scale = 1.5, level = 7 })
+local bar = blizzard("bar", {}, set)
+_G.ContainerFrameCombinedBags, _G.GamepadBagBar = bag, bar
 UIParent = frame("UIParent")
 function CreateFrame(_, name)
 	local f = frame(name)
@@ -64,11 +67,19 @@ function InCombatLockdown() return lockdown end
 InputUtil = { IsGamepadUIEnabled = function() return gamepad end }
 C_PaperDollInfo = { GetInventorySlotInfo = function() return 31, 136511 end }
 
-ForeverGoUI = { app = {}, On = function(key) return key == "bags" and on end, Listen = function(msg, fn) listeners[msg] = fn end, LayoutBags = function() layouts = layouts + 1 end }
-local ns = ForeverGoUI
-assert(loadfile("app/src/main/assets/wow/addons/ForeverGo_Touch/BagSlots.lua"))()
+-- What our own slots call, the game's functions.
+local calls, held, worn = {}, false, { [32] = 900 }
+C_Container = { ContainerIDToInventoryID = function(id) return id + 30 end }
+function CursorHasItem() return held end
+function PutItemInBag(id) calls[#calls + 1] = "put " .. id end
+function PickupBagFromSlot(id) calls[#calls + 1] = "pick " .. id end
+function GetInventoryItemTexture(_, id) return worn[id] end
 
-local poller = created[1]
+ForeverGoUI = { Session = function() return true end, Get = function() return true end, DebugBox = function() return "box" end, app = {}, On = function(key) return key == "bags" and on end, Listen = function(msg, fn) listeners[msg] = fn end, LayoutBags = function() layouts = layouts + 1 end }
+local ns = ForeverGoUI
+local poller
+local function load() created = {} assert(loadfile("app/src/main/assets/wow/addons/ForeverGo_Touch/BagSlots.lua"))() poller = created[1] end
+load()
 local function poll() poller.scripts.OnUpdate(poller, 1) end
 local function untouched(label) for i, slot in ipairs(slots) do assert(#slot.points == 0 and not slot.clicks and menus[i].mouse == nil, label) end end
 local function away(label) for _, slot in ipairs(slots) do assert(#slot.points == 1 and slot.points[1][2] == UIParent and slot.points[1][4] < 0 and slot.points[1][5] > 0, label) end end
@@ -86,7 +97,11 @@ assert(toggle.shown and not plate.shown and ns.BagSlotsSize() == 0, "tucked away
 untouched("until the first tap")
 local reach = toggle.reach
 assert(toggle.w - reach[1] - reach[2] >= 40 and toggle.h - reach[3] - reach[4] >= 40, "40 units to hit")
-assert(toggle.level > 510 and toggle.points[1][2] == titleBar and toggle.scale == 1.5 and toggle.icon.texture == 136511)
+assert(toggle.strata == "HIGH" and toggle.points[1][2] == bag and toggle.scale == 1.5 and toggle.icon.texture:find("Bag_08"), "over the window, whatever its parts are")
+local state = ns.BagSlotsState()
+for _, part in ipairs({ "button shown, box", "touch mode yes", "bags on yes", "controller UI no", "combined bag exists yes", "combined bag open yes", "Blizzard slots exist yes", "slots not used yet", "error none" }) do
+	assert(state:find(part, 1, true), part .. " in: " .. state)
+end
 
 -- Out: all five, one under the other on the plate left of the window; the window makes room.
 toggle.scripts.OnClick(toggle)
@@ -114,5 +129,24 @@ lockdown = false
 
 -- Bag window switched off: all of it goes.
 on = false poll() assert(not plate.shown and not toggle.shown and ns.BagSlotsSize() == 0) away("switched off") on = true
+
+-- A client without Blizzard's controller set: the button is there all the same, with slots of our own that call the game directly.
+_G.GamepadBagBar = nil
+load() poll()
+toggle = created[3]
+assert(toggle.shown and ns.BagSlotsState():find("Blizzard slots exist no", 1, true), "the button does not depend on it")
+toggle.scripts.OnClick(toggle)
+assert(#created == 8 and ns.BagSlotsState():find("slots ours, error none", 1, true), ns.BagSlotsState())
+local first, second = created[4], created[5]
+assert(first.points[1][2] == created[2] and first.w == 37 and first.icon.texture == 136511 and second.icon.texture == 900, "an empty slot, a worn bag")
+first.scripts.OnClick(first) held = true first.scripts.OnClick(first) held = false
+created[8].scripts.OnDragStart(created[8]) created[8].scripts.OnReceiveDrag(created[8])
+assert(table.concat(calls, ",") == "pick 31,put 31,pick 35,put 35", table.concat(calls, ","))
+worn[31] = 901 poll() assert(first.icon.texture == 901, "a new bag shows")
+toggle.scripts.OnClick(toggle) assert(not created[2].shown)
+
+-- What goes wrong is named in the debug line and nowhere else.
+C_PaperDollInfo.GetInventorySlotInfo = function() error("boom") end
+toggle.scripts.OnClick(toggle) assert(toggle.shown and ns.BagSlotsState():find("boom", 1, true), "the button stays, the error is named")
 
 print("bagslots_spec ok")
