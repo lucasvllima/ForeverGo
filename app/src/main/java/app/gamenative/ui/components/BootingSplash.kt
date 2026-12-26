@@ -18,6 +18,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.AnimatedVisibility
@@ -44,6 +49,10 @@ import app.gamenative.wow.ui.components.FwIconButton
 import app.gamenative.wow.ui.components.FwIcons
 import app.gamenative.wow.ui.components.FwProgress
 import app.gamenative.wow.ui.components.fwCard
+import kotlinx.coroutines.delay
+
+/** A usual start takes 20 to 30 s; the first one after a game update took over 2 minutes on a member's phone. */
+internal const val SLOW_START_MS = 30_000L
 
 private val SplashTextShadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 3f), 10f)
 
@@ -52,6 +61,8 @@ fun BootingSplash(
     visible: Boolean = true,
     text: String = "Initializing...",
     progress: Float = -1f,
+    /** The game itself is starting. After [SLOW_START_MS] of that a line says why it can take long. */
+    launching: Boolean = false,
     onAbort: (() -> Unit)? = null,
 ) {
     if (visible && onAbort != null) {
@@ -98,6 +109,13 @@ fun BootingSplash(
         }
     }
 
+    var slow by remember(launching) { mutableStateOf(false) }
+    LaunchedEffect(launching) {
+        if (!launching) return@LaunchedEffect
+        delay(SLOW_START_MS)
+        slow = true
+    }
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = tween(durationMillis = 400)),
@@ -127,6 +145,8 @@ fun BootingSplash(
                         Text(text = text, style = status, modifier = Modifier.weight(1f))
                         if (rememberControllerConnected()) Text(text = stringResource(R.string.fw_return_to_setup), style = status, textAlign = TextAlign.End)
                     }
+
+                    if (slow) Text(stringResource(R.string.fw_slow_first_start), style = Fw.Secondary.copy(shadow = SplashTextShadow))
                 }
 
                 if (onAbort != null) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">Versiune de test, fără actualizări</string>
+    <string name="fw_get_release">Descarcă versiunea oficială</string>
+    <string name="fw_slow_first_start">Prima pornire după o actualizare poate dura câteva minute.</string>
+    <string name="fw_old_driver_title">Driver grafic prea vechi</string>
+    <string name="fw_old_driver_message">Jocul necesită Vulkan 1.3. Driverul acestui dispozitiv are %1$s.</string>
+</resources>

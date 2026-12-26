@@ -105,6 +105,11 @@ internal object GameConfigSnapshot {
         parts.joinToString(", ")
     }.getOrDefault("unknown")
 
+    /** The packed Vulkan version Android states for the phone's own driver, 0 when it states none. */
+    fun vulkanHardwareVersion(context: Context): Int = runCatching {
+        context.packageManager.systemAvailableFeatures.orEmpty().firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version
+    }.getOrNull() ?: 0
+
     /** Free space in internal app storage and (if present) the game folder. */
     fun storageSummary(context: Context, gameFolder: File?): String = buildList {
         freeGb(context.filesDir)?.let { add("internal %.1f GB free".format(Locale.US, it)) }

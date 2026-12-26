@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">Testversion, ingen opdateringer</string>
+    <string name="fw_get_release">Hent udgivelsen</string>
+    <string name="fw_slow_first_start">Første start efter en opdatering kan tage et par minutter.</string>
+    <string name="fw_old_driver_title">Grafikdriveren er for gammel</string>
+    <string name="fw_old_driver_message">Spillet kræver Vulkan 1.3. Enhedens driver har %1$s.</string>
+</resources>

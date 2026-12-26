@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">Version de test, sans mises à jour</string>
+    <string name="fw_get_release">Obtenir la version publiée</string>
+    <string name="fw_slow_first_start">Le premier lancement après une mise à jour peut prendre quelques minutes.</string>
+    <string name="fw_old_driver_title">Pilote graphique trop ancien</string>
+    <string name="fw_old_driver_message">Le jeu nécessite Vulkan 1.3. Le pilote de cet appareil a %1$s.</string>
+</resources>

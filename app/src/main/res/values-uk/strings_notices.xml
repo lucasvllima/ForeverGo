@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">Тестова збірка, без оновлень</string>
+    <string name="fw_get_release">Завантажити реліз</string>
+    <string name="fw_slow_first_start">Перший запуск після оновлення може тривати кілька хвилин.</string>
+    <string name="fw_old_driver_title">Графічний драйвер застарілий</string>
+    <string name="fw_old_driver_message">Грі потрібен Vulkan 1.3. Драйвер цього пристрою має %1$s.</string>
+</resources>
