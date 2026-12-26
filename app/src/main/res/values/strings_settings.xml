@@ -16,10 +16,6 @@
     <string name="fw_set_gestures_when">Applies from the next Play</string>
     <string name="fw_set_turn">Turn and scroll</string>
     <string name="fw_set_turn_tip">Drag with two fingers</string>
-    <string name="fw_set_tap">Keyboard and Quick Menu</string>
-    <string name="fw_set_tap_tip">Tap with all fingers at once</string>
-    <string name="fw_set_tap_three">Three fingers: keyboard</string>
-    <string name="fw_set_tap_four">Four fingers: Quick Menu</string>
     <string name="fw_set_auto_run">Auto-run</string>
     <string name="fw_set_auto_run_tip">Push the stick far forward</string>
     <string name="fw_set_connected">Connected</string>

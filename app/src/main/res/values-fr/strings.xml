@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">S\'applique la prochaine fois que vous appuierez sur Jouer. Modifier un réglage ici réinitialise aussi tout ce que vous avez changé avec /ftui dans le jeu.</string>
     <string name="fw_touch_group_overlay">Commandes à l\'écran</string>
     <string name="fw_touch_haptics">Retour haptique : boutons, joystick à fond, combat, points de vie bas et alertes</string>
-    <string name="fw_touch_kb_swipe">Un toucher à trois doigts ouvre le clavier, à quatre doigts le Menu rapide</string>
     <string name="fw_touch_key_buttons">Boutons Saut et Utiliser</string>
     <string name="fw_touch_key_size">Taille des boutons Saut et Utiliser</string>
     <string name="fw_touch_less">Moins</string>

@@ -63,7 +63,7 @@ object WowTouchLayer {
             .mapNotNull { p -> viewFor(context, p, sink, typeText)?.let { p.id to it.apply { tag = p } } }
         controls.forEach { (_, view) -> layer.addView(view) }
         layer.addView(OpenerButton(context, menu = false) { it.toggleKeyboard(sink) })
-        layer.addView(OpenerButton(context, menu = true, OpenerButton::openMenu))
+        layer.addView(OpenerButton(context, menu = true) { quickOptions() })
         // The wheel already partitions the space around Use. A second shield here swallows neighbouring taps.
         layer.shielded = controls.filter { (id) -> id != "mic" && id != "key:USE" }.map { (_, view) -> view }
 
@@ -103,7 +103,7 @@ object WowTouchLayer {
         })
     }
 
-    /** Quick Options in the hub. Fingers still down are cancelled first: unlike a four-finger tap, one may hold a control or the camera. */
+    /** Quick Options in the gear's column and the Quick Menu's own button. Fingers still down are cancelled first: unlike a four-finger tap, one may hold a control or the camera. */
     fun quickOptions() {
         val now = SystemClock.uptimeMillis()
         val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)

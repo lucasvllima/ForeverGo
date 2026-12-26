@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Se aplica al volver a Jugar</string>
     <string name="fw_set_turn">Girar y desplazar</string>
     <string name="fw_set_turn_tip">Arrastra con dos dedos</string>
-    <string name="fw_set_tap">Teclado y Menú rápido</string>
-    <string name="fw_set_tap_tip">Toca con todos los dedos a la vez</string>
-    <string name="fw_set_tap_three">Tres dedos: teclado</string>
-    <string name="fw_set_tap_four">Cuatro dedos: Menú rápido</string>
     <string name="fw_set_auto_run">Correr solo</string>
     <string name="fw_set_auto_run_tip">Empuja el stick bien hacia delante</string>
     <string name="fw_set_connected">Conectado</string>

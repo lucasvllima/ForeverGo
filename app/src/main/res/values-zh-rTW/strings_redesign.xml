@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">下次開始遊戲時生效</string>
     <string name="fw_set_turn">轉向和捲動</string>
     <string name="fw_set_turn_tip">雙指拖曳</string>
-    <string name="fw_set_tap">鍵盤和快捷選單</string>
-    <string name="fw_set_tap_tip">所有手指同時點一下</string>
-    <string name="fw_set_tap_three">三指：鍵盤</string>
-    <string name="fw_set_tap_four">四指：快捷選單</string>
     <string name="fw_set_auto_run">自動奔跑</string>
     <string name="fw_set_auto_run_tip">將搖桿往前推到底</string>
     <string name="fw_set_connected">已連接</string>

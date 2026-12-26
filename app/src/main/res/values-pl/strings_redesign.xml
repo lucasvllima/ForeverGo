@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Działa od następnego Graj</string>
     <string name="fw_set_turn">Obracanie i przewijanie</string>
     <string name="fw_set_turn_tip">Przeciągnij dwoma palcami</string>
-    <string name="fw_set_tap">Klawiatura i Menu szybkie</string>
-    <string name="fw_set_tap_tip">Stuknij wszystkimi palcami naraz</string>
-    <string name="fw_set_tap_three">Trzy palce: klawiatura</string>
-    <string name="fw_set_tap_four">Cztery palce: Menu szybkie</string>
     <string name="fw_set_auto_run">Autobieg</string>
     <string name="fw_set_auto_run_tip">Wychyl drążek daleko do przodu</string>
     <string name="fw_set_connected">Podłączony</string>

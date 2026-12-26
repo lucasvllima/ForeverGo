@@ -636,7 +636,6 @@
     <string name="fw_touch_controls_hint">次に「プレイ」を押したときに反映されます。ここで設定を変更すると、ゲーム内で /ftui により変更した内容もリセットされます。</string>
     <string name="fw_touch_group_overlay">画面上の操作</string>
     <string name="fw_touch_haptics">触覚フィードバック：ボタン、スティック最大入力、戦闘、体力低下、警告</string>
-    <string name="fw_touch_kb_swipe">3 本指タップでキーボード、4 本指タップでクイックメニューを開く</string>
     <string name="fw_touch_key_buttons">ジャンプと使用ボタン</string>
     <string name="fw_touch_key_size">ジャンプと使用ボタンのサイズ</string>
     <string name="fw_touch_less">少なく</string>

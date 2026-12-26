@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">Застосовується після наступного натискання «Грати». Зміна будь-якого налаштування тут також скидає все, що ви змінили в грі командою /ftui.</string>
     <string name="fw_touch_group_overlay">Екранне керування</string>
     <string name="fw_touch_haptics">Тактильний відгук: кнопки, повний нахил стіка, бій, низьке здоров\'я та сповіщення</string>
-    <string name="fw_touch_kb_swipe">Дотик трьома пальцями відкриває клавіатуру, чотирма — швидке меню</string>
     <string name="fw_touch_key_buttons">Кнопки стрибка та дії</string>
     <string name="fw_touch_key_size">Розмір кнопок стрибка та дії</string>
     <string name="fw_touch_less">Менше</string>

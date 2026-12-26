@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">Si applica alla prossima pressione di Gioca. Modificare un\'impostazione qui reimposta anche ciò che hai cambiato con /ftui nel gioco.</string>
     <string name="fw_touch_group_overlay">Comandi su schermo</string>
     <string name="fw_touch_haptics">Feedback aptico: pulsanti, levetta al massimo, combattimento, salute bassa e avvisi</string>
-    <string name="fw_touch_kb_swipe">Tocca con tre dita per aprire la tastiera, con quattro il Menu rapido</string>
     <string name="fw_touch_key_buttons">Pulsanti Salto e Usa</string>
     <string name="fw_touch_key_size">Dimensione dei pulsanti Salto e Usa</string>
     <string name="fw_touch_less">Meno</string>

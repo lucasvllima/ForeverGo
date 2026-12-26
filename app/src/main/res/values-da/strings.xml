@@ -588,7 +588,6 @@
     <string name="fw_touch_controls_hint">Gælder næste gang du trykker på Spil. Hvis du ændrer en indstilling her, nulstilles også alt, du har ændret med /ftui i spillet.</string>
     <string name="fw_touch_group_overlay">Skærmstyring</string>
     <string name="fw_touch_haptics">Haptik: knapper, fuldt stikudslag, kamp, lavt helbred og advarsler</string>
-    <string name="fw_touch_kb_swipe">Tryk med tre fingre åbner tastaturet, med fire fingre Hurtig menu</string>
     <string name="fw_touch_key_buttons">Hop- og Brug-knapper</string>
     <string name="fw_touch_key_size">Størrelse på Hop- og Brug-knapper</string>
     <string name="fw_touch_less">Mindre</string>

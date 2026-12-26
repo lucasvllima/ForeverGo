@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Vale a partir do próximo Jogar</string>
     <string name="fw_set_turn">Girar e rolar</string>
     <string name="fw_set_turn_tip">Arraste com dois dedos</string>
-    <string name="fw_set_tap">Teclado e Menu rápido</string>
-    <string name="fw_set_tap_tip">Toque com todos os dedos de uma vez</string>
-    <string name="fw_set_tap_three">Três dedos: teclado</string>
-    <string name="fw_set_tap_four">Quatro dedos: Menu rápido</string>
     <string name="fw_set_auto_run">Corrida automática</string>
     <string name="fw_set_auto_run_tip">Empurre o analógico bem para a frente</string>
     <string name="fw_set_connected">Conectado</string>

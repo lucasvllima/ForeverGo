@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">다음에 플레이를 누를 때 적용됩니다. 여기서 설정을 바꾸면 게임에서 /ftui로 바꾼 내용도 초기화됩니다.</string>
     <string name="fw_touch_group_overlay">화면 조작</string>
     <string name="fw_touch_haptics">햅틱: 버튼, 스틱 최대 기울기, 전투, 낮은 생명력, 알림</string>
-    <string name="fw_touch_kb_swipe">세 손가락 탭은 키보드, 네 손가락 탭은 빠른 메뉴 열기</string>
     <string name="fw_touch_key_buttons">점프 및 사용 버튼</string>
     <string name="fw_touch_key_size">점프 및 사용 버튼 크기</string>
     <string name="fw_touch_less">작게</string>

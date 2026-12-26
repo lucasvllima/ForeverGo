@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">Zmiana zadziała przy następnym naciśnięciu Graj. Zmiana ustawienia tutaj resetuje też wszystko, co zmieniono w grze przez /ftui.</string>
     <string name="fw_touch_group_overlay">Sterowanie na ekranie</string>
     <string name="fw_touch_haptics">Haptyka: przyciski, pełne wychylenie gałki, walka, niskie zdrowie i alerty</string>
-    <string name="fw_touch_kb_swipe">Stuknięcie trzema palcami otwiera klawiaturę, czterema – Menu szybkie</string>
     <string name="fw_touch_key_buttons">Przyciski skoku i użycia</string>
     <string name="fw_touch_key_size">Rozmiar przycisków skoku i użycia</string>
     <string name="fw_touch_less">Mniej</string>

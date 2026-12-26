@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Se aplică la următoarea pornire</string>
     <string name="fw_set_turn">Rotire și derulare</string>
     <string name="fw_set_turn_tip">Trage cu două degete</string>
-    <string name="fw_set_tap">Tastatură și Meniu rapid</string>
-    <string name="fw_set_tap_tip">Atinge cu toate degetele odată</string>
-    <string name="fw_set_tap_three">Trei degete: tastatură</string>
-    <string name="fw_set_tap_four">Patru degete: Meniu rapid</string>
     <string name="fw_set_auto_run">Alergare automată</string>
     <string name="fw_set_auto_run_tip">Împinge joystickul mult înainte</string>
     <string name="fw_set_connected">Conectat</string>

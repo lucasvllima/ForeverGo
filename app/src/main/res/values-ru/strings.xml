@@ -510,7 +510,6 @@
     <string name="fw_touch_controls_hint">Применяется при следующем нажатии «Играть». Изменение любой настройки здесь также сбрасывает всё, что вы изменили в игре командой /ftui.</string>
     <string name="fw_touch_group_overlay">Экранное управление</string>
     <string name="fw_touch_haptics">Тактильный отклик: кнопки, полный наклон стика, бой, низкое здоровье и оповещения</string>
-    <string name="fw_touch_kb_swipe">Касание тремя пальцами открывает клавиатуру, четырьмя — быстрое меню</string>
     <string name="fw_touch_key_buttons">Кнопки прыжка и действия</string>
     <string name="fw_touch_key_size">Размер кнопок прыжка и действия</string>
     <string name="fw_touch_less">Меньше</string>

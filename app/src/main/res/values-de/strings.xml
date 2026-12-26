@@ -587,7 +587,6 @@
     <string name="fw_touch_controls_hint">Gilt beim nächsten Tippen auf Spielen. Eine Änderung hier setzt auch alles zurück, was du im Spiel mit /ftui geändert hast.</string>
     <string name="fw_touch_group_overlay">Steuerung auf dem Bildschirm</string>
     <string name="fw_touch_haptics">Haptik: Tasten, voller Stick-Ausschlag, Kampf, niedrige Gesundheit und Warnungen</string>
-    <string name="fw_touch_kb_swipe">Tippen mit drei Fingern öffnet die Tastatur, mit vier Fingern das Schnellmenü</string>
     <string name="fw_touch_key_buttons">Tasten für Springen und Benutzen</string>
     <string name="fw_touch_key_size">Größe der Tasten für Springen und Benutzen</string>
     <string name="fw_touch_less">Weniger</string>

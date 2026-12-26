@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -108,14 +107,5 @@ class OpenerButton(context: Context, private val menu: Boolean, open: (View) -> 
         private const val GAP_DP = 8f
         // The addon's minimap ends 98 dp from the top (Hud.lua MINIMAP_DP).
         private const val TOP_DP = 104f
-
-        /** Opens the Quick Menu. Other fingers are let go first: one may hold the stick or the camera. */
-        fun openMenu(button: View) {
-            val now = SystemClock.uptimeMillis()
-            val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
-            (button.parent as? View)?.dispatchTouchEvent(cancel)
-            cancel.recycle()
-            TouchSession.onQuickMenu?.invoke()
-        }
     }
 }

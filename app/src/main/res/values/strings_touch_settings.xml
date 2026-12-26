@@ -20,7 +20,6 @@
     <string name="fw_touch_pad_handoff">Hide these controls when a controller connects</string>
     <string name="fw_touch_wheel">Action bars</string>
     <string name="fw_touch_mic">Voice button</string>
-    <string name="fw_touch_kb_swipe">Three-finger tap opens the keyboard, four-finger tap the Quick Menu</string>
 
 
 

@@ -9,6 +9,7 @@ local NEWS = {
 		"Grid layout: put every button where your thumbs reach. Choose Grid on the Layout page or in Edit Mode. Your wheel stays as it is.",
 		"Play with the game's own action bars: turn off Action bars on the Spellwheel page or in the quick menu.",
 		"Open the app's quick menu with one tap: Quick Options is in the gear's column.",
+		"Open the keyboard and the quick menu your way: a tap with 2, 3 or 4 fingers, or a button. Choose it in the app under Settings, Touch controls.",
 		"Edit Mode has one bar for the wheel and the grid, with Undo, Cancel and Save always in the same place.",
 		"Round or square buttons: pick the shape in Edit Mode.",
 		"Change your bags from the combined bag window: tap the small bag at its top left to show the bag slots.",

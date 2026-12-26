@@ -588,7 +588,6 @@
     <string name="fw_touch_controls_hint">Aplica-se na próxima vez que você tocar em Jogar. Alterar uma configuração aqui também redefine tudo o que você mudou com /ftui no jogo.</string>
     <string name="fw_touch_group_overlay">Controles na tela</string>
     <string name="fw_touch_haptics">Háptico: botões, analógico no máximo, combate, pouca vida e alertas</string>
-    <string name="fw_touch_kb_swipe">Tocar com três dedos abre o teclado; com quatro, o Menu rápido</string>
     <string name="fw_touch_key_buttons">Botões de Pular e Usar</string>
     <string name="fw_touch_key_size">Tamanho dos botões de Pular e Usar</string>
     <string name="fw_touch_less">Menos</string>

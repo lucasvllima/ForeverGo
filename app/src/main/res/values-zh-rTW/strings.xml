@@ -668,7 +668,6 @@
     <string name="fw_touch_controls_hint">下次點擊「開始遊戲」時生效。在此變更設定也會重設您在遊戲中透過 /ftui 所做的變更。</string>
     <string name="fw_touch_group_overlay">螢幕控制項</string>
     <string name="fw_touch_haptics">觸覺回饋：按鍵、搖桿推滿、戰鬥、低生命值和警報</string>
-    <string name="fw_touch_kb_swipe">三指點按開啟鍵盤，四指點按開啟快捷選單</string>
     <string name="fw_touch_key_buttons">跳躍和使用按鈕</string>
     <string name="fw_touch_key_size">跳躍和使用按鈕大小</string>
     <string name="fw_touch_less">更少</string>

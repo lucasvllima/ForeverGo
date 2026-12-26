@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">下次开始游戏时生效</string>
     <string name="fw_set_turn">转向和滚动</string>
     <string name="fw_set_turn_tip">双指拖动</string>
-    <string name="fw_set_tap">键盘和快捷菜单</string>
-    <string name="fw_set_tap_tip">所有手指同时点按</string>
-    <string name="fw_set_tap_three">三指：键盘</string>
-    <string name="fw_set_tap_four">四指：快捷菜单</string>
     <string name="fw_set_auto_run">自动奔跑</string>
     <string name="fw_set_auto_run_tip">将摇杆向前推到底</string>
     <string name="fw_set_connected">已连接</string>

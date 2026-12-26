@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">次のプレイから適用</string>
     <string name="fw_set_turn">視点回転とスクロール</string>
     <string name="fw_set_turn_tip">2本指でドラッグ</string>
-    <string name="fw_set_tap">キーボードとクイックメニュー</string>
-    <string name="fw_set_tap_tip">指をそろえて同時にタップ</string>
-    <string name="fw_set_tap_three">3本指: キーボード</string>
-    <string name="fw_set_tap_four">4本指: クイックメニュー</string>
     <string name="fw_set_auto_run">オートラン</string>
     <string name="fw_set_auto_run_tip">スティックを大きく前に倒す</string>
     <string name="fw_set_connected">接続済み</string>
