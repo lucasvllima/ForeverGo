@@ -1545,10 +1545,11 @@ local function clearTips()
 end
 
 local function clearWheel()
+	local wl, wt = ns.Rect("wheel")
+	if onGrid() then wl, wt = ns.WheelLeft(), select(2, ns.Screen()) - (ns.Screen() - ns.WheelLeft()) end
 	local l, b, w, h = auraTip:GetRect()
-	if not l then return end
+	if not (wl and l) then return end
 
-	local wl, wt = ns.WheelLeft(), select(2, ns.Screen()) - (ns.Screen() - ns.WheelLeft())
 	local s = auraTip:GetEffectiveScale() / UIParent:GetEffectiveScale()
 	local _, sh = ns.Screen()
 	local top, right, bottom = sh - (b + h) * s, (l + w) * s, sh - b * s

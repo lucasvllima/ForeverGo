@@ -354,9 +354,14 @@ local function shareOf(fit)
 	return s, s / fit
 end
 
--- Right edge talents must stay left of: the minimap and the default wheel, whichever is further left, minus 8 dp.
+-- Right edge talents must stay left of: the minimap and the wheel (on the grid the default one), whichever is further left, minus 8 dp.
 local function talentLimit(W)
-	local limit = math.min(W - ns.Grid().R, W - ns.Dp(ns.WHEEL_REACH_DP))
+	local limit = W - ns.Grid().R
+	local wheel = ns.Wheel
+	local reach = wheel and wheel.Reach and wheel.GEO and wheel.Reach(wheel.GEO)
+	if ns.GridSpot and ns.GridSpot("wheel") then reach = ns.WHEEL_REACH_DP end
+	if reach then limit = math.min(limit, W - ns.Dp(reach)) end
+
 	local ok, minimapLeft = pcall(function() return num(MinimapCluster:GetLeft()) end)
 	if ok and minimapLeft then limit = math.min(limit, minimapLeft) end
 

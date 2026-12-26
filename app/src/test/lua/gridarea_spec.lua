@@ -1,6 +1,6 @@
 -- Run from the repo root: lua app/src/test/lua/gridarea_spec.lua
 -- Only the player moves things: every other frame has one place on the wheel and on the grid, whatever the buttons do; a grid button stays
--- where it was put, on anything. Only the chat makes room for Jump, and only on the wheel. And the HUD fade behind a window.
+-- where it was put, on anything. Only the chat (Jump) and the talents (the wheel's size) make room, and only on the wheel. And the HUD fade behind a window.
 dofile("app/src/test/lua/guard.lua")
 local world = dofile("app/src/test/lua/grid_world.lua")
 local files = { "TouchCore", "Grid", "Slotless", "Wheel", "Context", "Buttons", "GridButtons", "GridCopy", "Actions", "Spellbook", "EditBar", "EditMode", "GridEdit", "GridChoose", "Windows", "Hud" }
@@ -36,17 +36,19 @@ end
 
 -- 1. One rectangle for everything else ------------------------------------------------------------------------------------------------
 local ns
+local function opened(name)
+	_G[name]:Show()
+	world.tick(1)
+	local rect = { world.rect(_G[name]) }
+	_G[name]:Hide()
+	world.tick(1)
+	return rect
+end
 -- linked: with the controls that go along when the player moves the whole wheel (Jump, the mic, stances).
 local function others(linked)
 	local out = { dock = copy(ns.Dock()), hud = copy(ns.HudRects()), left = ns.LeftInset() }
 	out.hud.chat = nil
-	for _, name in ipairs({ "CharacterFrame", "PlayerTalentFrame" }) do
-		_G[name]:Show()
-		world.tick(1)
-		out[name] = { world.rect(_G[name]) }
-		_G[name]:Hide()
-		world.tick(1)
-	end
+	out.character = opened("CharacterFrame")
 	for _, def in ipairs(ns.Elements()) do
 		if not ns.Grid.Has(def.id) and not def.blizz and (linked or def.link ~= "wheel" and not def.id:match("^key:[JM]")) then out[def.id] = { ns.Rect(def.id) } end
 	end
@@ -106,6 +108,16 @@ near(chatRight(), beside - ns.Dp(30), "beside Jump again")
 ns = boot({ char = copy(ns.char), forms = 3 })
 move("key:JUMP", -180, 0)
 near(chatRight(), beside - ns.Dp(30), "after a login")
+
+-- The talents: on the wheel they end left of the wheel the player shaped, as in Beta 5; on the grid the default wheel counts.
+ns = boot({ char = {}, forms = 3 })
+local function talentsRight() return opened("PlayerTalentFrame")[3] end
+local standard = talentsRight()
+ns.Wheel.SetGeo({ rowGap = 30 })
+near(talentsRight(), ns.Screen() - ns.Dp(ns.Wheel.Reach(ns.Wheel.GEO) + 8), "left of the wheel")
+assert(talentsRight() < standard - ns.Dp(5))
+assert(ns.Grid.SetMode("grid"))
+near(talentsRight(), standard, "the grid")
 
 -- 2. A button stays where the player put it: on every kind of control, through a login, another screen, a stance, wheel and back -----------
 ns = boot({ char = { mode = "grid", grid = { v = 3 } }, forms = 3 })

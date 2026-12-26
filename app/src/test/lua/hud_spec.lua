@@ -891,9 +891,16 @@ tick()
 assert(Q[1] == 2 and timers[1].delay == 0, "after 4 s the next one")
 tip.rect = { 1100, 300, 300, 200 }
 tick()
-local wl = ns.WheelLeft()
-assert(tip.point and tip.point[1] == "TOPRIGHT" and math.abs(tip.point[4] - (wl - ns.Grid().gap)) < 1e-6 and tip.point[5] == -268, "over the wheel: moved left of it")
-tip.onUp()
+local function besideWheel(left, what)
+	assert(tip.point and tip.point[1] == "TOPRIGHT" and math.abs(tip.point[4] - (left - ns.Grid().gap)) < 1e-6 and tip.point[5] == -268, what)
+	tip.onUp()
+end
+besideWheel((ns.Rect("wheel")), "over the wheel: moved left of where the player has it")
+ns.GridSpot = function() return {} end
+fire("UNIT_AURA", "player", added({ 1 }))
+tick()
+besideWheel(ns.WheelLeft(), "the grid: left of the default wheel's place")
+ns.GridSpot = nil
 assert(#Q == 0 and not tip.shown, "a tap clears the queue")
 fire("UNIT_AURA", "target", added({ 1 }))
 fire("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = { { auraInstanceID = 1 } } })

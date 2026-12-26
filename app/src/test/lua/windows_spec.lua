@@ -309,6 +309,20 @@ do
 	_G.MinimapCluster = nil
 end
 
+-- on the wheel the talents end 8 dp left of the player's own wheel, on the grid left of the default one
+do
+	local own, W = _G.ClassTalentFrame, ns.Screen()
+	own.w = 2400
+	ns.Wheel = { GEO = {}, Reach = function() return 300 end }
+	for reach, spot in pairs({ [300] = false, [231.1] = {} }) do
+		ns.GridSpot = function() return spot or nil end
+		blizzShow(own)
+		assert(math.abs(panelRight - (W - ns.Dp(reach + 8))) < 1e-6, "talents right edge " .. panelRight)
+		blizzHide(own)
+	end
+	ns.Wheel, ns.GridSpot = nil, nil
+end
+
 -- width from the layout attribute when Blizzard set one (read only)
 char.attrs["UIPanelLayout-width"] = 400
 blizzShow(char)
