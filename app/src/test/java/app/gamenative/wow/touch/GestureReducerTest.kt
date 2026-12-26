@@ -290,28 +290,46 @@ class GestureReducerTest {
     }
 
     @Test fun slowThreeFingerHoldIsNoTap() {
-        multiTap(3, hold = TouchSpec.MULTI_TAP_MAX_MS + 50)
+        multiTap(3, hold = TouchSpec.TAP_MAX_MS + 50)
         assertFalse(log.contains(Out.Keyboard))
     }
 
-    @Test fun slowThreeFingerTapWithFingersLandingApartStillCounts() {
-        listOf(0, 1, 2).forEach { down(it, 100f + it * 100f, 500f, it * 120L) }
-        listOf(0, 1, 2).forEach { move(it, 100f + it * 100f, 525f, 300) }
-        listOf(0, 1, 2).forEach { up(it, 100f + it * 100f, 525f, 430L + it) }
-        assertEquals(1, log.count { it == Out.Keyboard })
+    /** Each step is d(own), m(ove) or u(p) with the finger, x and time; y stays 500. */
+    private fun play(steps: String): List<Out> {
+        r.cancel()
+        r.beacon = Beacon(uiHover = false, window = false, at = 1000)
+        return steps.split(", ").flatMap { step ->
+            val (finger, x, t) = step.split(" ")
+            val id = finger.drop(1).toInt()
+            when (finger[0]) { 'd' -> down(id, x.toFloat(), 500f, t.toLong()); 'm' -> move(id, x.toFloat(), 500f, t.toLong()); else -> up(id, x.toFloat(), 500f, t.toLong()) }
+        }
     }
 
-    @Test fun firstFingerThatStartedADragBeforeTheThirdLandedIsStillATap() {
-        for (ui in listOf(true, false)) {
-            log.clear()
-            r.beacon = Beacon(uiHover = ui, window = false, at = 20)
-            down(0, 100f, 500f, 0)
-            move(0, 115f, 500f, 30)
-            listOf(1, 2).forEach { down(it, 100f + it * 100f, 500f, 30L + it * 10L) }
-            listOf(0, 1, 2).forEach { up(it, if (it == 0) 115f else 100f + it * 100f, 500f, 120) }
-            assertEquals("ui $ui", 1, log.count { it == Out.Keyboard })
-            assertEquals("nothing stays pressed", log.count { it == left(true) }, log.count { it == left(false) })
-        }
+    // The expected lists in the next three tests are what Beta 5 gave for the same touches.
+    @Test fun threeFingerTapLimitsAreThoseOfBeta5() {
+        val opens = listOf<Out>(MoveTo(100f, 500f), Out.Keyboard, Out.Haptic)
+        val nothing = listOf<Out>(MoveTo(100f, 500f))
+        assertEquals(opens, play("d0 100 0, d1 200 0, d2 300 0, u0 100 300, u1 200 300, u2 300 300"))
+        assertEquals("held 301 ms", nothing, play("d0 100 0, d1 200 0, d2 300 0, u0 100 301, u1 200 301, u2 300 301"))
+        assertEquals("third landed at 301 ms", nothing, play("d0 100 0, d1 200 5, d2 300 301, u0 100 302, u1 200 302, u2 300 310"))
+        assertEquals(opens, play("d0 100 0, d1 200 5, d2 300 10, m2 320 50, u0 100 100, u1 200 100, u2 320 100"))
+        assertEquals("slid 21 dp", nothing, play("d0 100 0, d1 200 5, d2 300 10, m2 321 50, u0 100 100, u1 200 100, u2 321 100"))
+    }
+
+    @Test fun threeOverlappingSpellTapsWithinHalfASecondAreNoTap() {
+        assertEquals(listOf<Out>(MoveTo(100f, 500f)), play("d0 100 0, d1 200 120, d2 300 240, u0 100 340, u1 200 400, u2 300 460"))
+    }
+
+    @Test fun laterFingersNeverStopACameraDragOrTurnItIntoATap() {
+        val spell = listOf(left(false), MoveTo(700f, 500f), left(true), left(false), AfterClick)
+        assertEquals(
+            listOf(MoveTo(500f, 500f), left(true), MoveBy(15f, 0f)) + spell + listOf(MoveTo(515f, 500f), left(true), left(false)),
+            play("d0 500 0, m0 515 60, d1 700 100, d2 800 130, u1 700 180, u2 800 210, u0 515 280"),
+        )
+        assertEquals(
+            listOf(MoveTo(500f, 500f), left(true), MoveBy(15f, 0f), MoveBy(15f, 0f)) + spell + listOf(MoveTo(530f, 500f), left(true), MoveBy(15f, 0f), MoveBy(15f, 0f), left(false)),
+            play("d0 500 0, m0 515 60, d1 700 100, d2 800 130, m0 530 150, u1 700 180, u2 800 210, m0 545 280, m0 560 400, u0 560 420"),
+        )
     }
 
     @Test fun aGestureTheSystemCancelsOpensNothingAndTheNextOneWorks() {

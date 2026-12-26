@@ -79,10 +79,6 @@ object TouchSpec {
     const val TAP_MAX_TRAVEL_DP = 20f
     const val HOLD_RIGHT_CLICK_MS = 450
 
-    // Three and four finger tap. Nothing else uses that many fingers, so a slow or sliding tap still counts.
-    const val MULTI_TAP_MAX_MS = 500L
-    const val MULTI_TAP_TRAVEL_DP = 30f
-
     // Two finger tap: stricter than three or four, as two fingers also turn, scroll, zoom and press two spells at once.
     const val TWO_TAP_MAX_MS = 250L        // first finger down to last finger up
     const val TWO_TAP_GAP_MS = 100L        // between the two landing, and between the two lifting

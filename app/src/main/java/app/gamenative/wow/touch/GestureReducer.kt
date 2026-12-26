@@ -93,13 +93,12 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         fingers[id] = Finger(x, y, t)
         if (fingers.size == 1) { tapStart = t; tapOk = true; multi = false; most = 0; twoOk = true; liftAt = 0L }
         most = maxOf(most, fingers.size)
-        if (t - tapStart > TouchSpec.MULTI_TAP_MAX_MS) tapOk = false
+        if (t - tapStart > TouchSpec.TAP_MAX_MS) tapOk = false
         if (fingers.size == 2 && (liftAt != 0L || t - tapStart > TouchSpec.TWO_TAP_GAP_MS || apart() > TouchSpec.TWO_TAP_APART_DP * density)) twoOk = false
         when (phase) {
             Phase.IDLE -> begin(id, x, y, t)
             Phase.PENDING, Phase.WAIT -> startTwo(id)
-            // The first finger slid far enough to start a drag before the third landed: still a tap.
-            Phase.WORLD, Phase.UI -> if (fingers.size == 3 && tapOk) startThree() else if (phase == Phase.WORLD && cand == null && fingers.size == 2) cand = id
+            Phase.WORLD -> if (cand == null && fingers.size == 2) cand = id
             Phase.TWO -> if (fingers.size == 3) startThree()
             else -> Unit
         }
@@ -110,7 +109,7 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         val (px, py) = f.x to f.y
         f.x = x
         f.y = y
-        if (travel(f) > TouchSpec.MULTI_TAP_TRAVEL_DP * density) tapOk = false
+        if (travel(f) > TouchSpec.TAP_MAX_TRAVEL_DP * density) tapOk = false
         if (travel(f) > TouchSpec.TWO_TAP_TRAVEL_DP * density) twoOk = false
         when (phase) {
             Phase.PENDING -> if (id == pid && travel(f) > slop) startDrag(t)
@@ -131,7 +130,7 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
         val f = fingers[id] ?: return@run
         f.x = x
         f.y = y
-        if (t - f.downT > TouchSpec.MULTI_TAP_MAX_MS || travel(f) > TouchSpec.MULTI_TAP_TRAVEL_DP * density) tapOk = false
+        if (t - f.downT > TouchSpec.TAP_MAX_MS || travel(f) > TouchSpec.TAP_MAX_TRAVEL_DP * density) tapOk = false
         if (t - tapStart > TouchSpec.TWO_TAP_MAX_MS || travel(f) > TouchSpec.TWO_TAP_TRAVEL_DP * density || (liftAt != 0L && t - liftAt > TouchSpec.TWO_TAP_GAP_MS)) twoOk = false
         if (liftAt == 0L) liftAt = t
         when (phase) {
@@ -390,8 +389,6 @@ class GestureReducer(private val density: Float, var twoFingerTurn: Boolean = tr
     }
 
     private fun startThree() {
-        resumeAt = 0
-        button(MouseButton.LEFT, false)
         button(MouseButton.RIGHT, false)
         phase = Phase.THREE
         multi = true
