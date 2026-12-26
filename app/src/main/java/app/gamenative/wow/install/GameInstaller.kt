@@ -13,6 +13,7 @@ import app.gamenative.wow.tact.ArchiveIndex
 import app.gamenative.wow.tact.Blte
 import app.gamenative.wow.tact.Cdn
 import app.gamenative.wow.tact.EncodingLookup
+import app.gamenative.wow.tact.InstallEntry
 import app.gamenative.wow.tact.InstallManifest
 import app.gamenative.wow.tact.Psv
 import app.gamenative.wow.tact.TactConfig
@@ -162,8 +163,7 @@ class GameInstaller(
         }
 
         val installEkey = buildConfig.getValue("install").getOrElse(1) { throw IOException("Build config has no install manifest key") }
-        val (manifest, tagTypes) = InstallManifest.parseWithTagTypes(Blte.decode(cdn.require("data", installEkey)))
-        val wanted = InstallManifest.select(manifest, tagTypes, setOf("Windows", req.arch, req.locale, req.region.uppercase()))
+        val wanted = req.selectFiles(Blte.decode(cdn.require("data", installEkey)))
         val paths = CaseFolder()
         val ekeys = EncodingLookup(cdn, buildConfig.getValue("encoding")[1]).find(wanted.map { it.ckey }.toSet())
         for (entry in wanted) {
@@ -404,6 +404,16 @@ internal fun InstallRequest.keepingInstallRegion(): InstallRequest {
     val locale = GameLanguages.chosen?.code ?: tags.firstOrNull { Regex("[a-z]{2}[A-Z]{2}").matches(it) } ?: locale
     val region = GameRegions.chosen?.code ?: row["Branch"]?.takeIf { it.length == 2 } ?: region
     return copy(locale = locale, region = region)
+}
+
+/**
+ * The files of the decoded install [manifest] this request installs. China has its own client under the same name as
+ * everyone else's, so a region the manifest doesn't list counts as US: with no region tag, both would be selected.
+ */
+internal fun InstallRequest.selectFiles(manifest: ByteArray): List<InstallEntry> {
+    val (entries, tagTypes) = InstallManifest.parseWithTagTypes(manifest)
+    val regionTag = region.uppercase().takeIf { it in tagTypes } ?: "US"
+    return InstallManifest.select(entries, tagTypes, setOf("Windows", arch, locale, regionTag))
 }
 
 /**

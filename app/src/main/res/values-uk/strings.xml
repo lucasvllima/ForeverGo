@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">Застосовується після наступного натискання «Грати». Зміна будь-якого налаштування тут також скидає все, що ви змінили в грі командою /ftui.</string>
     <string name="fw_touch_group_overlay">Екранне керування</string>
     <string name="fw_touch_haptics">Тактильний відгук: кнопки, повний нахил стіка, бій, низьке здоров\'я та сповіщення</string>
-    <string name="fw_touch_kb_swipe">Дотик трьома пальцями відкриває клавіатуру, чотирма — швидке меню</string>
     <string name="fw_touch_key_buttons">Кнопки стрибка та дії</string>
     <string name="fw_touch_key_size">Розмір кнопок стрибка та дії</string>
     <string name="fw_touch_less">Менше</string>
@@ -654,7 +653,7 @@
     <string name="fw_touch_stick_lock">Закріпити стік: він лишається на місці, дотик будь-де в його зоні керує ним</string>
     <string name="fw_touch_stick_size">Розмір стика руху</string>
     <string name="fw_touch_two_finger_turn">Два пальці: ведіть убік, щоб повернути, вгору або вниз — щоб прокрутити</string>
-    <string name="fw_touch_wheel">Коло заклинань</string>
+    <string name="fw_touch_wheel">Панелі дій</string>
     <string name="fw_try_again">Повторити</string>
     <string name="fw_try_anyway">Усе одно спробувати</string>
     <string name="fw_unknown_error">невідома помилка</string>
@@ -711,7 +710,7 @@
     <string name="fw_tour_keyboard_title">Клавіатура</string>
     <string name="fw_tour_keyboard_body">Торкніться трьома пальцями, щоб відкрити клавіатуру для чату.</string>
     <string name="fw_tour_menu_title">Швидке меню</string>
-    <string name="fw_tour_menu_body">Торкніться чотирма пальцями для швидкого меню: клавіатура, коло заклинань, ліміт FPS й інше.</string>
+    <string name="fw_tour_menu_body">Торкніться чотирма пальцями для швидкого меню: клавіатура, панелі дій, ліміт FPS й інше.</string>
     <string name="fw_tour_change_title">Змінюйте що завгодно</string>
     <string name="fw_tour_change_body">Налаштування › Керування › Жести вмикає й вимикає жести.</string>
     <string name="fw_tour_more_title">Потрібно більше?</string>

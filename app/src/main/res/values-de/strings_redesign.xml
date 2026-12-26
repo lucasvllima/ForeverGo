@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Gilt ab dem nächsten Spielen</string>
     <string name="fw_set_turn">Drehen und scrollen</string>
     <string name="fw_set_turn_tip">Mit zwei Fingern ziehen</string>
-    <string name="fw_set_tap">Tastatur und Schnellmenü</string>
-    <string name="fw_set_tap_tip">Mit allen Fingern gleichzeitig tippen</string>
-    <string name="fw_set_tap_three">Drei Finger: Tastatur</string>
-    <string name="fw_set_tap_four">Vier Finger: Schnellmenü</string>
     <string name="fw_set_auto_run">Auto-Lauf</string>
     <string name="fw_set_auto_run_tip">Stick weit nach vorn schieben</string>
     <string name="fw_set_connected">Verbunden</string>

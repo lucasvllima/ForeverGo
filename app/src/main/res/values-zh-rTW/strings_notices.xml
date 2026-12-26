@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">測試版，無更新</string>
+    <string name="fw_get_release">取得正式版</string>
+    <string name="fw_slow_first_start">更新後首次啟動可能需要幾分鐘。</string>
+    <string name="fw_old_driver_title">圖形驅動程式過舊</string>
+    <string name="fw_old_driver_message">遊戲需要 Vulkan 1.3，此裝置的驅動程式為 %1$s。</string>
+</resources>

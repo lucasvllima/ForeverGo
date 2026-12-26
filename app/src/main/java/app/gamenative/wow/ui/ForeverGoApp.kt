@@ -412,6 +412,18 @@ fun ForeverGoApp(
                 overridden = presetOverridden,
             )
         }
+        launcher.oldDriverVulkan?.let { version ->
+            FwDialog(
+                title = stringResource(R.string.fw_old_driver_title),
+                message = stringResource(R.string.fw_old_driver_message, version),
+                confirm = stringResource(R.string.fw_try_anyway),
+                onConfirm = {
+                    launcher.oldDriverVulkan = null
+                    launcher.launchGame(confirmedUnsupported = true)
+                },
+                onDismiss = { launcher.oldDriverVulkan = null },
+            )
+        }
         if (launcher.unsupportedDeviceWarning) {
             FwDialog(
                 title = stringResource(R.string.fw_gpu_warning_title),

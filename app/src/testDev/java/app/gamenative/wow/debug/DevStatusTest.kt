@@ -32,14 +32,17 @@ class DevStatusTest {
     }
 
     @Test
-    fun redAndYellowGoStaleAfterFifteenMinutes() {
-        val limit = 1_000_000 + 15 * 60_000L
+    fun redAndYellowEndAfterTenMinutesAndGreenAfterTenSeconds() {
+        val limit = 1_000_000 + 10 * 60_000L
         listOf("red|a", "yellow|a").mapNotNull(::parse).forEach {
-            assertFalse(it.isStale(limit - 1))
-            assertTrue(it.isStale(limit))
+            assertFalse(it.hasEnded(limit - 1))
+            assertTrue(it.hasEnded(limit))
         }
-        assertFalse(parse("green|a")!!.isStale(limit * 10))
-        // The phone's clock can be set back.
+        assertFalse(parse("green|a")!!.hasEnded(1_009_999))
+        assertTrue(parse("green|a")!!.hasEnded(1_010_000))
+        // The phone's clock can be set back, a little or far.
+        assertFalse(parse("red|a")!!.hasEnded(999_000))
+        assertTrue(parse("red|a")!!.hasEnded(1_000_000 - 10 * 60_000L))
         assertEquals(0, parse("red|a")!!.minutes(0))
     }
 }

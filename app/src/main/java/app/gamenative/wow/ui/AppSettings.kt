@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import app.gamenative.BuildConfig
 import app.gamenative.PrefManager
 import app.gamenative.R
+import app.gamenative.utils.AppUpdater
 import app.gamenative.utils.LocaleHelper
 import app.gamenative.utils.renderReleaseNotes
 import app.gamenative.wow.ui.components.FwButton
@@ -71,14 +72,19 @@ internal fun AppPane(launcher: LauncherController, onShowTour: () -> Unit, onOpe
     )
 }
 
+/** For the screens: the owner tells dev builds apart by their number. Reports and the updater use the full name. */
+internal val shownVersion = if (BuildConfig.DEV) "Dev ${BuildConfig.VERSION_CODE}" else BuildConfig.VERSION_NAME
+
 /** The app's version and everything about its update. */
 @Composable
-private fun VersionCard(launcher: LauncherController) {
+internal fun VersionCard(launcher: LauncherController, testBuild: Boolean = AppUpdater.isTestBuild()) {
+    val context = LocalContext.current
     val update = launcher.appUpdate
-    val version = "v${BuildConfig.VERSION_NAME}"
+    val version = if (BuildConfig.DEV) shownVersion else "v$shownVersion"
     val state = when {
         update != null -> stringResource(R.string.fw_version_1_s_is_available, update.version)
         launcher.appUpdateCheckFailed -> stringResource(R.string.fw_couldn_t_reach_github_to_check_for)
+        testBuild -> stringResource(R.string.fw_test_build_no_updates)
         launcher.appUpdateChecked -> stringResource(R.string.fw_set_up_to_date)
         launcher.isCheckingAppUpdate -> stringResource(R.string.fw_checking)
         else -> null
@@ -99,6 +105,7 @@ private fun VersionCard(launcher: LauncherController) {
             }
 
             when {
+                testBuild -> FwButton(stringResource(R.string.fw_get_release), { Links.open(context, "${Links.REPO}/releases/latest") }, kind = FwButtonKind.Ghost, small = true)
                 update == null -> FwButton(stringResource(R.string.fw_set_check_updates), launcher::checkAppUpdate, kind = FwButtonKind.Ghost, small = true)
                 !launcher.isDownloadingAppUpdate ->
                     FwButton(if (launcher.downloadedApk?.exists() == true) stringResource(R.string.fw_install_update) else stringResource(R.string.fw_update_app), launcher::performAppUpdate, icon = FwIcons.Download, small = true)

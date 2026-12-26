@@ -36,7 +36,7 @@ local AURA_TIP_TIME, AURA_TIP_QUEUE = 4, 3
 local MINIMAP_DP, CHAT_H_DP = 96, 48
 -- The minimap's art (zone bar, clock, round map and its buttons) sits this far from the right and top screen edges.
 local MINIMAP_EDGE_R_DP, MINIMAP_EDGE_T_DP = 4, 2
--- Chat ends this far left of the Jump button wherever our Edit Mode put it.
+-- On the wheel, chat ends this far left of the Jump button wherever our Edit Mode put it.
 local CHAT_JUMP_GAP_DP = 6
 -- Our Group | Quests switch over the left column.
 local TABS_W_DP, TABS_H_DP = 150, 22
@@ -48,8 +48,6 @@ local STICK_REST_X_FRAC, STICK_REST_Y_FRAC, STICK_R_DP = 0.3, 0.6, 56
 local MIC_LEFT_DP, MIC_SIZE_DP = 192, 26
 -- Wheel.Jump / TouchLayoutStore key:JUMP: right edge and bottom edge, dp from BOTTOMRIGHT, and the diameter.
 local JUMP_X_DP, JUMP_SIZE_DP = 168.5, 42
--- Wheel.Reach: the wheel's leftmost slot edge, dp from the right edge.
-local WHEEL_REACH_DP = 231.1
 -- Cast bar above the wheel's bottom edge.
 local CAST_Y_DP = 82
 -- Hub Party page: the group frames' scale, in percent.
@@ -185,6 +183,27 @@ end
 -- party/raid frames in the same box, all above the stick zone. Target right of the player, focus under it.
 -- Buffs and debuffs sit in the top right like the gamepad layout, right-aligned just left of the minimap's art.
 -- Aura boxes reserve every row Blizzard can wrap to.
+local function onGrid() return ns.GridSpot ~= nil and ns.GridSpot("wheel") ~= nil end
+
+-- The chat's right edge. On the wheel it makes room for the wheel's size and for Jump; on the grid nothing moves it.
+local function chatEnd(g, chatLeft, chatH)
+	local wheel, side = ns.Wheel, math.max(g.cluster, ns.Dp(16))
+	if onGrid() then return g.w - ns.Dp(ns.WHEEL_REACH_DP) - side end
+
+	local jump = wheel and wheel.Jump and wheel.GEO and wheel.Jump(wheel.GEO)
+	local jumpX = jump and jump.x or JUMP_X_DP
+	local jumpSize = jump and jump.size or JUMP_SIZE_DP
+	local wheelReach = wheel and wheel.Reach and wheel.GEO and wheel.Reach(wheel.GEO) or ns.WHEEL_REACH_DP
+	local chatRight = g.w - ns.Dp(math.max(wheelReach, jumpX + jumpSize)) - side
+	local jumpKey = _G.ForeverywhereTouchKeyJUMP
+	local jl, _, _, jb = ns.Rect("key:JUMP")
+	if jl and jumpKey and jumpKey:IsShown() and jb > g.h - g.B - chatH and jl > chatLeft then
+		chatRight = math.min(chatRight, jl - ns.Dp(CHAT_JUMP_GAP_DP))
+	end
+
+	return chatRight
+end
+
 function ns.HudRects()
 	local g = ns.Grid()
 	local pw, ph = ns.Dp(PLAYER_W_DP), ns.Dp(PLAYER_W_DP) * UNIT_H / UNIT_W
@@ -220,19 +239,9 @@ function ns.HudRects()
 	local tracker = box(trackerL, columnTop, ns.Dp(TRACKER_W_DP), stickTop - g.gap - columnTop)
 	local party = box(g.L, columnTop, tracker.w, tracker.h)
 	party.scale = ns.HudGroupScale() / 100
-	local jump = ns.Wheel and ns.Wheel.Jump and ns.Wheel.GEO and ns.Wheel.Jump(ns.Wheel.GEO)
-	local jumpX = jump and jump.x or JUMP_X_DP
-	local jumpSize = jump and jump.size or JUMP_SIZE_DP
 	local chatLeft = ns.Dp(MIC_LEFT_DP + MIC_SIZE_DP) + g.cluster
-	local wheelReach = ns.Wheel and ns.Wheel.Reach and ns.Wheel.GEO and ns.Wheel.Reach(ns.Wheel.GEO) or WHEEL_REACH_DP
-	local chatRight = g.w - ns.Dp(math.max(wheelReach, jumpX + jumpSize)) - math.max(g.cluster, ns.Dp(16))
 	local chatH = ns.Dp(CHAT_H_DP)
-	local jumpKey = _G.ForeverywhereTouchKeyJUMP
-	local jl, _, _, jb = ns.Rect("key:JUMP")
-	if jl and jumpKey and jumpKey:IsShown() and jb > g.h - g.B - chatH and jl > chatLeft then
-		chatRight = math.min(chatRight, jl - ns.Dp(CHAT_JUMP_GAP_DP))
-	end
-	local chatW = math.max(ns.Dp(80), chatRight - chatLeft)
+	local chatW = math.max(ns.Dp(80), chatEnd(g, chatLeft, chatH) - chatLeft)
 	local chat = box(chatLeft, g.h - g.B - chatH, chatW, chatH)
 	local castW, castH = frameSize("PlayerCastingBarFrame")
 	local cast = box((g.w - castW) / 2, g.h - ns.Dp(CAST_Y_DP) - castH, castW, castH)
@@ -260,48 +269,42 @@ end
 local function editModeOpen() return EditModeManagerFrame and (EditModeManagerFrame.editModeActive or (EditModeManagerFrame.IsShown and EditModeManagerFrame:IsShown())) end
 ns.EditModeOpen = editModeOpen
 
-local function wantHidden() return ns.On("hud") and ns.On("hudHideBars") end
-
--- Stock bars hidden while the session runs, without touching the Edit Mode layout (it syncs to the player's PC).
--- Bar 1 (ConsolePort hideEditModeFrame + HideBlizzard): Hide, reparent to a hidden frame and stop the events that re-show it;
--- undone the other way. Bars 2-8, stance and pet bars are parked on the hidden frame too. Protected, so out of combat only.
-local BAR_EVENTS = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID" }
-local GRID_BARS = { "StanceBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "PetActionBar" }
-local hider, barParents = nil, {}
-local function park(name, hide)
-	local bar = _G[name]
-	if not (bar and bar.SetParent) then return end
-
-	local main = name == "MainActionBar"
-	if hide then
-		if not hider then
-			hider = CreateFrame("Frame")
-			hider:Hide()
-		end
-		if bar:GetParent() == hider then return end
-
-		barParents[name] = bar:GetParent()
-		if main then
-			for _, event in ipairs(BAR_EVENTS) do bar:UnregisterEvent(event) end
-			ns.Raw(bar, "Hide")
-		end
-		bar:SetParent(hider)
-	elseif barParents[name] then
-		bar:SetParent(barParents[name])
-		barParents[name] = nil
-		if main then
-			for _, event in ipairs(BAR_EVENTS) do bar:RegisterEvent(event) end
-			bar:Show()
+-- Stock bars hidden while the session runs, without touching the Edit Mode layout (it syncs to the player's PC): they live in a frame of
+-- ours, and only that frame is shown or hidden. Their own Show is Blizzard's Lua, and called from here it leaves fields behind that
+-- Blizzard's code may not use in a fight (SetCooldown refuses). So the move is a restricted snippet and the hiding a state driver: both
+-- run in Blizzard's secure execution, and so does every OnShow and OnHide below them. The bars stay in the frame when it is shown again.
+-- Protected, so out of combat only.
+local MAIN_BARS = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" }
+local OWN_BARS = { "StanceBar", "PetActionBar" }
+local TAKE = [[self:GetFrameRef("bar"):SetParent(self:GetFrameRef("holder"))]]
+local holders = {}
+local function park(names, hide)
+	for _, name in ipairs(hide and names or {}) do
+		local bar = _G[name]
+		-- Any other parent: another bar addon has it.
+		if bar and bar.GetParent and bar:GetParent() == UIParent then
+			if not holders[names] then
+				-- Protected by its template: a snippet gives a frame no other kind of parent.
+				holders[names] = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
+				holders[names]:SetAllPoints()
+				holders[names]:SetFrameLevel(UIParent:GetFrameLevel())
+			end
+			ns.Secure:SetFrameRef("bar", bar)
+			ns.Secure:SetFrameRef("holder", holders[names])
+			ns.Secure:Execute(TAKE)
 		end
 	end
+	if holders[names] then RegisterStateDriver(holders[names], "visibility", hide and "hide" or "show") end
 end
 
+-- With the Action bars switch off the game's own bars are back, or another addon has the place. ForeverGo's stances and pet stay, so the
+-- bars for those do not come back.
 local function syncMainBar()
 	if not (ns.db and not editModeOpen()) then return end
 
-	local hide = wantHidden()
-	park("MainActionBar", hide)
-	for _, name in ipairs(GRID_BARS) do park(name, hide) end
+	local hide = ns.On("hud") and ns.On("hudHideBars")
+	park(MAIN_BARS, hide and ns.On("wheel"))
+	park(OWN_BARS, hide)
 end
 
 local applyChrome, releaseChrome
@@ -348,7 +351,7 @@ ns.Listen("PLAYER_ENTERING_WORLD", function() hookEditMode() request() end)
 ns.Listen("EDIT_MODE_LAYOUTS_UPDATED", settle)
 ns.Listen("PLAYER_SPECIALIZATION_CHANGED", request)
 ns.Listen("FWT_ENABLED", request)
-ns.Listen("FWT_SETTING", function(key) if key == "touch" or key == "addonUi" or key:find("^hud") then request() end end)
+ns.Listen("FWT_SETTING", function(key) if key == "touch" or key == "addonUi" or key == "wheel" or key:find("^hud") then request() end end)
 ns.Listen("FWT_SCREEN", request)
 ns.Listen("CVAR_UPDATE", function(name) if type(name) == "string" and name:lower() == "inputdeviceinterfacestyle" then request() end end)
 
@@ -859,7 +862,7 @@ local function placeLoot(rect)
 	ns.MoveBlizz(loot, "TOPLEFT", rect.l, -rect.t)
 end
 
--- The leave-vehicle button is a child of MainActionBar, which the HUD parks on a hidden frame. It moves to UIParent and back only
+-- The leave-vehicle button is a child of MainActionBar, which the HUD hides. It moves to UIParent and back only
 -- while hidden: changing a shown button's visibility would run its OnShow (Edit Mode's bar layout) from our code. Blizzard still
 -- decides when it shows (CanExitVehicle on the main bar state).
 local function vehicleParent(parent)
@@ -1266,8 +1269,15 @@ if hooksecurefunc and ObjectiveTrackerFrame and type(ObjectiveTrackerFrame.Apply
 	pcall(hooksecurefunc, ObjectiveTrackerFrame, "ApplySystemAnchor", applyTracker)
 end
 for _, event in ipairs({ "FWT_READY", "FWT_ENABLED", "EDIT_MODE_LAYOUTS_UPDATED" }) do ns.Listen(event, function() ns.AfterCombat("hudchrome", applyChrome) end) end
--- The chat's right edge follows the Jump button, which moves on its own or with the wheel cluster it is linked to.
-ns.Listen("FWT_LAYOUT", function(id) if id == "key:JUMP" or id == "wheel" then applyTracker() end end)
+-- On the wheel the chat's right edge follows the Jump button, which moves on its own or with the wheel cluster it is linked to.
+ns.Listen("FWT_LAYOUT", function(id) if (id == "key:JUMP" or id == "wheel") and not onGrid() then applyTracker() end end)
+local wasGrid
+ns.Listen("FWT_GRID", function()
+	if onGrid() == wasGrid then return end
+
+	wasGrid = onGrid()
+	applyTracker()
+end)
 ns.Listen("LOOT_OPENED", function()
 	if not (C_Timer and ns.db and ns.On("hud")) or editModeOpen() then return end
 
@@ -1536,6 +1546,7 @@ end
 
 local function clearWheel()
 	local wl, wt = ns.Rect("wheel")
+	if onGrid() then wl, wt = ns.WheelLeft(), select(2, ns.Screen()) - (ns.Screen() - ns.WheelLeft()) end
 	local l, b, w, h = auraTip:GetRect()
 	if not (wl and l) then return end
 

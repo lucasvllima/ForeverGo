@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">Відкрити клавіатуру</string>
+    <string name="fw_open_menu">Відкрити Швидке меню</string>
+    <string name="fw_open_two">2 пальці</string>
+    <string name="fw_open_three">3 пальці</string>
+    <string name="fw_open_four">4 пальці</string>
+    <string name="fw_open_button">Кнопка</string>
+    <string name="fw_open_back">Назад</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">テスト版（更新なし）</string>
+    <string name="fw_get_release">正式版を入手</string>
+    <string name="fw_slow_first_start">更新後の初回起動には数分かかることがあります。</string>
+    <string name="fw_old_driver_title">グラフィックドライバーが古すぎます</string>
+    <string name="fw_old_driver_message">ゲームにはVulkan 1.3が必要です。この端末のドライバーは%1$sです。</string>
+</resources>

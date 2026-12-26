@@ -15,6 +15,7 @@ local DOES = {
 local selected, register
 
 local function cluster(id, def)
+	if ns.Fixed(def) then return nil end
 	if id == "pet" then return "pet" end
 	if id:match("^quick:") then return "quick" end
 	if def.link == "wheel" or id:match("^key:") then return "wheel" end
@@ -58,6 +59,8 @@ local function setPlace(id, key, value)
 	ns.SetPlace(id, place)
 end
 
+local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
+
 local function card(ui, def)
 	local id = def.id
 	ui.Section(def.name)
@@ -66,14 +69,16 @@ local function card(ui, def)
 		return ui.Button("Close", function() select(nil) end)
 	end
 
-	ui.Stepper("button:scale", "Size", {
-		min = def.minScale * 100, max = def.maxScale * 100, step = 5, unit = "%", fmt = "%.0f",
-		get = function() return (ns.Place(id).scale or 1) * 100 end, set = function(v) setPlace(id, "scale", v / 100) end,
-	})
-	ui.Toggle("button:visible", "Visible", {
-		get = function() return ns.Place(id).visible ~= false end, set = function(v) setPlace(id, "visible", v) end,
-		disabled = id == "menu" and function() return "The way to this menu" end or nil,
-	})
+	if not (onGrid() and ns.Grid.Has(id)) then
+		ui.Stepper("button:scale", "Size", {
+			min = def.minScale * 100, max = def.maxScale * 100, step = 5, unit = "%", fmt = "%.0f",
+			get = function() return (ns.Place(id).scale or 1) * 100 end, set = function(v) setPlace(id, "scale", v / 100) end,
+		})
+		ui.Toggle("button:visible", "Visible", {
+			get = function() return ns.Place(id).visible ~= false end, set = function(v) setPlace(id, "visible", v) end,
+			disabled = id == "menu" and function() return "The way to this menu" end or nil,
+		})
+	end
 
 	local i = tonumber(id:match("^quick:(%d+)$"))
 	if i then
@@ -107,12 +112,23 @@ local function list(ui, kind)
 	end
 end
 
+local function buildPet(ui)
+	ui.Section("Pet")
+	ui.Toggle("petCluster", "Pet ring")
+	list(ui, "pet")
+end
+
 local function build(_, ui)
 	local def = selected and defOf(selected)
-	if def then card(ui, def) end
+	local kind = def and cluster(selected, def)
+	if kind and not (onGrid() and kind == "quick") then card(ui, def) end
 
-	ui.Section("Spellwheel cluster")
+	ui.Section(onGrid() and "Buttons" or "Spellwheel cluster")
 	list(ui, "wheel")
+	if onGrid() then
+		ui.Info("", nil, { desc = "Spells and quick buttons are added, sized and removed in Edit Mode." })
+		return buildPet(ui)
+	end
 
 	ui.Section("Quick buttons")
 	ui.Toggle("quickButtons", "Quick buttons")
@@ -126,12 +142,17 @@ local function build(_, ui)
 		end,
 	})
 	list(ui, "quick")
-
-	ui.Section("Pet")
-	ui.Toggle("petCluster", "Pet ring")
-	list(ui, "pet")
+	buildPet(ui)
 end
 
 local SPEC = { title = "Buttons", icon = "Interface\\AddOns\\ForeverGo\\Art\\tab_buttons", order = 30, hint = HINT, build = build }
 register = function() ns.Hub.AddPage("buttons", SPEC) end
 register()
+
+local was = false
+ns.Listen("FWT_GRID", function()
+	if onGrid() == was then return end
+
+	was = onGrid()
+	register()
+end)

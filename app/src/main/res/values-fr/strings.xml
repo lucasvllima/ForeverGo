@@ -639,7 +639,6 @@
     <string name="fw_touch_controls_hint">S\'applique la prochaine fois que vous appuierez sur Jouer. Modifier un réglage ici réinitialise aussi tout ce que vous avez changé avec /ftui dans le jeu.</string>
     <string name="fw_touch_group_overlay">Commandes à l\'écran</string>
     <string name="fw_touch_haptics">Retour haptique : boutons, joystick à fond, combat, points de vie bas et alertes</string>
-    <string name="fw_touch_kb_swipe">Un toucher à trois doigts ouvre le clavier, à quatre doigts le Menu rapide</string>
     <string name="fw_touch_key_buttons">Boutons Saut et Utiliser</string>
     <string name="fw_touch_key_size">Taille des boutons Saut et Utiliser</string>
     <string name="fw_touch_less">Moins</string>
@@ -654,7 +653,7 @@
     <string name="fw_touch_stick_lock">Verrouiller le stick : il reste en place, un appui n’importe où dans sa zone le dirige</string>
     <string name="fw_touch_stick_size">Taille du stick de déplacement</string>
     <string name="fw_touch_two_finger_turn">Deux doigts : glisser sur le côté pour tourner, vers le haut ou le bas pour défiler</string>
-    <string name="fw_touch_wheel">Roue de sorts</string>
+    <string name="fw_touch_wheel">Barres d\'action</string>
     <string name="fw_try_again">Réessayer</string>
     <string name="fw_try_anyway">Essayer quand même</string>
     <string name="fw_unknown_error">erreur inconnue</string>
@@ -711,7 +710,7 @@
     <string name="fw_tour_keyboard_title">Clavier</string>
     <string name="fw_tour_keyboard_body">Touchez avec trois doigts pour ouvrir le clavier du chat.</string>
     <string name="fw_tour_menu_title">Menu rapide</string>
-    <string name="fw_tour_menu_body">Touchez avec quatre doigts pour le Menu rapide : clavier, roue de sorts, limite de FPS et plus.</string>
+    <string name="fw_tour_menu_body">Touchez avec quatre doigts pour le Menu rapide : clavier, barres d\'action, limite de FPS et plus.</string>
     <string name="fw_tour_change_title">Tout changer</string>
     <string name="fw_tour_change_body">Activez ou désactivez les gestes dans Paramètres › Commandes › Gestes.</string>
     <string name="fw_tour_more_title">Besoin d\'autre chose ?</string>

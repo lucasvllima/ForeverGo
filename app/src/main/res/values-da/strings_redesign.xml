@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Gælder fra næste Spil</string>
     <string name="fw_set_turn">Drej og rul</string>
     <string name="fw_set_turn_tip">Træk med to fingre</string>
-    <string name="fw_set_tap">Tastatur og Hurtig menu</string>
-    <string name="fw_set_tap_tip">Tryk med alle fingre på én gang</string>
-    <string name="fw_set_tap_three">Tre fingre: tastatur</string>
-    <string name="fw_set_tap_four">Fire fingre: Hurtig menu</string>
     <string name="fw_set_auto_run">Auto-løb</string>
     <string name="fw_set_auto_run_tip">Skub sticken langt frem</string>
     <string name="fw_set_connected">Tilsluttet</string>

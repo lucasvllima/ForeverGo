@@ -46,7 +46,7 @@ end
 -- GetBagsShown looks like a read but stores its list for Blizzard's own code (ns.BagsShown in Core.lua).
 local CALLS = { "ShowUIPanel(", "HideUIPanel(", "UpdateContainerFrameAnchors(", ":GetBagsShown(" }
 -- Opening or closing the bags from addon code writes Blizzard's bag setup, which taints the next bank visit (Buttons.lua, bags).
-local BAGS = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack", "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag" }
+local BAGS = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack", "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "CloseAllWindows" }
 -- Edit Mode layouts sync to the player's PC: no layout write, import or switch, and no Blizzard Edit Mode dialog driven from code.
 local EDIT_MODE = { "SaveLayouts", "SetActiveLayout", "DeleteLayout", "ImportLayout", "OnLayoutAdded", "OnLayoutDeleted", "ShowImportLayoutDialog", "MakeNewLayout" }
 
@@ -216,11 +216,17 @@ assert(#controllerProblems("Control.lua", 'if addFilter then addFilter("CHAT_MSG
 assert(#controllerProblems("Control.lua", "pcall(C_EditMode.GetLayouts)\n") > 0)
 assert(#controllerProblems("Beacon.lua", "local manager = EditModeManagerFrame\nreturn manager.editModeActive\n") == 0)
 
+-- The grid's files are among those read. What they do to protected buttons in a fight is run in combatdriver_spec and gridapply_spec.
+-- CloseAllWindows closes the bags too, which taints them as the calls in BAGS do.
+local GRID_FILES = { ["Grid.lua"] = 0, ["GridButtons.lua"] = 0, ["GridEdit.lua"] = 0, ["GridChoose.lua"] = 0, ["GridCopy.lua"] = 0 }
+assertBad("X.lua", "CloseAllWindows()\n")
+
 local found = 0
 for d, dir in ipairs(DIRS) do
 	local names = listLua(dir)
 	for i = 1, #names do
 		found = found + 1
+		GRID_FILES[names[i]] = GRID_FILES[names[i]] and 1
 		local f = assert(io.open(dir .. names[i]))
 		local src = f:read("*a")
 		f:close()
@@ -229,5 +235,6 @@ for d, dir in ipairs(DIRS) do
 		if #bad > 0 then error(table.concat(bad, "\n")) end
 	end
 end
+for name, read in pairs(GRID_FILES) do assert(read == 1, name .. " is read") end
 assert(found > 25, "addon lua in all three folders")
 print("forbidden_spec ok")

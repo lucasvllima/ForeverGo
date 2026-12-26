@@ -688,7 +688,6 @@
     <string name="fw_touch_controls_hint">下次点击“开始游戏”时生效。在此更改设置也会重置您在游戏中通过 /ftui 所做的更改。</string>
     <string name="fw_touch_group_overlay">屏幕控件</string>
     <string name="fw_touch_haptics">触感反馈：按键、摇杆推满、战斗、低生命值和警报</string>
-    <string name="fw_touch_kb_swipe">三指点按打开键盘，四指点按打开快捷菜单</string>
     <string name="fw_touch_key_buttons">跳跃和使用按钮</string>
     <string name="fw_touch_key_size">跳跃和使用按钮大小</string>
     <string name="fw_touch_less">更少</string>
@@ -703,7 +702,7 @@
     <string name="fw_touch_stick_lock">锁定摇杆：摇杆位置固定，触摸其区域内任意位置即可操控</string>
     <string name="fw_touch_stick_size">移动摇杆大小</string>
     <string name="fw_touch_two_finger_turn">双指：左右拖动可转向，上下拖动可滚动</string>
-    <string name="fw_touch_wheel">法术轮盘</string>
+    <string name="fw_touch_wheel">动作条</string>
     <string name="fw_browser_sign_in_on_play">开始游戏时在浏览器中登录</string>
     <string name="fw_touch_stick_deadzone">摇杆死区</string>
     <string name="fw_layout_backups">布局备份</string>
@@ -735,7 +734,7 @@
     <string name="fw_tour_keyboard_title">键盘</string>
     <string name="fw_tour_keyboard_body">三指点按即可打开聊天键盘。</string>
     <string name="fw_tour_menu_title">快捷菜单</string>
-    <string name="fw_tour_menu_body">四指点按打开快捷菜单：键盘、法术轮盘、FPS 上限等。</string>
+    <string name="fw_tour_menu_body">四指点按打开快捷菜单：键盘、动作条、FPS 上限等。</string>
     <string name="fw_tour_change_title">随时更改</string>
     <string name="fw_tour_change_body">设置 › 操作方式 › 手势可打开或关闭手势。</string>
     <string name="fw_tour_more_title">还需要更多？</string>

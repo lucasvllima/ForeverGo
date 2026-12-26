@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_open_keyboard">Apri tastiera</string>
+    <string name="fw_open_menu">Apri Menu rapido</string>
+    <string name="fw_open_two">2 dita</string>
+    <string name="fw_open_three">3 dita</string>
+    <string name="fw_open_four">4 dita</string>
+    <string name="fw_open_button">Pulsante</string>
+    <string name="fw_open_back">Indietro</string>
+</resources>

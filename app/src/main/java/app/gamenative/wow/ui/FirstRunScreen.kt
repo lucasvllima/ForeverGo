@@ -694,11 +694,8 @@ private fun InstallPlace(request: InstallRequest) {
     }
 }
 
-/** The device language if WoW ships it, else English (spec §6.6). */
-private fun deviceLocale(): String {
-    val tag = Locale.getDefault().let { it.language + it.country }
-    return GameLanguage.fromCode(tag)?.code ?: "enUS"
-}
+/** The device language if WoW ships it, or its closest variant, else English (spec §6.6). */
+private fun deviceLocale(): String = GameLanguage.forDevice(Locale.getDefault()).code
 
 @Composable
 private fun SignIn(launcher: LauncherController, onEditLogin: () -> Unit, onDone: () -> Unit, installedFresh: Boolean) {

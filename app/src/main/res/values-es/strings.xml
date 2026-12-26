@@ -640,7 +640,6 @@
     <string name="fw_touch_controls_hint">Se aplica la próxima vez que pulses Jugar. Cambiar un ajuste aquí también restablece todo lo que hayas cambiado con /ftui en el juego.</string>
     <string name="fw_touch_group_overlay">Controles en pantalla</string>
     <string name="fw_touch_haptics">Háptica: botones, joystick al máximo, combate, poca vida y alertas</string>
-    <string name="fw_touch_kb_swipe">Tocar con tres dedos abre el teclado; con cuatro, el Menú rápido</string>
     <string name="fw_touch_key_buttons">Botones de Saltar y Usar</string>
     <string name="fw_touch_key_size">Tamaño de los botones de Saltar y Usar</string>
     <string name="fw_touch_less">Menos</string>
@@ -655,7 +654,7 @@
     <string name="fw_touch_stick_lock">Fijar el stick: se queda en su sitio y un toque en cualquier parte de su zona lo mueve</string>
     <string name="fw_touch_stick_size">Tamaño del stick de movimiento</string>
     <string name="fw_touch_two_finger_turn">Dos dedos: arrastra de lado para girar, arriba o abajo para desplazarte</string>
-    <string name="fw_touch_wheel">Rueda de hechizos</string>
+    <string name="fw_touch_wheel">Barras de acción</string>
     <string name="fw_try_again">Intentar de nuevo</string>
     <string name="fw_try_anyway">Intentar de todos modos</string>
     <string name="fw_unknown_error">error desconocido</string>
@@ -712,7 +711,7 @@
     <string name="fw_tour_keyboard_title">Teclado</string>
     <string name="fw_tour_keyboard_body">Toca con tres dedos para abrir el teclado del chat.</string>
     <string name="fw_tour_menu_title">Menú rápido</string>
-    <string name="fw_tour_menu_body">Toca con cuatro dedos para el Menú rápido: teclado, rueda de hechizos, límite de FPS y más.</string>
+    <string name="fw_tour_menu_body">Toca con cuatro dedos para el Menú rápido: teclado, barras de acción, límite de FPS y más.</string>
     <string name="fw_tour_change_title">Cambia lo que quieras</string>
     <string name="fw_tour_change_body">Activa o desactiva los gestos en Ajustes › Controles › Gestos.</string>
     <string name="fw_tour_more_title">¿Necesitas más?</string>

@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Применится со следующего запуска</string>
     <string name="fw_set_turn">Поворот и прокрутка</string>
     <string name="fw_set_turn_tip">Ведите двумя пальцами</string>
-    <string name="fw_set_tap">Клавиатура и Быстрое меню</string>
-    <string name="fw_set_tap_tip">Коснитесь всеми пальцами сразу</string>
-    <string name="fw_set_tap_three">Три пальца: клавиатура</string>
-    <string name="fw_set_tap_four">Четыре пальца: Быстрое меню</string>
     <string name="fw_set_auto_run">Автобег</string>
     <string name="fw_set_auto_run_tip">Отведите стик далеко вперёд</string>
     <string name="fw_set_connected">Подключён</string>

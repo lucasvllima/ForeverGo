@@ -48,7 +48,7 @@ local ROWS = {
 	{ header = "Extras" },
 	check("beacon", "Window-open beacon pixel"),
 	{ header = "Spellwheel and buttons" },
-	check("wheel", "Spellwheel"),
+	check("wheel", "Action bars"),
 	check("wheelFold", "Hide the 1st row (inner 5) with no target"),
 	check("wheelRow3Hide", "Hide the 2nd row (outer 7) with no target"),
 	check("wheelEmptyFade", "Show empty slots faintly"),

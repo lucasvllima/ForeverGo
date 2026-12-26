@@ -12,7 +12,8 @@ if not (ns and ns.app) then return end
 -- Drag from the book: the engine's own drag (a cell's OnDragStart picks the entry up), so the release reaches the wheel
 -- button's OnReceiveDrag (Slotless.lua reads the book entry, Book.DragEntry). Our ghost follows the finger, the slot under it
 -- gets a hover ring (a quick button too), a page dot held 0.5 s turns the wheel. A release on open world makes a quick button,
--- on the Remove pill cancels; anywhere else the cursor is cleared.
+-- on the Remove pill cancels; anywhere else the cursor is cleared. On the button grid the lines and the place show instead, and a free
+-- place takes the spell (GridEdit.lua GE.Drop); a tap on a spell and then on the grid does the same (Book.Picked).
 -- Lift from the wheel (Wheel.lua FWT_LIFT) or a quick button: nothing goes on the cursor, the drag is ours (Book.LiftTick).
 -- The book hides (our frame's Hide, no fade) and a small dark Remove pill with a red edge shows at the top centre (armed:
 -- solid dark red, 1.08x), under the lifted action's ghost. On the pill the action is removed, on a wheel slot it moves or
@@ -80,61 +81,61 @@ local STRINGS = {
 	enUS = {
 		edit = "Edit UI", combat = "In combat: browse only. Drag returns after combat.", max = "MAX",
 		maxTip = "Max Rank: always your highest rank", rankTip = "Rank %d: stays at this rank", go = "Go actions",
-		mounts = "Mounts & toys", choose = "Choose for %s", onWheel = "On the wheel: %s",
+		mounts = "Mounts & toys", choose = "Choose for %s", onWheel = "On the wheel: %s", onGrid = "On the grid: %s",
 		quickFull = "No room for another quick button", quickFailed = "Couldn't place that there",
 	},
 	deDE = {
 		edit = "UI bearbeiten", combat = "Im Kampf: nur ansehen. Ziehen geht nach dem Kampf wieder.", max = "MAX",
 		maxTip = "Höchster Rang: immer dein höchster Rang", rankTip = "Rang %d: bleibt auf diesem Rang", go = "Go-Aktionen",
-		mounts = "Reittiere & Spielzeug", choose = "Wählen für %s", onWheel = "Auf dem Rad: %s",
+		mounts = "Reittiere & Spielzeug", choose = "Wählen für %s", onWheel = "Auf dem Rad: %s", onGrid = "Im Raster: %s",
 		quickFull = "Kein Platz für eine weitere Schnelltaste", quickFailed = "Konnte dort nicht platziert werden",
 	},
 	frFR = {
 		edit = "Modifier l'IU", combat = "En combat : consultation seule. Le glisser revient après le combat.", max = "MAX",
 		maxTip = "Rang max : toujours votre rang le plus élevé", rankTip = "Rang %d : reste à ce rang", go = "Actions Go",
-		mounts = "Montures et jouets", choose = "Choisir pour %s", onWheel = "Sur la roue : %s",
+		mounts = "Montures et jouets", choose = "Choisir pour %s", onWheel = "Sur la roue : %s", onGrid = "Sur la grille : %s",
 		quickFull = "Plus de place pour un bouton rapide", quickFailed = "Impossible de le placer ici",
 	},
 	esES = {
 		edit = "Editar IU", combat = "En combate: solo consulta. Podrás arrastrar tras el combate.", max = "MÁX",
 		maxTip = "Rango máx.: siempre tu rango más alto", rankTip = "Rango %d: se queda en este rango", go = "Acciones Go",
-		mounts = "Monturas y juguetes", choose = "Elegir para %s", onWheel = "En la rueda: %s",
+		mounts = "Monturas y juguetes", choose = "Elegir para %s", onWheel = "En la rueda: %s", onGrid = "En la cuadrícula: %s",
 		quickFull = "No caben más botones rápidos", quickFailed = "No se pudo colocar ahí",
 	},
 	itIT = {
 		edit = "Modifica IU", combat = "In combattimento: solo consultazione. Il trascinamento torna dopo.", max = "MAX",
 		maxTip = "Grado max: sempre il tuo grado più alto", rankTip = "Grado %d: resta a questo grado", go = "Azioni Go",
-		mounts = "Cavalcature e giocattoli", choose = "Scegli per %s", onWheel = "Sulla ruota: %s",
+		mounts = "Cavalcature e giocattoli", choose = "Scegli per %s", onWheel = "Sulla ruota: %s", onGrid = "Sulla griglia: %s",
 		quickFull = "Nessuno spazio per un altro pulsante rapido", quickFailed = "Impossibile posizionarlo lì",
 	},
 	ptBR = {
 		edit = "Editar IU", combat = "Em combate: só consulta. Arrastar volta após o combate.", max = "MÁX",
 		maxTip = "Grau máx.: sempre o seu grau mais alto", rankTip = "Grau %d: fica neste grau", go = "Ações Go",
-		mounts = "Montarias e brinquedos", choose = "Escolher para %s", onWheel = "Na roda: %s",
+		mounts = "Montarias e brinquedos", choose = "Escolher para %s", onWheel = "Na roda: %s", onGrid = "Na grade: %s",
 		quickFull = "Não há espaço para outro botão rápido", quickFailed = "Não foi possível colocar aí",
 	},
 	ruRU = {
 		edit = "Изменить UI", combat = "В бою: только просмотр. Перетаскивание после боя.", max = "МАКС",
 		maxTip = "Макс. ранг: всегда ваш высший ранг", rankTip = "Ранг %d: остается этим рангом", go = "Действия Go",
-		mounts = "Транспорт и игрушки", choose = "Выбор для: %s", onWheel = "На колесе: %s",
+		mounts = "Транспорт и игрушки", choose = "Выбор для: %s", onWheel = "На колесе: %s", onGrid = "На сетке: %s",
 		quickFull = "Больше нет места для быстрых кнопок", quickFailed = "Не удалось разместить здесь",
 	},
 	koKR = {
 		edit = "UI 편집", combat = "전투 중: 보기만 가능. 전투 후 끌어 놓기 가능.", max = "최고",
 		maxTip = "최고 레벨: 항상 가장 높은 레벨", rankTip = "%d 레벨: 이 레벨로 유지", go = "Go 동작",
-		mounts = "탈것 및 장난감", choose = "%s에 사용할 항목 선택", onWheel = "휠 위치: %s",
+		mounts = "탈것 및 장난감", choose = "%s에 사용할 항목 선택", onWheel = "휠 위치: %s", onGrid = "격자 위치: %s",
 		quickFull = "빠른 버튼을 더 추가할 수 없습니다", quickFailed = "그곳에 놓을 수 없습니다",
 	},
 	zhCN = {
 		edit = "编辑界面", combat = "战斗中：仅可浏览。战斗结束后可拖动。", max = "最高",
 		maxTip = "最高等级：始终使用你的最高等级", rankTip = "等级 %d：保持此等级", go = "Go 动作",
-		mounts = "坐骑和玩具", choose = "为%s选择", onWheel = "轮盘位置：%s",
+		mounts = "坐骑和玩具", choose = "为%s选择", onWheel = "轮盘位置：%s", onGrid = "网格位置：%s",
 		quickFull = "无法再添加快捷按钮", quickFailed = "无法放置在那里",
 	},
 	zhTW = {
 		edit = "編輯介面", combat = "戰鬥中：僅可瀏覽。戰鬥結束後可拖曳。", max = "最高",
 		maxTip = "最高等級：一律使用你的最高等級", rankTip = "等級 %d：保持此等級", go = "Go 動作",
-		mounts = "坐騎和玩具", choose = "為%s選擇", onWheel = "輪盤位置：%s",
+		mounts = "坐騎和玩具", choose = "為%s選擇", onWheel = "輪盤位置：%s", onGrid = "網格位置：%s",
 		quickFull = "無法再新增快捷按鈕", quickFailed = "無法放置在那裡",
 	},
 }
@@ -234,7 +235,11 @@ local query, press, drag, lifted, tipOwner, swallowUntil = "", nil, nil, nil, ni
 -- hover: where the cursor last was with the button up (the finger's landing point); fling: the coast's speed (book units / s);
 -- heldCell: the cell a long press is on (the app's right click), so the move after it drags whatever its direction.
 local hover, fling, heldCell
-local chosen
+local chosen, picked
+-- The active spell buttons: the wheel or the grid's (GridButtons.lua), which answer the same questions.
+local function spellBar() return ns.SpellBar and ns.SpellBar() or ns.Wheel end
+local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
+
 function Book.Chosen(button) return chosen == button end
 
 local function cancelChoice()
@@ -244,11 +249,26 @@ local function cancelChoice()
 	Actions.Pick()
 end
 
+-- The spell tapped in the book with the grid on: it waits for its place.
+function Book.Picked() return picked end
+
+function Book.Pick(entry)
+	picked = entry ~= picked and entry or nil
+	Book.Paint()
+	ns.Fire("FWT_SPELLBOOK")
+end
+
 -- Choose an actual wheel slot while the touch book is open. Keep the book open for repeated edits and Undo.
 function Book.ChooseSlot(button)
 	if not Book.IsOpen() or InCombatLockdown() then return false end
-	local wheel = ns.Wheel
+	local wheel = spellBar()
 	if drag or lifted or not wheel.Own() or (Actions.Picking() and not chosen) then return true end
+	if picked then
+		local entry = ns.Slotless.FromBook(picked)
+		Book.Pick()
+		if entry then wheel.SetEntry(wheel.Ap(), button.fwtIndex, entry) end
+		return true
+	end
 	local repeatTap = chosen == button
 	cancelChoice()
 	if repeatTap then return true end
@@ -328,13 +348,13 @@ local function describe(cell)
 	end
 	if entry.max then GameTooltip:AddLine(T.maxTip, 0.25, 1, 0.25) end
 	if entry.rank and not entry.max then GameTooltip:AddLine(T.rankTip:format(entry.rank), 1, 0.82, 0) end
-	if cell.spot then GameTooltip:AddLine(T.onWheel:format(cell.spot), 0.7, 0.7, 0.7) end
+	if cell.spot then GameTooltip:AddLine((onGrid() and T.onGrid or T.onWheel):format(cell.spot), 0.7, 0.7, 0.7) end
 	GameTooltip:Show()
 end
 
 -- Cells and headers -----------------------------------------------------------------------------------------------------------
 
-local function wheelButtons() return ns.Wheel and ns.Wheel.buttons or {} end
+local function wheelButtons() return (spellBar() or {}).buttons or {} end
 
 local function markWheel(on)
 	for _, button in ipairs(wheelButtons()) do ns.Slot.Selected(button, on) end
@@ -386,12 +406,13 @@ local function fail(text) UIErrorsFrame:AddMessage(text, 1, 0.1, 0.1) end
 
 local function quickSize() return ns.Dp(ns.Buttons.QuickGrid().slot) end
 
--- Open world under the finger: no frame takes the mouse there (WorldFrame or nothing), and it is not the book.
+-- Open world under the finger: no frame takes the mouse there (WorldFrame, the grid's lines or nothing), and it is not the book.
 local function overWorld()
+	if not ns.Get("wheel") then return false end
 	if book and book:IsShown() and book:IsMouseOver() then return false end
 
 	local focus = GetMouseFoci and (GetMouseFoci() or {})[1] or GetMouseFocus and GetMouseFocus()
-	return focus == nil or focus == WorldFrame
+	return focus == nil or focus == WorldFrame or onGrid() and ns.GridEdit.IsField(focus)
 end
 
 -- Quick button i centred on (x, y): EditMode.MoveTo clamps it on screen and saves it, the same path as Edit Mode's own moves.
@@ -409,6 +430,7 @@ local function dropQuick(was)
 
 	local entry = ns.Slotless.FromBook(was.entry)
 	if not entry then return fail(T.quickFailed) end
+	if onGrid() then return ns.GridEdit.Drop(entry, was.x, was.y) end
 
 	local i = ns.AddQuick(entry)
 	if not i then return fail(T.quickFull) end
@@ -455,9 +477,9 @@ local function endDrag(landed)
 	spot:Hide()
 	Book.ShowPill(false)
 	if was.world and was.up > 0 and not was.armed then dropQuick(was) end
-	if landed and hot:IsShown() and not was.armed then
+	if landed and was.hot and not was.armed then
 		ghost:ClearAllPoints()
-		ghost:SetPoint("CENTER", hot, "CENTER", 0, 0)
+		ghost:SetPoint("CENTER", was.hot, "CENTER", 0, 0)
 		ghost.fade:Play()
 	else
 		ghost:Hide()
@@ -577,6 +599,7 @@ local function makeCell()
 		if Actions.Use(entry) then return Book.Close() end
 
 		describe(self)
+		if onGrid() and not InCombatLockdown() then Book.Pick(entry) end
 	end)
 
 	return cell
@@ -684,7 +707,7 @@ end
 
 function Book.Paint()
 	if not (book and book:IsShown()) then return end
-	tool.undo:SetEnabled(ns.Wheel.CanUndo())
+	tool.undo:SetEnabled(spellBar().CanUndo())
 
 	pages = Book.Pages(all, query)
 	local page = pages[1]
@@ -728,6 +751,7 @@ function Book.Paint()
 			cell.checkShadow:SetShown(isPlaced)
 			cell.border:SetColorTexture(edge[1], edge[2], edge[3], 1)
 			paintPill(cell.pill, entry)
+			if entry == picked then cell:LockHighlight() else cell:UnlockHighlight() end
 			cell:Show()
 		end
 	end
@@ -744,7 +768,7 @@ end
 
 local function paintCombat()
 	local combat = InCombatLockdown()
-	tool.undo:SetEnabled(ns.Wheel.CanUndo())
+	tool.undo:SetEnabled(spellBar().CanUndo())
 	banner:SetShown(combat)
 	tool.edit:SetEnabled(not combat)
 end
@@ -775,9 +799,9 @@ local function trackDrag(dt)
 		-- Over open world a faint quick-button outline marks where a release makes one.
 		drag.world = not drag.hot and not drag.armed and ns.Buttons ~= nil and overWorld()
 	end
-	local button = drag.hot
-	hot:SetShown(button ~= nil)
-	spot:SetShown(drag.world)
+	local button, marks = drag.hot, not onGrid()
+	hot:SetShown(marks and button ~= nil)
+	spot:SetShown(marks and drag.world)
 	if drag.world then
 		spot:ClearAllPoints()
 		spot:SetPoint("CENTER", UIParent, "TOPLEFT", drag.x, -drag.y)
@@ -792,12 +816,16 @@ local function trackDrag(dt)
 	end
 	-- A page dot held under the finger turns the wheel (out of combat, the same write as the dot's own click).
 	local over
-	for p, dot in ipairs(ns.Wheel and ns.Wheel.dots or {}) do
+	local bar = spellBar() or {}
+	for p, dot in ipairs(bar.dots or {}) do
 		if dot:IsVisible() and dot:IsMouseOver() then over = p end
 	end
+	-- The grid has one page button: held over it, the pages go round.
+	local pager = bar.pager
+	if pager and pager:IsVisible() and pager:IsMouseOver() then over = bar.page % bar.Pages() + 1 end
 	drag.dot = over and (over == drag.over and drag.dot or 0) + dt or 0
 	drag.over = over
-	if over and drag.dot >= DOT_HOVER and over ~= ns.Wheel.page and not InCombatLockdown() then ns.Wheel.header:SetAttribute("state-page", over) end
+	if over and drag.dot >= DOT_HOVER and over ~= bar.page and not InCombatLockdown() then bar.header:SetAttribute("state-page", over) end
 	drag.up = IsMouseButtonDown("LeftButton") and 0 or drag.up + 1
 	-- Two ticks up: the engine's own drop onto an action button has run by then; what is still held was dropped elsewhere.
 	-- Still held over a wheel button (no OnReceiveDrag or click reached it): it takes the entry now.
@@ -904,8 +932,8 @@ end
 
 -- The Remove pill, for a lift or a book drag: placed at rest and disarmed.
 function Book.ShowPill(on)
-	if not pill then return end
-	if not on then return pill:Hide() end
+	if not on then return pill and pill:Hide() end
+	if not pill then Book.Frame() end
 
 	placePill(1)
 	armPill(false)
@@ -1035,7 +1063,7 @@ local function build()
 	tool.undo:SetText(UNDO or "Undo")
 	tool.undo:SetScript("OnClick", function()
 		cancelChoice()
-		ns.Wheel.Undo()
+		spellBar().Undo()
 	end)
 	local search = CreateFrame("EditBox", nil, tool, "SearchBoxTemplate")
 	search:SetHeight(L.field)
@@ -1099,6 +1127,7 @@ local function build()
 	book:SetScript("OnHide", function()
 		ns.BindEscape(book)
 		cancelChoice()
+		picked = nil
 		press, hover, fling, heldCell = nil, nil, nil, nil
 		hideTip()
 		ns.Fire("FWT_SPELLBOOK")
@@ -1150,6 +1179,7 @@ local function place()
 end
 
 -- Quick buttons and wheel lifts ---------------------------------------------------------------------------------------------
+-- On the button grid a lift moves the button instead: GridEdit.lua.
 
 -- A quick button held then dragged outside Edit Mode and out of combat, or a wheel action lifted (hold then drag by default): nothing
 -- goes on the cursor. The quick wrapper on its OnDragStart only marks "lift" with its number, the wheel's fires FWT_LIFT
@@ -1307,7 +1337,9 @@ if quickHeader and quickHeader.WrapScript and ns.Buttons then
 	quickHeader:HookScript("OnAttributeChanged", function(_, name, value)
 		if not (name == "lift" and value) then return end
 
-		if not lifted then
+		if onGrid() then
+			ns.GridEdit.Lift("q" .. value)
+		elseif not lifted then
 			-- The button being dragged dims where it is (SetAlpha: allowed on a protected frame).
 			local source = _G["ForeverywhereTouchQuick" .. value]
 			startLift({ i = value, entry = ns.Buttons.QuickEntry(value), source = source })
@@ -1383,6 +1415,7 @@ function Book.frames() return { book = book, scroll = scroll, grid = grid, tool 
 ns.Listen("FWT_WHEEL", function() if Book.IsOpen() then Book.Paint() end end)
 ns.Listen("PLAYER_REGEN_DISABLED", function()
 	cancelChoice()
+	if picked then Book.Pick() end
 	if drag then endDrag(false) end
 	if book then paintCombat() end
 end)

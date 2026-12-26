@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">Testversion, keine Updates</string>
+    <string name="fw_get_release">Release holen</string>
+    <string name="fw_slow_first_start">Der erste Start nach einem Update kann einige Minuten dauern.</string>
+    <string name="fw_old_driver_title">Grafiktreiber zu alt</string>
+    <string name="fw_old_driver_message">Das Spiel braucht Vulkan 1.3. Der Treiber dieses Geräts hat %1$s.</string>
+</resources>

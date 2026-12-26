@@ -313,6 +313,8 @@ fun PluviaMain(
                         else -> state.launchPreparation?.first ?: stringResource(R.string.fw_booting_game)
                     },
                     progress = if (state.showBootingSplash) state.bootingSplashProgress else state.launchPreparation?.second ?: -1f,
+                    // Browser sign-in shows its own text over this one while the same start goes on.
+                    launching = state.showBootingSplash && state.bootingSplashText == stringResource(R.string.fw_launching_game),
                     onAbort = {
                         BattleNetBrowserLogin.cancel()
                         viewModel.setLaunchPreparation(null, -1f)

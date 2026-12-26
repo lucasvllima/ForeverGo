@@ -403,6 +403,24 @@ reset({})
 fire("FWT_SETTING", "v2")
 assert(v2decode(strip()).payload[1] == 0, "rect gone when focus goes")
 
+-- Quick Options: 0 until the first tap, one more per tap whatever else the strip says, 255 goes round to 1 and never to "none".
+-- An app that doesn't know byte 10 reads the same flags and rect.
+assert(idle.payload[10] == 0, "a UI load starts at no taps")
+ns.BeaconMenu()
+assert(v2decode(strip()).payload[10] == 1 and v2decode(strip()).payload[1] == 0, "one tap, no other flag")
+live.combat = true
+fire("FWT_SETTING", "v2")
+assert(v2decode(strip()).payload[10] == 1, "a repaint counts nothing")
+reset({ keyFocus = box })
+ns.BeaconMenu()
+local tapped = v2decode(strip())
+assert(tapped.payload[10] == 2 and tapped.payload[1] == 2 and tapped.count == 1, "counted beside a focused field")
+for _ = 3, 255 do ns.BeaconMenu() end
+assert(v2decode(strip()).payload[10] == 255)
+ns.BeaconMenu()
+assert(v2decode(strip()).payload[10] == 1, "round to 1")
+reset({})
+
 -- One live hit rectangle, including trimmed corners, regardless of the old saved Android position.
 ns.Wheel = { Shown = function() return true end, main = box, mainInsets = { left = 10, right = 12, top = 3, bottom = 4 } }
 fire("FWT_SETTING", "wheel")

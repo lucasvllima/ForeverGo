@@ -215,7 +215,7 @@ private fun Tiles(nav: QuickMenuNav, statsOn: Boolean, onItemSelected: (Int) -> 
         }
 
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FwTile(stringResource(R.string.fw_touch_wheel), FwIcons.Spellwheel, { wheel = !wheel; setSpellwheel(context, wheel) }, Modifier.weight(1f).fillMaxHeight(), on = wheel, enabled = attached)
+            FwTile(stringResource(R.string.fw_touch_wheel), FwIcons.Layout, { wheel = !wheel; setActionBars(context, wheel) }, Modifier.weight(1f).fillMaxHeight(), on = wheel, enabled = attached)
 
             FwTile(stringResource(R.string.fw_qm_stats), FwIcons.Stats, { onItemSelected(QuickMenuAction.PERFORMANCE_HUD) }, Modifier.weight(1f).fillMaxHeight(), on = statsOn)
 

@@ -67,6 +67,15 @@ internal fun driverKind(gpu: GpuProfile, metadata: JSONObject? = null): DriverKi
     }
 }
 
+private const val VULKAN_1_3 = (1 shl 22) or (3 shl 12)
+
+/**
+ * Whether the game would only end in "Unable to find a suitable graphics card": DXVK needs Vulkan 1.3 and [driver], the one the
+ * launch will use, is the phone's own with less. [api] is that driver's packed version, 0 when unknown.
+ * Turnip and PanVK bring their own Vulkan, and an added driver's is unknown.
+ */
+internal fun isDriverTooOld(driver: String, api: Int): Boolean = driver == GraphicsDrivers.SYSTEM && api in 1 until VULKAN_1_3
+
 /** Mesa's low-resolution Z pass misrenders on the Gen8 builds, so they always run without it. */
 internal fun needsNoLrz(driver: String): Boolean = driver.contains("gen8", true)
 

@@ -18,7 +18,7 @@ PARENT.questBox, PARENT.combinedBags, PARENT.bagScale, PARENT.chatPreviewLines =
 local APP_ROWS = {
 	{ "touch", "Touch mode" }, { "addonUi", "Touch-friendly windows and HUD" }, { "uiMode", "UI mode" },
 	{ "stick", "Movement stick" }, { "stickAutoRun", "Stick auto-run" }, { "mic", "Voice button" },
-	{ "kbSwipe", "Keyboard swipe" }, { "keyButtons", "Jump and Use buttons" }, { "modLatch", "Shift, Ctrl and Alt buttons" },
+	{ "keyButtons", "Jump and Use buttons" }, { "modLatch", "Shift, Ctrl and Alt buttons" },
 	{ "twoFingerTurn", "Two-finger turn" }, { "padHandoff", "Hide controls with a controller" }, { "haptics", "Vibration" },
 	{ "padKeyboard", "Controller keyboard" }, { "padVoice", "Controller voice" },
 }

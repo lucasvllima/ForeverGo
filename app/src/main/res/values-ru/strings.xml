@@ -510,7 +510,6 @@
     <string name="fw_touch_controls_hint">Применяется при следующем нажатии «Играть». Изменение любой настройки здесь также сбрасывает всё, что вы изменили в игре командой /ftui.</string>
     <string name="fw_touch_group_overlay">Экранное управление</string>
     <string name="fw_touch_haptics">Тактильный отклик: кнопки, полный наклон стика, бой, низкое здоровье и оповещения</string>
-    <string name="fw_touch_kb_swipe">Касание тремя пальцами открывает клавиатуру, четырьмя — быстрое меню</string>
     <string name="fw_touch_key_buttons">Кнопки прыжка и действия</string>
     <string name="fw_touch_key_size">Размер кнопок прыжка и действия</string>
     <string name="fw_touch_less">Меньше</string>
@@ -525,7 +524,7 @@
     <string name="fw_touch_stick_lock">Закрепить стик: он остаётся на месте, касание в любой точке его зоны управляет им</string>
     <string name="fw_touch_stick_size">Размер стика движения</string>
     <string name="fw_touch_two_finger_turn">Два пальца: ведите вбок, чтобы повернуть, вверх или вниз — чтобы прокрутить</string>
-    <string name="fw_touch_wheel">Круг магии</string>
+    <string name="fw_touch_wheel">Панели</string>
     <string name="fw_try_again">Повторить</string>
     <string name="fw_try_anyway">Всё равно попробовать</string>
     <string name="fw_unknown_error">неизвестная ошибка</string>
@@ -583,7 +582,7 @@
     <string name="fw_tour_keyboard_title">Клавиатура</string>
     <string name="fw_tour_keyboard_body">Коснитесь тремя пальцами, чтобы открыть клавиатуру для чата.</string>
     <string name="fw_tour_menu_title">Быстрое меню</string>
-    <string name="fw_tour_menu_body">Коснитесь четырьмя пальцами для быстрого меню: клавиатура, круг заклинаний, лимит FPS и другое.</string>
+    <string name="fw_tour_menu_body">Коснитесь четырьмя пальцами для быстрого меню: клавиатура, панели команд, лимит FPS и другое.</string>
     <string name="fw_tour_change_title">Меняйте что угодно</string>
     <string name="fw_tour_change_body">Настройки › Управление › Жесты включает и выключает жесты.</string>
     <string name="fw_tour_more_title">Нужно ещё?</string>

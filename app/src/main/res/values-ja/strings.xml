@@ -636,7 +636,6 @@
     <string name="fw_touch_controls_hint">次に「プレイ」を押したときに反映されます。ここで設定を変更すると、ゲーム内で /ftui により変更した内容もリセットされます。</string>
     <string name="fw_touch_group_overlay">画面上の操作</string>
     <string name="fw_touch_haptics">触覚フィードバック：ボタン、スティック最大入力、戦闘、体力低下、警告</string>
-    <string name="fw_touch_kb_swipe">3 本指タップでキーボード、4 本指タップでクイックメニューを開く</string>
     <string name="fw_touch_key_buttons">ジャンプと使用ボタン</string>
     <string name="fw_touch_key_size">ジャンプと使用ボタンのサイズ</string>
     <string name="fw_touch_less">少なく</string>
@@ -651,7 +650,7 @@
     <string name="fw_touch_stick_lock">スティックを固定：位置は動かず、エリア内のどこに触れても操作できます</string>
     <string name="fw_touch_stick_size">移動スティックのサイズ</string>
     <string name="fw_touch_two_finger_turn">2 本指：横にドラッグで回転、上下にドラッグでスクロール</string>
-    <string name="fw_touch_wheel">呪文ホイール</string>
+    <string name="fw_touch_wheel">アクションバー</string>
     <string name="fw_try_again">もう一度試す</string>
     <string name="fw_try_anyway">そのまま試す</string>
     <string name="fw_unknown_error">不明なエラー</string>
@@ -708,7 +707,7 @@
     <string name="fw_tour_keyboard_title">キーボード</string>
     <string name="fw_tour_keyboard_body">3本指でタップすると、チャット用のキーボードが開きます。</string>
     <string name="fw_tour_menu_title">クイックメニュー</string>
-    <string name="fw_tour_menu_body">4本指でタップするとクイックメニューが開きます。キーボード、呪文ホイール、FPS上限など。</string>
+    <string name="fw_tour_menu_body">4本指でタップするとクイックメニューが開きます。キーボード、アクションバー、FPS上限など。</string>
     <string name="fw_tour_change_title">いつでも変更</string>
     <string name="fw_tour_change_body">設定 › 操作 › ジェスチャーで、ジェスチャーのオンとオフを切り替えます。</string>
     <string name="fw_tour_more_title">もっと知りたい？</string>

@@ -10,6 +10,7 @@ if not (EM and Hub) then return end
 
 -- dp: min, max, step.
 local QUICK_SLOT, QUICK_GAP = { 26, 44, 1 }, { 2, 20, 1 }
+local function onGrid() return ns.GridEdit ~= nil and ns.Grid.On() end
 local RESET_TEXT = "Reset every touch button to its default place, size and visibility?"
 local EDIT_HINT = "Move, scale or hide any touch button. Tap one on screen to change just that one."
 
@@ -32,9 +33,18 @@ local function blizzardButton(ui, scroll)
 end
 
 local function build(page, ui)
+	if ns.GridEdit then
+		ui.Section("Touch controls")
+		ui.Choice("gridMode", nil, { "wheel", "grid" }, { "Wheel", "Grid" }, { new = "grid", get = function() return onGrid() and "grid" or "wheel" end, set = ns.Grid.SetMode })
+		ui.Info("", nil, { desc = "Each has its own spells and their places. The first Grid starts as a copy of your wheel." })
+	end
+
 	ui.Section("Edit the HUD")
 	ui.Button("Edit Mode", function() EM.Enter() end)
 	ui.Info("", nil, { desc = EDIT_HINT })
+
+	-- Size, gap, places and pages of the grid are in its Edit Mode.
+	if onGrid() then return blizzardButton(ui, page.content:GetParent()) end
 
 	ui.Section("Global")
 	if Buttons and Buttons.QuickGrid then
@@ -52,4 +62,13 @@ local function build(page, ui)
 	ui.Button("Reset whole layout", function() ns.Confirm(RESET_TEXT, function() EM.ResetAll() if not InCombatLockdown() then ns.HudReset() end end) end)
 end
 
-Hub.AddPage("layout", { title = "Layout", icon = "Interface\\AddOns\\ForeverGo\\Art\\tab_layout", order = 10, hint = " ", build = build })
+local function register() Hub.AddPage("layout", { title = "Layout", icon = "Interface\\AddOns\\ForeverGo\\Art\\tab_layout", order = 10, hint = " ", build = build }) end
+register()
+
+local was = false
+ns.Listen("FWT_GRID", function()
+	if onGrid() == was then return end
+
+	was = onGrid()
+	register()
+end)

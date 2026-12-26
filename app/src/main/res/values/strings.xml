@@ -733,7 +733,7 @@
     <string name="fw_tour_keyboard_title">Keyboard</string>
     <string name="fw_tour_keyboard_body">Tap with three fingers to open the keyboard for chat.</string>
     <string name="fw_tour_menu_title">Quick Menu</string>
-    <string name="fw_tour_menu_body">Tap with four fingers for the Quick Menu: keyboard, spellwheel, FPS limit and more.</string>
+    <string name="fw_tour_menu_body">Tap with four fingers for the Quick Menu: keyboard, action bars, FPS limit and more.</string>
     <string name="fw_tour_change_title">Change anything</string>
     <string name="fw_tour_change_body">Turn gestures on or off in Settings › Controls › Gestures.</string>
     <string name="fw_tour_more_title">Need more?</string>

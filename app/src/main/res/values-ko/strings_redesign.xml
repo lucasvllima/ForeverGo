@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">다음 플레이부터 적용</string>
     <string name="fw_set_turn">회전과 스크롤</string>
     <string name="fw_set_turn_tip">두 손가락으로 끌기</string>
-    <string name="fw_set_tap">키보드와 빠른 메뉴</string>
-    <string name="fw_set_tap_tip">손가락을 한꺼번에 탭</string>
-    <string name="fw_set_tap_three">세 손가락: 키보드</string>
-    <string name="fw_set_tap_four">네 손가락: 빠른 메뉴</string>
     <string name="fw_set_auto_run">자동 달리기</string>
     <string name="fw_set_auto_run_tip">스틱을 앞으로 끝까지 밀기</string>
     <string name="fw_set_connected">연결됨</string>

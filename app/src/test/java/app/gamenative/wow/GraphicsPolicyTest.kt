@@ -42,6 +42,26 @@ class GraphicsPolicyTest {
         unknown.forEach { assertEquals(it.label, STANDARD_WRAPPER, resolveWrapper(it, GraphicsWrapper.AUTO)) }
     }
 
+    @Test fun onlyThePhonesOwnDriverCanBeTooOld() {
+        fun vulkan(minor: Int, patch: Int = 0) = (1 shl 22) or (minor shl 12) or patch
+        fun warns(gpu: GpuProfile, driver: String?, api: Int): Boolean {
+            val plan = planGraphics(temp.root, gpu, driver, GraphicsWrapper.AUTO, emptyMap(), "OnePlus")
+            return isDriverTooOld(plan.driver, api)
+        }
+        // The OnePlus Pad: its own driver has 1.1.177, and PanVK is a choice there.
+        val oneplusPad = GpuProfile.forRenderer("Mali-G710 MC10", 36)
+        assertTrue(warns(oneplusPad, null, vulkan(1, 177)))
+        assertTrue(warns(oneplusPad, GraphicsDrivers.SYSTEM, vulkan(1, 177)))
+        assertFalse(warns(oneplusPad, GraphicsDrivers.PANVK, vulkan(1, 177)))
+        assertTrue(warns(oldMali, null, vulkan(2)))
+        assertFalse(warns(panVkMali, null, vulkan(3)))
+        assertFalse(warns(powerVr, null, vulkan(4, 344)))
+        // Automatic is Turnip here, whatever the phone's own driver has.
+        assertFalse(warns(GpuProfile.ADRENO_740, null, vulkan(1, 128)))
+        assertTrue(warns(GpuProfile.ADRENO_722, null, vulkan(1, 128)))
+        assertFalse("unknown", warns(oneplusPad, null, 0))
+    }
+
     @Test fun manualWrapperWinsOnEveryGpuAndDriver() {
         val withDrivers = all + all.map { GraphicsDrivers.applyTo(temp.root, it, GraphicsDrivers.SYSTEM) } +
             GraphicsDrivers.applyTo(temp.root, panVkMali, GraphicsDrivers.PANVK)

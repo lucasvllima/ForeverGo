@@ -80,6 +80,9 @@ object BeaconV2 {
     const val FIRST_CELL = BeaconCodec.CELLS
     const val CELLS = 48
     const val CHUNK = 12
+
+    /** Payload byte with the count of taps on the hub's Quick Options (BeaconReader). */
+    const val MENU_TAPS = 9
     private const val BYTES = 18
     private const val SUMMED = 16
     private const val MAGIC = 0x47

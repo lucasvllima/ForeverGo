@@ -170,10 +170,6 @@
     <string name="fw_set_gestures_when">Vale dal prossimo Gioca</string>
     <string name="fw_set_turn">Ruota e scorri</string>
     <string name="fw_set_turn_tip">Trascina con due dita</string>
-    <string name="fw_set_tap">Tastiera e Menu rapido</string>
-    <string name="fw_set_tap_tip">Tocca con tutte le dita insieme</string>
-    <string name="fw_set_tap_three">Tre dita: tastiera</string>
-    <string name="fw_set_tap_four">Quattro dita: Menu rapido</string>
     <string name="fw_set_auto_run">Corsa automatica</string>
     <string name="fw_set_auto_run_tip">Spingi lo stick molto in avanti</string>
     <string name="fw_set_connected">Collegato</string>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_test_build_no_updates">Test build, no updates</string>
+    <string name="fw_get_release">Get release</string>
+    <string name="fw_slow_first_start">The first start after an update can take a few minutes.</string>
+    <string name="fw_old_driver_title">Graphics driver too old</string>
+    <string name="fw_old_driver_message">The game needs Vulkan 1.3. This device\'s driver has %1$s.</string>
+</resources>

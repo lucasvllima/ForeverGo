@@ -3,6 +3,9 @@ package app.gamenative.ui.screen.wow
 import android.content.Context
 import app.gamenative.R
 import app.gamenative.utils.Net
+import app.gamenative.wow.install.InstallRequest
+import app.gamenative.wow.install.keepingInstallRegion
+import app.gamenative.wow.install.selectFiles
 import app.gamenative.wow.product.BuildInfo
 import app.gamenative.wow.product.GameRegions
 import app.gamenative.wow.product.WowProduct
@@ -12,7 +15,6 @@ import app.gamenative.wow.tact.Blte
 import app.gamenative.wow.tact.Cdn
 import app.gamenative.wow.tact.EncodingLookup
 import app.gamenative.wow.tact.InstallEntry
-import app.gamenative.wow.tact.InstallManifest
 import app.gamenative.wow.tact.Psv
 import app.gamenative.wow.tact.TactConfig
 import app.gamenative.wow.tact.hex
@@ -184,7 +186,7 @@ object WowClientDownloader {
         )
     }
 
-    private fun syncClient(
+    internal fun syncClient(
         context: Context,
         gameRoot: File,
         product: WowProduct,
@@ -193,7 +195,9 @@ object WowClientDownloader {
         archives: Lazy<ArchiveLocator?>,
         onProgress: (String, Float) -> Unit,
     ) {
-        val files = InstallManifest.parse(Blte.decode(cdn.require("data", buildConfig.getValue("install")[1]))).filter { it.isClientBinary() }
+        val files = InstallRequest(gameRoot, product).keepingInstallRegion()
+            .selectFiles(Blte.decode(cdn.require("data", buildConfig.getValue("install")[1])))
+            .filter { it.isClientBinary() }
         check(files.isNotEmpty()) { "No Windows ARM64 client files in this build" }
 
         val clientDir = File(gameRoot, product.flavorDir)
@@ -296,7 +300,7 @@ object WowClientDownloader {
         return !lower.startsWith("utils\\") || "exceptionhandler" in lower
     }
 
-    private class ArchiveLocator(private val cdn: Cdn, private val gameRoot: File, private val archives: List<String>) {
+    internal class ArchiveLocator(private val cdn: Cdn, private val gameRoot: File, private val archives: List<String>) {
         fun read(ekey: String): ByteArray? {
             for (archive in archives) {
                 val local = File(gameRoot, "Data/indices/$archive.index")

@@ -4,8 +4,8 @@ if not (ns and ns.app) then return end
 -- one layout per character, a draft when combat starts. Knows nothing about modules: every element is a ns.Element def.
 -- Patterns: Blizzard_EditMode (EditModeGridMixin lines from the centre, EditModeSystemSelectionLayout nine-slice kits
 -- "editmode-actionbar-highlight" / "-selected", EditModeSystemSettingsDialog = DialogBorderTranslucentTemplate + UIPanelCloseButton +
--- MinimalSliderWithSteppersTemplate); EditModeExpanded/MoveAny: unprotected selection frames over the real frame, the real
--- frame is only ever moved through ns.SetPlace (AfterCombat). Movers sit at HIGH strata so Blizzard windows (DIALOG) stay usable.
+-- EditModeExpanded/MoveAny: unprotected selection frames over the real frame, the real
+-- frame is only ever moved through ns.SetPlace (AfterCombat). The bar and the row of the selected element: EditBar.lua. Movers sit at HIGH strata so Blizzard windows (DIALOG) stay usable.
 -- The hub's Layout page starts a session and closes the hub; the top bar's Save and Cancel start a fresh session in place, Exit
 -- (or Escape) ends it and reopens the Layout page, or runs the back function Enter was given (the spellbook reopens itself).
 -- Unsaved work at Exit or combat becomes the draft the next Enter resumes.
@@ -14,17 +14,13 @@ local EM = {}
 ns.EditMode = EM
 
 local MAX_UNDO, SLOP, FALLBACK, MIN_SIDE, COALESCE, MOVER_LEVEL = 50, 8, 64, 24, 0.8, 20
+-- The highest box on the grid: its fill is one level up and stays under the grid's buttons (Grid.lua, 30).
+local GRID_LEVEL = 28
 local GRID_TOUCH, GRID_DESKTOP = 20, 32
--- dp, half the approved mock's 1664 x 768 px: the top bar (600 x 54 px) and the element panel (340 x 420 px at 18, 80).
-local BAR_W, BAR_H, BAR_TOP, BAR_PAD, BTN_W, BTN_H, BTN_GAP = 300, 27, 5, 5, 40, 20, 5
-local PANEL_X, PANEL_Y, PANEL_W, PANEL_H, PANEL_PAD = 9, 40, 170, 210, 9
--- MinimalSliderWithSteppersTemplate, in its own units: the value label starts 25 right of the bar and the frame ends 19 past it,
--- so the label hangs 6 + its width out of the frame; 36 fits "200%" in GameFontNormal. Steppers get a 40 dp tap target.
-local SLIDER_VALUE_ROOM, STEP_HIT = 42, 40
+local SCALE_STEP = 5
 local KIT_IDLE, KIT_SELECTED = "editmode-actionbar-highlight", "editmode-actionbar-selected"
 local COMBAT_MSG = "You can't edit the HUD in combat."
 local DRAFT_MSG = "Unsaved layout kept: tap Edit Mode to finish it."
-local REMOVE_NOTE = "Remove is only for quick buttons."
 local SELECTION_LAYOUT = {
 	TopRightCorner = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = 8 },
 	TopLeftCorner = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = 8 },
@@ -40,7 +36,11 @@ local SELECTION_LAYOUT = {
 local LINE_MINOR, LINE_MAJOR, LINE_CENTER = { 1, 1, 1, 0.07 }, { 1, 1, 1, 0.14 }, { 0.29, 0.64, 1, 0.45 }
 
 local S = { undo = {}, movers = {}, lines = {} }
+local B = ns.EditBar
 local ui
+
+-- The button grid's own view of this editor (GridEdit.lua) while the grid is active; nil with the wheel.
+local function gridView() return ns.GridEdit and ns.Grid.On() and ns.GridEdit or nil end
 
 local function copy(t)
 	if type(t) ~= "table" then return t end
@@ -62,7 +62,7 @@ local function samePlace(a, b)
 	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
 
 	return a.link == b.link and a.point == b.point and a.x == b.x and a.y == b.y and a.scale == b.scale and a.visible == b.visible
-		and a.vertical == b.vertical
+		and a.vertical == b.vertical and a.square == b.square
 end
 
 -- The draft holds only what the session changed (false = reset to default) and each id's place before it. Places changed
@@ -80,7 +80,8 @@ local function draftOf()
 		end
 	end
 
-	return any and { layout = layout, base = base, t = time() } or nil
+	local grid = S.gridDirty and ns.GridEdit.State() or nil
+	return (any or grid) and { layout = layout, base = base, t = time(), grid = grid } or nil
 end
 
 local function dropDraft()
@@ -103,18 +104,6 @@ local function make(kind, parent, template)
 	if ok then return frame end
 
 	return CreateFrame(kind, nil, parent)
-end
-
--- Blizzard's red menu button (the Game Menu's), the stock panel button when the client lacks it.
-local function redButton(parent, text, width, height, onClick)
-	local ok, button = pcall(CreateFrame, "Button", nil, parent, "GameMenuButtonTemplate")
-	if not ok then button = make("Button", parent, "UIPanelButtonTemplate") end
-	button:SetSize(width, height)
-	if _G.GameFontNormalLarge and button.SetNormalFontObject then button:SetNormalFontObject(_G.GameFontNormalLarge) end
-	button:SetText(text)
-	button:SetScript("OnClick", onClick)
-
-	return button
 end
 
 -- Pure geometry (UIParent units, from the top-left). Point = nearest of the 9 screen points by thirds; x, y follow ns.Element's
@@ -164,7 +153,7 @@ end
 local function isHidden(def) return ns.Place(def.id).visible == false end
 
 local function shownInEdit(def)
-	if not def.frame then return false end
+	if not def.frame or ns.Fixed(def) then return false end
 	if not def.removable then return true end
 
 	return def.frame:IsShown() or isHidden(def)
@@ -180,9 +169,13 @@ end
 local function styleMover(m)
 	local selected = S.selected == m.def.id
 	m.sel:SetKit(selected and KIT_SELECTED or KIT_IDLE)
+	-- The grid's buttons lie over the boxes, and get the touch first (EM.PressAt).
+	local grid, level = gridView() ~= nil, m.level or MOVER_LEVEL
+	m:EnableMouse(not grid)
 	m:SetAlpha(isHidden(m.def) and 0.45 or 1)
 	m.label:SetText((m.def.name or m.def.id) .. (isHidden(m.def) and " (hidden)" or ""))
-	m:SetFrameLevel(m.level or MOVER_LEVEL)
+	m:SetFrameStrata(grid and "MEDIUM" or "HIGH")
+	m:SetFrameLevel(grid and math.min(GRID_LEVEL, level - MOVER_LEVEL + 6) or level)
 end
 
 -- Smaller boxes stack higher, whatever is selected, so a tap always reaches the smallest element under the finger.
@@ -224,26 +217,59 @@ local function defOf(id)
 	end
 end
 
--- The top bar's enabled states.
-local function notify()
-	if not ui then return end
+local function optionOn(def)
+	local option = def.option
+	if option.key then return ns.Get(option.key) end
 
-	local dirty = EM.IsDirty()
-	ui.cancel:SetEnabled(dirty)
-	ui.undo:SetEnabled(EM.CanUndo())
-	ui.save:SetEnabled(dirty)
+	return ns.Place(def.id)[option.place]
 end
 
--- The panel sits on the left; it moves right while the selected element sits more under it than under the right one.
-function EM.SideFor(l, w, W, reserve)
-	local under, opposite = reserve - l, l + w - (W - reserve)
+-- The row under the bar for the selected element.
+local function paintRow()
+	local def = EM.Selected()
+	if not def then return not gridView() and B.HideRow() end
 
-	return under > 0 and under > opposite and "right" or "left"
+	local place, setting, option, own = ns.Place(def.id), def.setting, def.option, ui.own
+	local low, high = EM.ScaleRange(def)
+	if setting then low, high = 0, 100 end
+	local value = EM.Percent(def)
+	local parts = { own.visible }
+	own.visible:Set(place.visible ~= false)
+	if def.shape then
+		table.insert(parts, 1, own.shape)
+		own.shape:Light(place.square and 2 or 1)
+	end
+	if option then
+		own.option.label:SetText(option.label)
+		own.option:SetWidth(own.option.label:GetStringWidth() + 2 * ns.Dp(8))
+		own.option:Set(optionOn(def))
+		parts[#parts + 1] = own.option
+	end
+	for _, it in ipairs({ B.look.WIDE, own.reset, def.removable and B.row.remove or nil }) do parts[#parts + 1] = it end
+	B.row.remove:Set(false)
+	if def.fixed then
+		own.note:SetText(def.fixed)
+		parts[#parts + 1] = own.note
+	end
+	B.ShowRow({ frame = def.icon or def.frame, square = place.square, name = def.name or def.id, label = setting and setting.label, size = { value .. "%", value > low, value < high }, parts = parts,
+		Size = function(by) EM.SetScale(def.id, EM.Percent(def) + by * SCALE_STEP) end, Remove = function() EM.Remove(def.id) end })
+end
+
+-- The bar's enabled states and the row. The grid's Cancel and Save also close it.
+local function notify()
+	if not (ui and S.open) then return end
+
+	local bar, open = B.bar, EM.IsDirty() or gridView() ~= nil
+	bar.cancel:Set(false, open)
+	bar.save:Set(false, open)
+	bar.undo:Set(false, EM.CanUndo())
+	paintRow()
+	if gridView() then gridView().Paint() end
 end
 
 -- Undo -----------------------------------------------------------------------------------------------------------------------
 
-local function push(id, kind)
+local function push(id, kind, before)
 	local now = GetTime()
 	local last = S.undo[#S.undo]
 	S.dirty = true
@@ -252,7 +278,7 @@ local function push(id, kind)
 		return
 	end
 
-	S.undo[#S.undo + 1] = { id = id, kind = kind, t = now, before = copy(ns.char.layout[id]) or false }
+	S.undo[#S.undo + 1] = { id = id, kind = kind, t = now, before = before or copy(ns.char.layout[id]) or false }
 	if #S.undo > MAX_UNDO then
 		table.remove(S.undo, 1)
 		S.trimmed = true
@@ -260,17 +286,28 @@ local function push(id, kind)
 	notify()
 end
 
+-- One step for the whole grid: its state before the change. Which layout is active belongs to it.
+function EM.PushGrid(before)
+	S.gridDirty = true
+	push("grid", "grid", before or ns.GridEdit.State())
+end
+
+local syncView
 function EM.Undo()
 	if not S.open then return end
 
 	local step = table.remove(S.undo)
 	if not step then return end
 
-	setRaw(step.id, step.before or nil)
 	S.dirty = #S.undo > 0 or S.trimmed or S.structural or false
+	if step.id == "grid" then
+		ns.GridEdit.Restore(step.before)
+		return syncView()
+	end
+
+	setRaw(step.id, step.before or nil)
 	local def = defOf(step.id)
 	if def then syncMover(def, true) end
-	if ui.box:IsShown() and ui.box.def and ui.box.def.id == step.id then EM.ShowBox(ui.box.def) end
 	notify()
 end
 
@@ -309,6 +346,8 @@ local function cursor()
 	return x / scale, H - y / scale
 end
 
+EM.Cursor = cursor
+
 local function onUpdate(m)
 	local press = S.press
 	if not press then return end
@@ -322,7 +361,7 @@ local function onUpdate(m)
 
 		press.moved = true
 		push(m.def.id, "move")
-		ui.box:Hide()
+		B.Fade(true)
 	end
 
 	EM.MoveTo(m.def.id, press.l + dx, press.t + dy)
@@ -333,7 +372,7 @@ local function onDown(m, button)
 
 	local cx, cy = cursor()
 	local l, t = elementRect(m.def)
-	S.press = { cx = cx, cy = cy, l = l, t = t, moved = false }
+	S.press = { cx = cx, cy = cy, l = l, t = t, moved = false, m = m }
 	EM.Select(m.def.id)
 	m:SetScript("OnUpdate", onUpdate)
 end
@@ -343,16 +382,30 @@ local function onUp(m)
 	if not S.press then return end
 
 	S.press = nil
+	B.Fade(false)
 	-- Linked boxes skipped their sync while the wheel was dragged.
 	EM.RefreshAll()
-	EM.ShowBox(m.def)
+	notify()
 end
+
+-- The grid's layer takes every touch and hands on those with no grid button under them: the smallest box there. True when there is one.
+function EM.PressAt(x, y)
+	local top
+	for _, m in pairs(S.movers) do
+		local _, _, _, left, down = m:GetPoint(1)
+		local over = m:IsShown() and x >= left and x <= left + m:GetWidth() and y >= -down and y <= m:GetHeight() - down
+		if over and (not top or m.level > top.level) then top = m end
+	end
+	if top then onDown(top, "LeftButton") end
+
+	return top ~= nil
+end
+
+function EM.Release() if S.press then onUp(S.press.m) end end
 
 local function newMover(def)
 	local m = CreateFrame("Frame", nil, UIParent)
 	m.def = def
-	m:SetFrameStrata("HIGH")
-	m:EnableMouse(true)
 	m.sel = make("Frame", m, "NineSliceCodeTemplate")
 	m.sel:SetAllPoints()
 	m.sel.SetKit = function(self, kit)
@@ -378,12 +431,19 @@ local function newMover(def)
 	return m
 end
 
+-- No box: the grid's own buttons are moved in its view, and it leaves out what this character never has. With the Action bars switch off
+-- the wheel's buttons are not there either.
+local function noBox(id)
+	local has = ns.Grid.Has(id)
+	return gridView() ~= nil and (has or not ns.Grid.Used(id)) or has and id ~= "bags" and not ns.Grid.Bars()
+end
+
 function EM.RefreshAll()
 	if not S.open then return end
 
 	for _, def in ipairs(ns.Elements()) do
 		local m = S.movers[def.id]
-		if shownInEdit(def) then
+		if shownInEdit(def) and not noBox(def.id) then
 			if not m then
 				m = newMover(def)
 				S.movers[def.id] = m
@@ -406,18 +466,17 @@ function EM.RefreshAll()
 	if S.selected and not defOf(S.selected) then EM.Deselect() end
 end
 
--- Selection and settings box -------------------------------------------------------------------------------------------------
+-- Selection and the row -------------------------------------------------------------------------------------------------
 
 function EM.Select(id)
 	S.selected = id
+	if gridView() then gridView().Clear() end
 	restack()
-	if id ~= (ui.box.def and ui.box.def.id) then ui.box:Hide() end
 	notify()
 end
 
 function EM.Deselect()
 	S.selected = nil
-	ui.box:Hide()
 	restack()
 	notify()
 end
@@ -429,65 +488,19 @@ local function snapPct(v) return math.floor(v / 5 + 0.5) * 5 end
 -- Whole percents: 0.6 * 100 is 60.000000000000007 in floating point.
 function EM.ScaleRange(def) return math.floor((def.minScale or 0.5) * 100 + 0.5), math.floor((def.maxScale or 2) * 100 + 0.5) end
 
--- A fixed spot on the left, mirrored on the right while the element sits under it. Both sides clear the camera cutout.
-local function placeBox(def)
-	local W = ns.Screen()
-	local l, t, w, h = elementRect(def)
-	local x, y = ns.Cutout() + ns.Dp(PANEL_X), ns.Dp(PANEL_Y)
-	local right = t < y + ns.Dp(PANEL_H) and t + h > y and EM.SideFor(l, w, W, x + ns.Dp(PANEL_W)) == "right"
-	local point = right and "TOPRIGHT" or "TOPLEFT"
-	ui.box:ClearAllPoints()
-	ui.box:SetPoint(point, UIParent, point, right and -x or x, -y)
-end
-
-function EM.ShowBox(def)
-	if not S.open then return end
-
-	local box = ui.box
-	box.def = def
-	local place = ns.Place(def.id)
-	local minS, maxS = EM.ScaleRange(def)
+-- What the row's size shows: the scale, or the element's own setting.
+function EM.Percent(def)
 	local setting = def.setting
-	box.title:SetText(def.name or def.id)
-	box.sliderLabel:SetText(setting and setting.label or "Scale")
-	S.initing = true
-	if box.slider and box.slider.Init then
-		local formatters = {}
-		if CreateMinimalSliderFormatter and MinimalSliderWithSteppersMixin then
-			local right = MinimalSliderWithSteppersMixin.Label.Right
-			formatters[right] = CreateMinimalSliderFormatter(right, function(v) return math.floor(v + 0.5) .. "%" end)
-		end
-		if setting then
-			box.slider:Init(snapPct((tonumber(ns.Get(setting.key)) or 0) * 100), 0, 100, 20, formatters)
-		else
-			box.slider:Init(math.max(minS, math.min(maxS, snapPct((place.scale or 1) * 100))), minS, maxS, (maxS - minS) / 5, formatters)
-		end
-	end
-	box.visible:SetChecked(place.visible ~= false)
-	local option = def.option
-	box.option:SetShown(option and true or false)
-	box.optionText:SetShown(option and true or false)
-	if option then
-		box.optionText:SetText(option.label)
-		local on = place[option.place]
-		if option.key then on = ns.Get(option.key) end
-		box.option:SetChecked(on and true or false)
-	end
-	S.initing = false
-	box.reset:SetPoint("TOPLEFT", ns.Dp(PANEL_PAD), -ns.Dp(option and 118 or 104))
-	box.remove:SetShown(not option)
-	box.remove:SetEnabled(def.removable and true or false)
-	box.note:SetText(def.fixed or REMOVE_NOTE)
-	box.note:SetShown(def.fixed and true or not (def.removable or option))
-	placeBox(def)
-	box:Show()
+	if setting then return snapPct((tonumber(ns.Get(setting.key)) or 0) * 100) end
+
+	return snapPct((ns.Place(def.id).scale or 1) * 100)
 end
 
--- Per-element edits, from the box or the hub page. pct is clamped to the element's range on the 5% grid.
+-- Per-element edits, from the row or the hub page. pct is clamped to the element's range on the 5% grid.
 function EM.SetScale(id, pct)
 	local def = defOf(id)
-	if S.initing or not (S.open and def) then return end
-	-- def.setting = { key, label }: the slider is that setting in percent (0 = off), stored like the option checkbox.
+	if not (S.open and def) then return end
+	-- def.setting = { key, label }: the size is that setting in percent (0 = off), stored like the option checkbox.
 	if def.setting then return ns.Set(def.setting.key, math.max(0, math.min(100, snapPct(pct))) / 100) end
 
 	local minS, maxS = EM.ScaleRange(def)
@@ -501,7 +514,7 @@ end
 
 function EM.SetVisible(id, on)
 	local def = defOf(id)
-	if S.initing or not (S.open and def) then return end
+	if not (S.open and def) then return end
 
 	push(id, "visible")
 	local place = ns.Place(id)
@@ -520,7 +533,7 @@ function EM.Reset(id)
 	-- def.resets: settings that belong to the element alone, back to their defaults with its place.
 	for _, key in ipairs(def.resets or {}) do ns.Set(key, ns.DEFAULTS[key]) end
 	syncMover(def, true)
-	EM.ShowBox(def)
+	notify()
 end
 
 function EM.Remove(id)
@@ -546,96 +559,54 @@ function EM.Remove(id)
 	notify()
 end
 
+-- A flag in the element's place, a layout edit.
+local function setFlag(def, flag, on)
+	push(def.id, "option")
+	local place = ns.Place(def.id)
+	place[flag] = on and true or nil
+	ns.SetPlace(def.id, place)
+	syncMover(def, true)
+	notify()
+end
+
+-- def.shape: the element can be square; round by default.
+function EM.SetSquare(id, on)
+	local def = defOf(id)
+	if S.open and def and def.shape and not ns.Place(id).square == on then setFlag(def, "square", on) end
+end
+
 -- An element's own setting (def.option = { key, label }), e.g. the stick's lock: the same ns.Set the hub uses, applied at once,
 -- outside Undo / Cancel like any setting. def.option = { place, label } is a flag in the element's place instead, a layout edit.
 function EM.SetOption(id, on)
 	local def = defOf(id)
-	if S.initing or not (S.open and def and def.option) then return end
+	if not (S.open and def and def.option) then return end
 
 	local flag = def.option.place
 	if not flag then return ns.Set(def.option.key, on and true or false) end
 
-	push(id, "option")
-	local place = ns.Place(id)
-	place[flag] = on and true or nil
-	ns.SetPlace(id, place)
-	syncMover(def, true)
-	-- The new shape can reach under the panel.
-	placeBox(def)
-	notify()
+	setFlag(def, flag, on)
 end
 
-local function boxId() return ui.box.def and ui.box.def.id end
-local function onOption(check) EM.SetOption(boxId(), check:GetChecked()) end
-local function onScale(value) EM.SetScale(boxId(), value) end
-local function onVisible(check) EM.SetVisible(boxId(), check:GetChecked()) end
-local function onReset() EM.Reset(boxId()) end
-local function onRemove() EM.Remove(boxId()) end
-
--- The element panel (M3), laid out in dp from its top-left.
-local function buildBox()
-	local box = CreateFrame("Frame", "ForeverywhereTouchEditBox", UIParent)
-	box:SetSize(ns.Dp(PANEL_W), ns.Dp(PANEL_H))
-	box:SetFrameStrata("DIALOG")
-	box:SetFrameLevel(200)
-	box:SetClampedToScreen(true)
-	box:EnableMouse(true)
-	box:Hide()
-	local border = make("Frame", box, "DialogBorderTranslucentTemplate")
-	border:SetAllPoints()
-	box.title = box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	box.title:SetPoint("TOP", 0, -ns.Dp(10))
-	local close = make("Button", box, "UIPanelCloseButton")
-	close:SetSize(ns.Dp(BTN_H), ns.Dp(BTN_H))
-	close:SetPoint("TOPRIGHT", -ns.Dp(2), -ns.Dp(2))
-	close:SetScript("OnClick", EM.Deselect)
-
-	local x, w = ns.Dp(PANEL_PAD), ns.Dp(PANEL_W - 2 * PANEL_PAD)
-	local label = box:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	label:SetPoint("TOPLEFT", x, -ns.Dp(34))
-	label:SetText("Scale")
-	box.sliderLabel = label
-	local slider = make("Frame", box, "MinimalSliderWithSteppersTemplate")
-	slider:SetSize(w - SLIDER_VALUE_ROOM, ns.Dp(10))
-	slider:SetPoint("TOPLEFT", x, -ns.Dp(50))
-	if slider.RegisterCallback and MinimalSliderWithSteppersMixin then
-		slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value) onScale(value) end, box)
-		local hit = ns.Dp(STEP_HIT)
-		slider.Back:SetHitRectInsets(-(hit - 11), 0, -(hit - 19) / 2, -(hit - 19) / 2)
-		slider.Forward:SetHitRectInsets(0, -(hit - 9), -(hit - 18) / 2, -(hit - 18) / 2)
-	end
-	box.slider = slider
-
-	local check = make("CheckButton", box, "UICheckButtonTemplate")
-	check:SetSize(ns.Dp(16), ns.Dp(16))
-	check:SetPoint("TOPLEFT", x - ns.Dp(2), -ns.Dp(72))
-	check:SetScript("OnClick", onVisible)
-	local text = box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	text:SetPoint("LEFT", check, "RIGHT", ns.Dp(2), 0)
-	text:SetText("Visible")
-	box.visible = check
-
-	local option = make("CheckButton", box, "UICheckButtonTemplate")
-	option:SetSize(ns.Dp(16), ns.Dp(16))
-	option:SetPoint("TOPLEFT", x - ns.Dp(2), -ns.Dp(92))
-	option:SetScript("OnClick", onOption)
-	local optionText = box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	optionText:SetPoint("LEFT", option, "RIGHT", ns.Dp(2), 0)
-	box.option, box.optionText = option, optionText
-
-	box.reset = redButton(box, "Reset position", w, ns.Dp(BTN_H), onReset)
-	box.remove = redButton(box, "Remove", w, ns.Dp(BTN_H), onRemove)
-	box.remove:SetPoint("TOPLEFT", x, -ns.Dp(132))
-	box.note = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	box.note:SetPoint("TOPLEFT", x, -ns.Dp(158))
-	box.note:SetWidth(w)
-	box.note:SetJustifyH("LEFT")
-	box.note:SetText(REMOVE_NOTE)
-
-	return box
+-- The wheel's part of the bar and of the row (EditBar.lua).
+local function barParts(bar)
+	local look = B.look
+	ui.exit = look.button(bar, "Exit", function() EM.Exit() end)
+	return { ui.exit, look.WIDE, look.text(bar, "Tap a button", "GameFontNormal") }
 end
 
--- Grid, bar, root ------------------------------------------------------------------------------------------------------------
+local function buildOwn()
+	local look, row = B.look, B.row
+	ui.own = {
+		shape = look.shapes(row, function(shape) EM.SetSquare(S.selected, shape == "square") end),
+		visible = look.button(row, "Visible", function() local id = S.selected EM.SetVisible(id, ns.Place(id).visible == false) end),
+		option = look.button(row, "", function() EM.SetOption(S.selected, not optionOn(EM.Selected())) end),
+		reset = look.button(row, "Reset position", function() EM.Reset(S.selected) end),
+		note = look.text(row, "", "GameFontDisableSmall"),
+	}
+	for _, it in pairs(ui.own) do it:Hide() end
+end
+
+-- Lines and root ------------------------------------------------------------------------------------------------------------
 
 local function gridSpacing() return ns.Session() and GRID_TOUCH or GRID_DESKTOP end
 
@@ -674,8 +645,13 @@ function EM.LayoutGrid()
 		placeLine(acquire(used), color, vertical, offset, thick)
 	end
 
-	add(LINE_CENTER, true, 0, 1.5)
-	add(LINE_CENTER, false, 0, 1.5)
+	-- The button grid has its own lines (GridEdit.lua).
+	if gridView() then
+		W, H = 0, 0
+	else
+		add(LINE_CENTER, true, 0, 1.5)
+		add(LINE_CENTER, false, 0, 1.5)
+	end
 	for i = 1, math.floor(W / step / 2) do
 		local color = i % 4 == 0 and LINE_MAJOR or LINE_MINOR
 		add(color, true, i * step, 1)
@@ -689,19 +665,24 @@ function EM.LayoutGrid()
 	for i = used + 1, #S.lines do S.lines[i]:Hide() end
 end
 
-local function onKey(bar, key)
-	local handled = true
+function EM.Nudge(step)
 	local id = S.selected
+	local l, t = elementRect(defOf(id))
+	push(id, "nudge")
+	EM.MoveTo(id, l + step[1], t + step[2])
+end
+
+local function onKey(bar, key)
+	local grid, handled = gridView(), true
 	local step = (key == "LEFT" and { -1, 0 }) or (key == "RIGHT" and { 1, 0 }) or (key == "UP" and { 0, -1 }) or (key == "DOWN" and { 0, 1 })
-	if key == "ESCAPE" then
+	if grid and not S.selected and grid.Key(key) then
+		handled = true
+	elseif key == "ESCAPE" then
 		if S.selected then EM.Deselect() else EM.Exit() end
 	elseif key == "Z" and IsControlKeyDown() then
 		EM.Undo()
-	elseif step and id then
-		local def = defOf(id)
-		local l, t = elementRect(def)
-		push(id, "nudge")
-		EM.MoveTo(id, l + step[1], t + step[2])
+	elseif step and S.selected then
+		EM.Nudge(step)
 	else
 		handled = false
 	end
@@ -726,34 +707,9 @@ local function build()
 	ui.grid:SetAllPoints()
 	ui.grid:SetFrameLevel(root:GetFrameLevel() + 1)
 
-	-- M2: "Edit Mode · tap an element", then Undo · Cancel · Save · Exit from the right edge leftwards.
-	local bar = CreateFrame("Frame", "ForeverywhereTouchEditBar", UIParent)
-	bar:SetFrameStrata("HIGH")
-	bar:SetFrameLevel(100)
-	bar:SetPoint("TOP", UIParent, "TOP", 0, -ns.Dp(BAR_TOP))
-	bar:SetSize(ns.Dp(BAR_W), ns.Dp(BAR_H))
-	bar:EnableMouse(true)
-	bar:Hide()
-	local border = make("Frame", bar, "DialogBorderTranslucentTemplate")
-	border:SetAllPoints()
-	local label = bar:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	label:SetPoint("LEFT", ns.Dp(2 * BAR_PAD), 0)
-	label:SetText("Edit Mode · tap an element")
-	local buttons = { { "exit", "Exit", function() EM.Exit() end }, { "save", SAVE or "Save", function() EM.Save() end },
-		{ "cancel", CANCEL or "Cancel", function() EM.Cancel() end }, { "undo", "Undo", function() EM.Undo() end } }
-	local w, h, gap, reach = ns.Dp(BTN_W), ns.Dp(BTN_H), ns.Dp(BTN_GAP), -ns.Dp((BAR_H - BTN_H) / 2)
-	local prev
-	for _, spec in ipairs(buttons) do
-		local key, text, fn = spec[1], spec[2], spec[3]
-		local b = redButton(bar, text, w, h, fn)
-		-- The art is 20 dp; the hit area reaches the bar's edges.
-		b:SetHitRectInsets(0, 0, reach, reach)
-		if prev then b:SetPoint("RIGHT", prev, "LEFT", -gap, 0) else b:SetPoint("RIGHT", -ns.Dp(BAR_PAD), 0) end
-		ui[key], prev = b, b
-	end
-	ui.bar = bar
-	ui.box = buildBox()
-	bar:SetScript("OnKeyDown", onKey)
+	B.Build({ wheel = barParts, grid = ns.GridEdit and ns.GridEdit.Parts })
+	B.bar:SetScript("OnKeyDown", onKey)
+	buildOwn()
 end
 
 -- Session --------------------------------------------------------------------------------------------------------------------
@@ -764,11 +720,9 @@ local function close()
 	S.open, S.press, S.selected = false, nil, nil
 	if ui then
 		ui.root:Hide()
-		ui.bar:Hide()
-		ui.bar:EnableKeyboard(false)
-		ui.box:Hide()
-		ui.box.def = nil
+		B.Show()
 	end
+	if ns.GridEdit then ns.GridEdit.Show(false) end
 	for _, m in pairs(S.movers) do
 		m:SetScript("OnUpdate", nil)
 		m:Hide()
@@ -787,11 +741,13 @@ local function revert()
 		end
 	end
 	for id, place in pairs(snapshot) do ns.SetPlace(id, place) end
+	if S.gridDirty then ns.GridEdit.Restore(S.gridBefore) end
 end
 
 local function begin()
 	S.open, S.undo, S.dirty, S.trimmed, S.structural, S.press = true, {}, false, false, false, nil
 	S.snapshot = snapshotLayout()
+	S.gridDirty, S.gridBefore = false, ns.GridEdit and ns.GridEdit.State()
 end
 
 local function stop()
@@ -799,6 +755,34 @@ local function stop()
 	S.snapshot = nil
 	close()
 end
+
+-- The draft's grid counts while the grid it was made from is still the saved one.
+local function seal(draft) if draft and draft.grid then draft.gridBase = ns.GridEdit.Base() end end
+
+-- Shows the view of the active layout.
+function syncView()
+	local grid = gridView()
+	B.Show(grid and "grid" or "wheel")
+	EM.Deselect()
+	if ns.GridEdit then ns.GridEdit.Show(grid ~= nil) end
+	EM.LayoutGrid()
+	EM.RefreshAll()
+	notify()
+end
+
+-- Wheel | Grid. The switch is a change like any other: Undo and Cancel take it back.
+function EM.SetView(mode)
+	if not S.open or (mode == "grid") == ns.Grid.On() then return end
+
+	local before = ns.GridEdit.State()
+	local ok, why = ns.Grid.SetMode(mode)
+	if not ok then return ns.Print(why) end
+
+	EM.PushGrid(before)
+	syncView()
+end
+
+local function leave(back) if back then back() elseif ns.Hub then ns.Hub.Open("layout") end end
 
 -- Edit Mode replaces the settings hub on screen. back runs on Exit in place of reopening the hub's Layout page.
 function EM.Enter(back)
@@ -818,17 +802,17 @@ function EM.Enter(back)
 				S.dirty, S.structural = true, true
 			end
 		end
+		if draft.grid and ns.GridEdit and draft.gridBase == ns.GridEdit.Base() then
+			ns.GridEdit.Restore(draft.grid)
+			S.dirty, S.structural, S.gridDirty = true, true, true
+		end
 	end
 	dropDraft()
 	if ns.Hub then ns.Hub.Close() end
 	ui.root:Show()
-	EM.LayoutGrid()
-	ui.bar:Show()
-	ui.bar:EnableKeyboard(true)
 	ns.SetEditing(true)
 	ns.Fire("FWT_EDIT", true)
-	EM.RefreshAll()
-	notify()
+	syncView()
 end
 
 -- Unsaved work becomes the draft the next Enter resumes; the hub comes back on the Layout page, or Enter's back runs. True
@@ -840,8 +824,9 @@ function EM.Exit()
 	if kept or ns.char.draft then ns.Dirty(true) end
 	ns.char.draft = kept
 	stop()
+	seal(kept)
 	if kept then ns.Print(DRAFT_MSG) end
-	if back then back() elseif ns.Hub then ns.Hub.Open("layout") end
+	leave(back)
 
 	return kept and true or false
 end
@@ -856,12 +841,17 @@ local function writeIndex()
 end
 
 -- Elements with onSave (the Android keys) hand a changed place to their module, a linked one also when its anchor moved.
--- Returns their names.
+-- Returns their names. The shape is the addon's alone.
 local function handOff()
 	local names, snapshot = {}, S.snapshot or {}
+	local function spot(place)
+		local out = copy(place)
+		out.square = nil
+		return out
+	end
 	local layout = ns.char.layout
 	for _, def in ipairs(ns.Elements()) do
-		local moved = not samePlace(snapshot[def.id], layout[def.id]) or def.link and not samePlace(snapshot[def.link], layout[def.link])
+		local moved = not samePlace(spot(snapshot[def.id] or def.default), spot(ns.Place(def.id))) or def.link and not samePlace(snapshot[def.link], layout[def.link])
 		if def.onSave and moved then
 			def.onSave(ns.Place(def.id))
 			names[#names + 1] = def.name or def.id
@@ -879,7 +869,8 @@ end
 
 function EM.Save()
 	if not S.open then return end
-	if ns.Wheel and ns.Wheel.HitAreas and ns.Wheel.Shown() then
+	local grid = gridView()
+	if not grid and ns.Wheel and ns.Wheel.HitAreas and ns.Wheel.Shown() then
 		local _, overlap = ns.Wheel.HitAreas(ns.Wheel.GEO, ns.Place("wheel").scale or 1)
 		if overlap then return ns.Print(overlap) end
 	end
@@ -887,8 +878,15 @@ function EM.Save()
 	local moved = handOff()
 	dropDraft()
 	writeIndex()
-	begin()
-	notify()
+	-- The grid's view closes.
+	if grid then
+		S.snapshot = nil
+		close()
+		leave(S.back)
+	else
+		begin()
+		notify()
+	end
 	-- The app reads the keys from SavedVariables, which the client writes only on a reload or logout.
 	if #moved > 0 then ns.Confirm(EM.ReloadText(moved), ReloadUI, RELOADUI or "Reload UI", CANCEL) end
 end
@@ -896,10 +894,15 @@ end
 function EM.Discard()
 	if not S.open then return end
 
+	local grid = gridView()
+	if grid then
+		stop()
+		return leave(S.back)
+	end
+
 	revert()
 	begin()
-	EM.Deselect()
-	EM.RefreshAll()
+	syncView()
 end
 
 function EM.Cancel()
@@ -919,11 +922,13 @@ end
 ns.Listen("PLAYER_REGEN_DISABLED", function()
 	if not S.open then return end
 
+	if ns.GridEdit then ns.GridEdit.EndDrag() end
 	-- An untouched session leaves no draft.
 	if S.dirty then ns.char.draft = draftOf() end
 	if ns.char.draft then ns.Dirty(true) end
 	S.resume = true
 	stop()
+	seal(ns.char.draft)
 end)
 
 ns.Listen("PLAYER_REGEN_ENABLED", function()
@@ -934,7 +939,7 @@ ns.Listen("PLAYER_REGEN_ENABLED", function()
 end)
 
 ns.Listen("FWT_LAYOUT", function(id)
-	if not S.open or S.press then return end
+	if not S.open or S.press or noBox(id) then return end
 
 	-- Quick buttons come and go outside Edit Mode too (a spell dropped on the screen, the Buttons page).
 	local def = defOf(id)
@@ -950,10 +955,11 @@ ns.Listen("FWT_SCREEN", function()
 	EM.RefreshAll()
 end)
 
--- The hub and /ftui change the same setting: keep an open panel's box in step.
+-- The hub and /ftui change the same settings.
 ns.Listen("FWT_SETTING", function(key)
-	local def = ui and ui.box:IsShown() and ui.box.def
-	if def and def.option and def.option.key == key then EM.ShowBox(def) end
+	if key == "wheel" then EM.RefreshAll() end
+	local def = EM.Selected()
+	if def and (def.option and def.option.key == key or def.setting and def.setting.key == key) then notify() end
 end)
 ns.Listen("FWT_ENABLED", function(on) if not on and S.open then stop() end end)
 

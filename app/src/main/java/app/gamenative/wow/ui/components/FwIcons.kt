@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterNone
-import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Gamepad
@@ -120,7 +119,6 @@ object FwIcons {
     val Search get() = Icons.Rounded.Search
     val Settings get() = Icons.Rounded.Settings
     val Share get() = Icons.Rounded.Share
-    val Spellwheel get() = Icons.Rounded.FilterVintage
     val Stats get() = Icons.Rounded.BarChart
     val Storage get() = Icons.Rounded.Storage
     val Tips get() = Icons.Rounded.Lightbulb

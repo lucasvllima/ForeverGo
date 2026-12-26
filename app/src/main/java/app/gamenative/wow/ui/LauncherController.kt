@@ -37,6 +37,7 @@ import app.gamenative.wow.RecoveryChoice
 import app.gamenative.wow.RecoveryPrompt
 import app.gamenative.wow.WrapperSettings
 import app.gamenative.wow.debug.DebugLog
+import app.gamenative.wow.debug.GameConfigSnapshot
 import app.gamenative.wow.install.DownloadSpeed
 import app.gamenative.wow.install.GameData
 import app.gamenative.wow.install.GameInstaller
@@ -56,6 +57,8 @@ import app.gamenative.wow.product.InstallScanner
 import app.gamenative.wow.product.ProductConverter
 import app.gamenative.wow.product.RenderSizes
 import app.gamenative.wow.product.WowProduct
+import app.gamenative.wow.isDriverTooOld
+import app.gamenative.wow.resolveGraphics
 import app.gamenative.wow.resolveWrapper
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -138,6 +141,9 @@ class LauncherController(
 
     /** Ask before trying an unsupported GPU or an older Android version on Mali. */
     var unsupportedDeviceWarning by mutableStateOf(false)
+
+    /** Set when Play is pressed while the driver the game would use is too old for it: the Vulkan version it has. */
+    var oldDriverVulkan by mutableStateOf<String?>(null)
 
     /** Set when Play is pressed on a low-RAM (< 8 GB) device unless dismissed: usable RAM in GB (e.g. "3.3"). */
     var lowRamWarningGb by mutableStateOf<String?>(null)
@@ -364,6 +370,16 @@ class LauncherController(
         launchGame(confirmedUnsupported = true, confirmedLowRam = true, confirmedPreset = true)
     }
 
+    /** The Vulkan version of a driver that is too old, or null. Graphics that already ran the game are never doubted. */
+    private fun findOldDriver(): String? {
+        val driver = resolveGraphics(context, gpu, GraphicsDrivers.chosen(context), WrapperSettings.chosen(context)).driver
+        if (driver != GraphicsDrivers.SYSTEM || GraphicsRecovery.hasWorked(context)) return null
+
+        // Android's own answer: GPUHelper's native one crashes where the driver lists no device.
+        val api = GameConfigSnapshot.vulkanHardwareVersion(context)
+        return if (isDriverTooOld(driver, api)) "${api shr 22}.${(api shr 12) and 0x3FF}" else null
+    }
+
     fun launchGame(
         confirmedUnsupported: Boolean = false,
         confirmedLowRam: Boolean = false,
@@ -373,6 +389,12 @@ class LauncherController(
         val product = files.product
         if (isLaunching || product == null) return
         if (GameTransferController.isRunning) return onPreparation(null, -1f)
+        if (!confirmedUnsupported) oldDriverVulkan = findOldDriver()
+        if (oldDriverVulkan != null) {
+            onPreparation(null, -1f)
+            PluviaApp.events.emit(AndroidEvent.ClearBootingSplash)
+            return
+        }
         if (!supportedGpu && !confirmedUnsupported) {
             onPreparation(null, -1f)
             unsupportedDeviceWarning = true

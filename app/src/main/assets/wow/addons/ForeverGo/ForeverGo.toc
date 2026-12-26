@@ -2,7 +2,7 @@
 ## Title: ForeverGo
 ## Notes: Touch-friendly windows, HUD and key bindings for the ForeverGo app. Loads ForeverGo_Touch or ForeverGo_Controller for the mode.
 ## IconTexture: Interface\AddOns\ForeverGo\Crest
-## Version: 0.5.5
+## Version: 0.6.0
 ## SavedVariables: ForeverGoDB, ForeverGoDebug, ForeverywhereTouchDB
 ## SavedVariablesPerCharacter: ForeverGoCharDB, ForeverywhereTouchCharDB
 

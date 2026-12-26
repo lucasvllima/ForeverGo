@@ -35,9 +35,11 @@ object AppUpdater {
         val sizeBytes: Long,
     )
 
+    /** A dev build is a separate package, so a release APK can't update it. */
+    fun isTestBuild(version: String = BuildConfig.VERSION_NAME) = version.endsWith("-dev")
+
     fun isNewer(latest: String, current: String = BuildConfig.VERSION_NAME): Boolean {
-        // A dev build is a separate package, so a release APK can't update it.
-        if (current.endsWith("-dev")) return false
+        if (isTestBuild(current)) return false
 
         // Core numbers, whether it is a final release, and the pre-release numbers. "+401" style metadata is dropped:
         // it only exists so beta 1-3, which read the digits at the end of a tag, see 4.1 and later as newer.

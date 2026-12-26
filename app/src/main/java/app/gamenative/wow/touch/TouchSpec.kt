@@ -79,6 +79,12 @@ object TouchSpec {
     const val TAP_MAX_TRAVEL_DP = 20f
     const val HOLD_RIGHT_CLICK_MS = 450
 
+    // Two finger tap: stricter than three or four, as two fingers also turn, scroll, zoom and press two spells at once.
+    const val TWO_TAP_MAX_MS = 250L        // first finger down to last finger up
+    const val TWO_TAP_GAP_MS = 100L        // between the two landing, and between the two lifting
+    const val TWO_TAP_TRAVEL_DP = 10f      // at most DRAG_SLOP_DP and under TWO_FINGER_SLOP_DP: no drag, turn, scroll or zoom has begun
+    const val TWO_TAP_APART_DP = 260f      // one hand; two thumbs land much further apart
+
     // iteration 2: cursor gestures, key buttons, latch, session
     const val DRAG_SLOP_DP = 10f; const val HOVER_WAIT_MS = 80L; const val REST_DRAG_MS = 200L
     const val CLICK_MS = 40L; const val PREEMPT_TAP_MS = 200L

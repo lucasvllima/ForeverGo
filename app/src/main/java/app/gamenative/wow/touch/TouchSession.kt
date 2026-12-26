@@ -224,7 +224,7 @@ object TouchSession {
     /** Touch layer is live: the sink exists and the HUD is the touch session's. */
     val attached get() = sink != null
 
-    /** Opens the Quick Menu (4-finger tap). */
+    /** Opens the Quick Menu (4-finger tap, or Quick Options in the hub). */
     var onQuickMenu: (() -> Unit)? = null
 
     private val listeners = mutableListOf<() -> Unit>()
@@ -310,7 +310,7 @@ object TouchSession {
         apply(current.onPads(count, SystemClock.uptimeMillis()))
     }
 
-    /** Quick menu Spellwheel switch: the addon applies it live (Settings.lua only updates on the next launch). */
+    /** Quick menu Action bars switch (wheel or grid): the addon applies it live (Settings.lua only updates on the next launch). */
     fun wheel(on: Boolean) = sink?.control(if (on) Control.WHEEL_ON else Control.WHEEL_OFF)
 
     /** Quick menu row: opens the ForeverGo settings hub in game (the addon refuses in combat). */
@@ -339,10 +339,11 @@ object TouchSession {
     /** Lets go of every held key, button and latch before the app closes the game. */
     fun releaseAll() = sink?.releaseAll()
 
-    /** Back in the touch session is always Esc: returns true when sent (caller stops), false outside touch mode to open the Quick Menu as before. */
+    /** Back in the touch session is Esc: returns true when sent (caller stops). False opens the Quick Menu: outside touch mode, or when Back is its way in. */
     fun onBack(): Boolean {
         val target = sink
         if (target == null || mode != SessionMode.TOUCH) return false
+        if (context?.let { Openers.load(it).menu } == Opener.NONE) return false
         target.tap(Chord(emptyList(), XKeycode.KEY_ESC))
         target.hideKeyboard()
 

@@ -18,9 +18,8 @@
     <string name="fw_touch_two_finger_turn">Two fingers: drag sideways to turn, up or down to scroll</string>
     <string name="fw_touch_haptics">Haptics: buttons, full stick tilt, combat, low health and alerts</string>
     <string name="fw_touch_pad_handoff">Hide these controls when a controller connects</string>
-    <string name="fw_touch_wheel">Spellwheel</string>
+    <string name="fw_touch_wheel">Action bars</string>
     <string name="fw_touch_mic">Voice button</string>
-    <string name="fw_touch_kb_swipe">Three-finger tap opens the keyboard, four-finger tap the Quick Menu</string>
 
 
 

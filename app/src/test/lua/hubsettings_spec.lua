@@ -156,14 +156,15 @@ assert(not f.combinedBags:IsEnabled(), "combined bags greys with bags")
 ns.Set("bags", true)
 assert(f.haptics.kind == "info", "haptics read-only")
 
--- App link: read-only, every app-owned key shown with its value; Save & reload only when dirty and out of combat.
+-- App link: read-only, every app-owned key shown with its value but kbSwipe, whose choice in the app is more than On or Off; Save & reload only when dirty and out of combat.
 local a = open("app")
 local shown = {}
 for _, row in pairs(a) do if row.kind == "info" then shown[row.args[2]] = row end end
 local appCount, infoCount = 0, 0
 for _, owner in pairs(ns.OWNER) do if owner == "app" then appCount = appCount + 1 end end
 for _, row in pairs(shown) do if row.desc.text:find("Touch controls") then infoCount = infoCount + 1 end end
-assert(infoCount == appCount, "one read-only row per app key: " .. infoCount .. " vs " .. appCount)
+assert(not shown["Keyboard swipe"], "no On or Off for a choice of taps and buttons")
+assert(infoCount == appCount - 1, "one read-only row per app key: " .. infoCount .. " vs " .. appCount)
 assert(shown["Movement stick"].value.text == "On" and shown["UI mode"].value.text == "auto", "app values")
 for _, row in pairs(a) do assert(row.kind ~= "toggle" and row.kind ~= "stepper" and row.kind ~= "choice", "nothing editable on App link") end
 assert(ns.Set("stick", false) == false, "app key refused")

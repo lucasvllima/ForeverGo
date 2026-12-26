@@ -249,14 +249,15 @@ void VulkanRendererContext::buildFramegen() {
         framegen->configure(framegenConfig());
         framegenWindow = {};
         if (built->fresh) framegenReport.line("on engine=\"%s\" multiplier=%u", framegen->name(), framegenNow.multiplier);
-        framegenReport.line("ready engine=\"%s\" size=%ux%u multiplier=%u images=%zu build_ms=%.0f", framegen->name(),
-                            swapchainExt.width, swapchainExt.height, framegenNow.multiplier, swapchainImages.size(),
-                            built->ms);
+        framegenReport.line("ready engine=\"%s\" size=%ux%u screen=%ux%u mode=%s why=\"%s\" multiplier=%u images=%zu build_ms=%.0f",
+                            framegen->name(), framegenAt.width, framegenAt.height, swapchainExt.width,
+                            swapchainExt.height, framegenAt.reduced ? "game" : "screen", framegenWhy,
+                            framegenNow.multiplier, swapchainImages.size(), built->ms);
     }
 
     if (framegen) {
         framegen->setGuestExtent(guest.width, guest.height);
-        if (!framegen->needsRebuild(swapchainExt.width, swapchainExt.height, swapchainFmt)) return;
+        if (!framegen->needsRebuild(framegenAt.width, framegenAt.height, swapchainFmt)) return;
         waitForFrames();
         framegen->forgetTargets();
     }
@@ -266,7 +267,7 @@ void VulkanRendererContext::buildFramegen() {
     built.fresh = !framegen;
     built.engine = std::move(framegen);
     framegenBuild.start([built = std::move(built), device = framegenDevice, settings = framegenNow, config = framegenConfig(),
-                         guest, size = swapchainExt, format = swapchainFmt]() mutable {
+                         guest, size = VkExtent2D{framegenAt.width, framegenAt.height}, format = swapchainFmt]() mutable {
         return buildEngine(std::move(built), device, settings, config, guest, size, format);
     });
 }
@@ -279,6 +280,24 @@ VkExtent2D VulkanRendererContext::framegenGuestExtent() const {
         if (de.w > 0 && de.h > 0 && (uint32_t)de.w >= guest.width / 2) return {(uint32_t)de.w, (uint32_t)de.h};
     }
     return guest;
+}
+
+// Only ZeroFG was measured below the screen's size. LSFG's flow scale is a share of its input, which this would change.
+// An effect or another filter does its work while it enlarges the game, so those keep the screen's size too.
+FramegenView VulkanRendererContext::planFramegenView() {
+    FramegenScene scene;
+    {
+        std::lock_guard<std::mutex> lk(renderMutex);
+        scene = {(float)containerWidth, (float)containerHeight, sceneOffsetX, sceneOffsetY, sceneScaleX, sceneScaleY};
+    }
+    framegenWhy = framegenNow.kind != FRAMEGEN_ZEROFG ? "engine"
+        : !framegenCanEnlarge ? "format"
+        : filterMode != 0 ? "filter"
+        : activeEffectId != 0 || activeEffectMask != 0 ? "effect"
+        : activeBrightness != 0.0f || activeContrast != 0.0f || activeGamma != 1.0f ? "colour" : "";
+    const FramegenView view = framegenView(scene, swapchainExt.width, swapchainExt.height, !*framegenWhy);
+    if (!*framegenWhy && !view.reduced) framegenWhy = "game size";
+    return view;
 }
 
 // Plain frames from here on. The engine itself goes once no frame in flight uses it, when the swapchain is rebuilt.
@@ -347,10 +366,11 @@ void VulkanRendererContext::logFramegenStats(uint32_t planned) {
     const double samples = w.samples ? w.samples : 1;
     const double perMade = w.sampledFrames ? (w.prepareMs + w.makeMs) / w.sampledFrames : 0.0;
     const char* hold = framegen->holdReason();
-    framegenReport.line("stats engine=\"%s\" size=%ux%u multiplier=%u planned=%u real_fps=%.1f made_fps=%.1f "
+    framegenReport.line("stats engine=\"%s\" size=%ux%u screen=%ux%u mode=%s why=\"%s\" multiplier=%u planned=%u real_fps=%.1f made_fps=%.1f "
                         "screen_fps=%.1f gpu_ms_per_made=%.2f gpu_prepare_ms=%.2f gpu_make_ms=%.2f gpu_samples=%u "
                         "dropped=%llu present_errors=%llu hold=\"%s\"%s",
-                        framegen->name(), swapchainExt.width, swapchainExt.height, framegenNow.multiplier, planned,
+                        framegen->name(), framegenAt.width, framegenAt.height, swapchainExt.width, swapchainExt.height,
+                        framegenAt.reduced ? "game" : "screen", framegenWhy, framegenNow.multiplier, planned,
                         (double)w.real / seconds, (double)w.made / seconds, (double)(shown - w.onScreenStart) / seconds,
                         perMade, w.prepareMs / samples, w.makeMs / samples, w.samples, (unsigned long long)w.dropped,
                         (unsigned long long)w.presentErrors, hold ? hold : "", spacingStats().c_str());
@@ -372,6 +392,7 @@ bool VulkanRendererContext::compositeFormatSupported() {
 
     VkFormatProperties props{};
     vk_.GetPhysicalDeviceFormatProperties(physicalDevice, swapchainFmt, &props);
+    framegenCanEnlarge = props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 
     const VkFormatFeatureFlags required = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT
                                         | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
@@ -399,7 +420,8 @@ void VulkanRendererContext::blitCompositeToSwapchain(VkCommandBuffer cmd, const 
     blit.dstOffsets[1].y = (int32_t)swapchainExt.height;
     blit.dstOffsets[1].z = 1;
     vk_.CmdBlitImage(cmd, src.image, VK_IMAGE_LAYOUT_GENERAL,
-                     dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+                     dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                     src.width == swapchainExt.width && src.height == swapchainExt.height ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
 
     transition(cmd, dst,
                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,

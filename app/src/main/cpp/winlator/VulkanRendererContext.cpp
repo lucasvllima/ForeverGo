@@ -368,10 +368,22 @@ void VulkanRendererContext::createLogicalDevice() {
     vk_.GetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
 }
 
+// After a resize the driver answers with the old size until another frame is queued, and nothing would ask it again: a phone
+// unfolded with the game open kept the outer screen's size. So what Android reported comes first.
+VkExtent2D VulkanRendererContext::windowExtent(const VkSurfaceCapabilitiesKHR& caps) const {
+    const uint64_t size=reportedSize.load();
+    const VkExtent2D reported{(uint32_t)(size>>32),(uint32_t)size};
+    const VkExtent2D lo=caps.minImageExtent, hi=caps.maxImageExtent;
+    if (size!=0 && reported.width>=lo.width && reported.width<=hi.width && reported.height>=lo.height && reported.height<=hi.height)
+        return reported;
+    if (caps.currentExtent.width!=0xFFFFFFFF) return caps.currentExtent;
+    return {(uint32_t)surfaceWidth,(uint32_t)surfaceHeight};
+}
+
 void VulkanRendererContext::createSwapchain() {
     VkSurfaceCapabilitiesKHR caps;
     vk_.GetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice,surface,&caps);
-    swapchainExt=(caps.currentExtent.width!=0xFFFFFFFF)?caps.currentExtent:VkExtent2D{(uint32_t)surfaceWidth,(uint32_t)surfaceHeight};
+    swapchainExt=windowExtent(caps);
     uint32_t fmtN=0; vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,nullptr);
     std::vector<VkSurfaceFormatKHR> fmts(fmtN); vk_.GetPhysicalDeviceSurfaceFormatsKHR(physicalDevice,surface,&fmtN,fmts.data());
     swapchainFmt = VK_FORMAT_R8G8B8A8_UNORM;
@@ -838,7 +850,7 @@ void VulkanRendererContext::ensureCursorStaging(VkDeviceSize sz) {
     vk_.MapMemory(device,cursorStgM,0,sz,0,&cursorStgP); cursorStgC=sz;
 }
 
-void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targetFb, VkRenderPass targetRp,
+void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targetFb, VkRenderPass targetRp, VkExtent2D targetExt,
     const std::vector<DrawEntry>& draws,
     std::vector<VkImageMemoryBarrier>& ahbTransitions,
     std::vector<VkImageMemoryBarrier>& preUpload,
@@ -913,7 +925,7 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, VkFramebuffer targe
             0, 0, nullptr, 0, nullptr, (uint32_t)postUpload.size(), postUpload.data());
 
     bool toXr = xrTargetActive.load() && xrFb!=VK_NULL_HANDLE;
-    VkExtent2D tgtExt = toXr ? xrExt : swapchainExt;
+    VkExtent2D tgtExt = toXr ? xrExt : targetExt;
     VkRenderPassBeginInfo rpi{}; rpi.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     rpi.renderPass = toXr ? xrRp : targetRp;
     rpi.framebuffer = toXr ? xrFb : targetFb;
@@ -1193,7 +1205,10 @@ void VulkanRendererContext::renderFrame() {
             if (f != VK_NULL_HANDLE) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
         }
         if (framegenFailed.load()) destroyFramegen();
-        if (rebuildSwapchain()) { fbResized.store(false); return; }
+        // Cleared first, so a resize that arrives during the rebuild gets one of its own.
+        fbResized.store(false);
+        if (rebuildSwapchain()) return;
+        fbResized.store(true);
 
         frameLock.unlock();
         std::unique_lock<std::mutex> lk(dirtyMutex);
@@ -1220,8 +1235,12 @@ void VulkanRendererContext::renderFrame() {
     readFramegenTimes();
 
     const bool composite_possible = framegenSupported && swapchainTransferDst && !toXr;
-    if (framegenOn() && composite_possible) buildFramegen();
+    if (framegenOn() && composite_possible) {
+        framegenAt = planFramegenView();
+        buildFramegen();
+    }
     const bool via_composite = framegenOn() && composite_possible;
+    const FramegenView& view = framegenAt;
 
     uint32_t framegen_capacity = 0;
     if (via_composite && framegen && swapchainImages.size() > 2) {
@@ -1238,11 +1257,11 @@ void VulkanRendererContext::renderFrame() {
         uint32_t composite_needed = MAX_FRAMES_IN_FLIGHT + framegen_capacity;
         bool composite_stale = !compositeBuilt
             || compositeCount != composite_needed
-            || composite[0].width != swapchainExt.width
-            || composite[0].height != swapchainExt.height;
+            || composite[0].width != view.width
+            || composite[0].height != view.height;
         if (composite_stale) {
             waitForFrames();
-            if (!createCompositeTargets(swapchainExt.width, swapchainExt.height, composite_needed)) {
+            if (!createCompositeTargets(view.width, view.height, composite_needed)) {
                 failFramegen("composite images could not be made");
                 return;
             }
@@ -1381,7 +1400,16 @@ void VulkanRendererContext::renderFrame() {
     VkRenderPass finalPass = compositeTarget ? compositePass : renderPass;
     VkFramebuffer finalFb = compositeTarget ? compositeTarget->framebuffer : swapchainFBs[imgIdx];
 
-    recordCmdBuf(cmdBufs[currentFrame], finalFb, finalPass, frameDraws,
+    VkExtent2D finalExt = swapchainExt;
+    if (compositeTarget) {
+        finalExt = {view.width, view.height};
+        if (view.reduced) {
+            ox = view.scene.offsetX; oy = view.scene.offsetY;
+            sx = view.scene.scaleX; sy = view.scene.scaleY;
+        }
+    }
+
+    recordCmdBuf(cmdBufs[currentFrame], finalFb, finalPass, finalExt, frameDraws,
         frameAhbTransitions, framePreUpload, framePostUpload,
         curUpload, hasCurUpload,
         ox, oy, sx, sy, cw, ch, ptrX, ptrY, curHotX, curHotY, curW, curH, effectiveCurVis);
@@ -1395,14 +1423,14 @@ void VulkanRendererContext::renderFrame() {
             VkCommandBuffer cb = cmdBufs[currentFrame];
             timed = gen_count > 0 && startFramegenTimes(cb);
             framegen->process(cb, {compositeTarget->image, compositeTarget->view},
-                              swapchainExt.width, swapchainExt.height, gen_count);
+                              view.width, view.height, gen_count);
             if (timed) markFramegenTime(cb, 1);
 
             for (uint32_t g = 0; g < gen_count; g++) {
                 const uint32_t idx = gen_image_index[g];
                 VkCompositeTarget& gt = composite[MAX_FRAMES_IN_FLIGHT + g];
                 const bool made = framegen->generateInto(cb, g, MAX_FRAMES_IN_FLIGHT + g, {gt.image, gt.view},
-                                                         swapchainExt.width, swapchainExt.height);
+                                                         view.width, view.height);
                 // Its swapchain image is already acquired and has to show something: the real frame, then.
                 blitCompositeToSwapchain(cb, made ? gt : *compositeTarget, swapchainImages[idx]);
                 if (made) framegenWindow.made++;
@@ -1612,10 +1640,13 @@ void VulkanRendererContext::renderFrame() {
 void VulkanRendererContext::onSurfaceResized(int w, int h) {
     std::lock_guard<std::mutex> lk(renderMutex);
     if (w==0||h==0) return;
-    surfaceWidth=w; surfaceHeight=h; fbResized.store(true); dirtyCV.notify_one();
+    surfaceWidth=w; surfaceHeight=h;
+    reportedSize.store((uint64_t)(uint32_t)w<<32|(uint32_t)h);
+    fbResized.store(true); dirtyCV.notify_one();
 }
 
 void VulkanRendererContext::detachSurface() {
+    reportedSize.store(0);
     surfaceDetached.store(true, std::memory_order_release);
     dirtyCV.notify_all();
 

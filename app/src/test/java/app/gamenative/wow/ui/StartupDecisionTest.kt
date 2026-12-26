@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.pm.FeatureInfo
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import app.gamenative.GameSessionService
 import app.gamenative.PluviaApp
@@ -31,6 +33,7 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -217,6 +220,24 @@ class StartupDecisionTest {
         File(context.filesDir, "WoW Forever/${WowProduct.FOREVER.flavorDir}/WTF").mkdirs()
         File(context.filesDir, "WoW Forever/${WowProduct.FOREVER.flavorDir}/WTF/Config.wtf").writeText("SET portal \"EU\"")
         assertStarts(true)
+    }
+
+    @Test
+    fun playSaysTheDriverIsTooOldAndCanStillTry() {
+        val vulkan11 = FeatureInfo().apply {
+            name = PackageManager.FEATURE_VULKAN_HARDWARE_VERSION
+            version = (1 shl 22) or (1 shl 12)
+        }
+        shadowOf(context.packageManager).addSystemAvailableFeature(vulkan11)
+        val launcher = launcherWithGame().apply { useGpu(GpuProfile.forRenderer("Mali-G710 MC10", 34)) }
+        launcher.launchGame()
+        assertEquals("1.1", launcher.oldDriverVulkan)
+        assertFalse(launcher.isLaunching)
+
+        launcher.oldDriverVulkan = null
+        launcher.launchGame(confirmedUnsupported = true, confirmedLowRam = true, confirmedPreset = true, confirmedRestart = true)
+        assertNull(launcher.oldDriverVulkan)
+        assertTrue(launcher.isLaunching)
     }
 
     @Test

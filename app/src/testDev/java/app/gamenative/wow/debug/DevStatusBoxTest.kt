@@ -1,6 +1,7 @@
 package app.gamenative.wow.debug
 
 import android.app.Application
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
@@ -13,6 +14,7 @@ import app.gamenative.wow.debug.DevStatus.Light
 import app.gamenative.wow.ui.ForeverGoApp
 import app.gamenative.wow.ui.TouchTourState
 import app.gamenative.wow.ui.installFakeGame
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +25,7 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -122,6 +125,39 @@ class DevStatusBoxLauncherTest {
 
         drag(100 * dp, 10 * dp, 9_000f, 9_000f)
         assertTrue("on the screen", box.x + box.width <= decor.width && box.y + box.height <= decor.height)
+    }
+
+    /** What Dev 225 could leave behind, and what ends while the box is on screen. */
+    @Test
+    fun isGoneWithoutATestAndTakesNoTouches() {
+        compose.setContent {}
+        val now = System.currentTimeMillis()
+        fun check(what: String, shown: Boolean, status: DevStatus?, state: DevTest.State) {
+            DevStatus.save(app, status)
+            DevTest.save(app, DevTest(state, now - 86_400_000, 2, 7))
+            compose.runOnUiThread(DevStatusBox::refreshAll)
+            assertEquals(what, if (shown) View.VISIBLE else View.GONE, box.visibility)
+        }
+        val (red, green) = DevStatus(Light.RED, "Testing", now) to DevStatus(Light.GREEN, "Phone is free", now)
+        val (oldRed, oldGreen) = red.copy(atMs = now - 86_400_000) to green.copy(atMs = now - 86_400_000)
+        listOf(DevTest.State.RUNNING, DevTest.State.PAUSED).forEach { state ->
+            listOf(null, oldRed, oldGreen).forEach { check("$state $it", false, it, state) }
+            listOf(red, red.copy(light = Light.YELLOW), green).forEach { check("$state $it", true, it, state) }
+        }
+        check("ready", true, null, DevTest.State.READY)
+
+        // Nothing sends another status: the box takes itself away, and touches at its place reach the screen.
+        check("green", true, green.copy(atMs = System.currentTimeMillis()), DevTest.State.RUNNING)
+        val (x, y) = box.x + 20 to box.y + 20
+        Thread.sleep(DevStatus.GREEN_SECONDS * 1000)
+        shadowOf(Looper.getMainLooper()).idleFor(DevStatus.GREEN_SECONDS, TimeUnit.SECONDS)
+        assertEquals(View.GONE, box.visibility)
+        var below = false
+        compose.runOnUiThread {
+            decor.getChildAt(0).setOnTouchListener { _, _ -> true.also { below = true } }
+            decor.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
+        }
+        assertTrue("the screen under it", below)
     }
 
     @Test
