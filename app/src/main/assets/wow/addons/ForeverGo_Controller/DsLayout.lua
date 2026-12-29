@@ -44,6 +44,9 @@ if dsCenter < 0.40 or dsCenter > 0.72 then dsCenter = 0.56 end
 local U = {}
 ns.DsUtil = U
 
+local IS_PT = (GetLocale and GetLocale() == "ptBR") == true
+function U.L(en, pt) return IS_PT and pt or en end
+
 function U.safeNum(v)
 	if issecretvalue and issecretvalue(v) then return nil end
 	if v == nil then return nil end
@@ -752,10 +755,10 @@ end
 -- 3DS Bottom-Screen Dock & Cover (independent sibling roots on UIParent) ------------------
 
 local TABS = {
-	{ id = "actions", label = "Ações" },
-	{ id = "map",     label = "Mapa" },
-	{ id = "bags",    label = "Bolsas" },
-	{ id = "quests",  label = "Missões" },
+	{ id = "actions", label = U.L("Actions", "Ações") },
+	{ id = "map",     label = U.L("Map", "Mapa") },
+	{ id = "bags",    label = U.L("Bags", "Bolsas") },
+	{ id = "quests",  label = U.L("Quests", "Missões") },
 	{ id = "chat",    label = "Chat" },
 	{ id = "menu",    label = "Menu" },
 }
@@ -974,7 +977,7 @@ local function ensureDockFrames()
 	end
 
 	-- Generous thumb-friendly Expand-to-Top / Return-to-DS and [X] close controls with 8u separation
-	expandBtn = U.makePill(dockBar, "Topo", 50, TAB_H - 8, function()
+	expandBtn = U.makePill(dockBar, U.L("Top", "Topo"), 50, TAB_H - 8, function()
 		local target = activeExpandTarget or activeBlizzPanel
 		if not target then return end
 		U.playClick()
@@ -1085,13 +1088,13 @@ layoutDockFrames = function(z)
 		closePanelHolder:Show()
 		expandBtn:ClearAllPoints()
 		expandBtn:SetPoint("RIGHT", closePanelHolder, "LEFT", -8, 0)
-		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or "Topo")
+		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or U.L("Top", "Topo"))
 		expandBtn:Show()
 	elseif hasExpand then
 		closePanelHolder:Hide()
 		expandBtn:ClearAllPoints()
 		expandBtn:SetPoint("RIGHT", dockBar, "RIGHT", -4, 0)
-		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or "Topo")
+		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or U.L("Top", "Topo"))
 		expandBtn:Show()
 	else
 		expandBtn:Hide()

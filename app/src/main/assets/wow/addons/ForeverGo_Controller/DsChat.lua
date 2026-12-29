@@ -25,10 +25,10 @@ local unread = 0
 local savedChromeAlpha = {}
 
 local CHANNELS = {
-	{ label = "Falar",  cmd = "/s " },
-	{ label = "Grupo",  cmd = "/p " },
-	{ label = "Guilda", cmd = "/g " },
-	{ label = "Geral",  cmd = "/1 " },
+	{ label = U.L("Say", "Falar"),      cmd = "/s " },
+	{ label = U.L("Party", "Grupo"),    cmd = "/p " },
+	{ label = U.L("Guild", "Guilda"),   cmd = "/g " },
+	{ label = U.L("General", "Geral"),  cmd = "/1 " },
 }
 
 local CHAT_CHROME = {
@@ -184,12 +184,12 @@ local function build()
 	end
 	updateChannelHighlight()
 
-	typeBtn = U.makePill(toolbar, "Digitar", 64, 28, function() focusChat("") end)
+	typeBtn = U.makePill(toolbar, U.L("Type", "Digitar"), 64, 28, function() focusChat("") end)
 	typeBtn._bg:SetColorTexture(0.28, 0.21, 0.09, 0.99)
 	typeBtn._label:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
 	typeBtn:SetPoint("RIGHT", toolbar, "RIGHT", 0, 0)
 
-	scrollDownBtn = U.makePill(toolbar, "Fim", 38, 28, function()
+	scrollDownBtn = U.makePill(toolbar, U.L("End", "Fim"), 38, 28, function()
 		U.playClick()
 		if _G.ChatFrame1 and _G.ChatFrame1.ScrollToBottom then pcall(_G.ChatFrame1.ScrollToBottom, _G.ChatFrame1) end
 	end)
@@ -203,7 +203,7 @@ local function build()
 	U.styleBox(tray, T.card[1], T.card[2], T.card[3], 0.98, T.border[1], T.border[2], T.border[3], 0.9)
 	local hint = tray:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	hint:SetPoint("LEFT", 10, 0)
-	hint:SetText("Toque aqui para digitar no chat...")
+	hint:SetText(U.L("Tap here to type in chat...", "Toque aqui para digitar no chat..."))
 	hint:SetTextColor(T.sub[1], T.sub[2], T.sub[3])
 	tray:SetScript("OnClick", function() focusChat("") end)
 

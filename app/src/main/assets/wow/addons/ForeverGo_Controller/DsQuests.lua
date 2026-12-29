@@ -179,7 +179,7 @@ local function updateActionBar()
 	if not actionBar then return end
 	local q = findSelected()
 	if not q then
-		actionTitle:SetText("Toque em uma missão para detalhes")
+		actionTitle:SetText(U.L("Tap a quest for details", "Toque em uma missão para detalhes"))
 		actionTitle:SetTextColor(0.72, 0.67, 0.58)
 		watchBtn:Hide()
 		mapBtn:Hide()
@@ -194,15 +194,15 @@ local function updateActionBar()
 	else
 		actionTitle:SetTextColor(1.0, 0.86, 0.35)
 	end
-	watchBtn._label:SetText(q.watched and "Fixada" or "Fixar")
+	watchBtn._label:SetText(q.watched and U.L("Pinned", "Fixada") or U.L("Pin", "Fixar"))
 	watchBtn._bg:SetColorTexture(q.watched and 0.16 or 0.15, q.watched and 0.30 or 0.13, q.watched and 0.14 or 0.10, 0.98)
 	watchBtn:Show()
 	mapBtn:Show()
 	if confirmAbandonId == q.id then
-		abandonBtn._label:SetText("Confirmar?")
+		abandonBtn._label:SetText(U.L("Confirm?", "Confirmar?"))
 		abandonBtn._bg:SetColorTexture(0.62, 0.14, 0.14, 0.98)
 	else
-		abandonBtn._label:SetText("Abandonar")
+		abandonBtn._label:SetText(U.L("Abandon", "Abandonar"))
 		abandonBtn._bg:SetColorTexture(0.32, 0.12, 0.14, 0.98)
 	end
 	abandonBtn:SetShown(not (InCombatLockdown and InCombatLockdown()))
@@ -263,8 +263,8 @@ refresh = function()
 	end
 	if not (built and root and root:IsShown()) then return end
 
-	headerCount:SetText(("Missões (%d)%s"):format(#quests, readyCount > 0 and ("  |cff40f066" .. readyCount .. " pronta(s)|r") or ""))
-	filterBtn._label:SetText(onlyWatched and "Fixadas" or "Todas")
+	headerCount:SetText((U.L("Quests", "Missões") .. " (%d)%s"):format(#quests, readyCount > 0 and ("  |cff40f066" .. readyCount .. U.L(" ready", " pronta(s)") .. "|r") or ""))
+	filterBtn._label:SetText(onlyWatched and U.L("Tracked", "Fixadas") or U.L("All", "Todas"))
 
 	local w = (lastZones and lastZones.contentW or 440) - 20
 	local y = 0
@@ -279,7 +279,7 @@ refresh = function()
 		card._title:SetText(star .. lvl .. q.title)
 		if q.complete then
 			card._title:SetTextColor(0.30, 0.95, 0.45)
-			card._tag:SetText("PRONTA")
+			card._tag:SetText(U.L("READY", "PRONTA"))
 			card._tag:SetTextColor(0.30, 0.95, 0.45)
 		else
 			card._title:SetTextColor(0.98, 0.84, 0.36)
@@ -350,7 +350,7 @@ local function build()
 	headerCount:SetPoint("LEFT", 2, 0)
 	headerCount:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
 
-	filterBtn = U.makePill(header, "Todas", 68, 28, function()
+	filterBtn = U.makePill(header, U.L("All", "Todas"), 68, 28, function()
 		U.playClick()
 		onlyWatched = not onlyWatched
 		refresh()
@@ -387,7 +387,7 @@ local function build()
 	actionTitle:SetJustifyH("LEFT")
 	actionTitle:SetWordWrap(false)
 
-	abandonBtn = U.makePill(actionBar, "Abandonar", 74, 32, function()
+	abandonBtn = U.makePill(actionBar, U.L("Abandon", "Abandonar"), 74, 32, function()
 		local q = findSelected()
 		if not q then return end
 		U.playClick()
@@ -404,7 +404,7 @@ local function build()
 	abandonBtn:SetPoint("RIGHT", actionBar, "RIGHT", -6, 0)
 
 	-- Super-track the selected quest and jump straight to the zero-taint 3DS live Map tab (with route pointing to it!)
-	mapBtn = U.makePill(actionBar, "Mapa", 50, 32, function()
+	mapBtn = U.makePill(actionBar, U.L("Map", "Mapa"), 50, 32, function()
 		local q = findSelected()
 		U.playClick()
 		if q and q.id and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
@@ -417,7 +417,7 @@ local function build()
 	mapBtn:SetPoint("RIGHT", abandonBtn, "LEFT", -6, 0)
 	mapBtn:Hide()
 
-	watchBtn = U.makePill(actionBar, "Fixar", 54, 32, function()
+	watchBtn = U.makePill(actionBar, U.L("Pin", "Fixar"), 54, 32, function()
 		local q = findSelected()
 		if q then
 			U.playClick()

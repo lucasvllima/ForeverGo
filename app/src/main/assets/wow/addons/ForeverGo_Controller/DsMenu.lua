@@ -24,57 +24,57 @@ local built = false
 local TILES = {
 	{
 		id = "character",
-		label = "Personagem",
-		sub = "Equipamento e atributos",
+		label = U.L("Character", "Personagem"),
+		sub = U.L("Gear and stats", "Equipamento e atributos"),
 		icon = [[Interface\Icons\INV_Helmet_03]],
 		names = { "CharacterMicroButton" },
 	},
 	{
 		id = "talents",
-		label = "Talentos",
-		sub = "Árvore e especialização",
+		label = U.L("Talents", "Talentos"),
+		sub = U.L("Tree and spec", "Árvore e especialização"),
 		icon = [[Interface\Icons\Ability_Marksmanship]],
 		names = { "TalentMicroButton", "PlayerSpellsMicroButton" },
 	},
 	{
 		id = "spellbook",
-		label = "Grimório",
-		sub = "Magias e habilidades",
+		label = U.L("Spellbook", "Grimório"),
+		sub = U.L("Spells and abilities", "Magias e habilidades"),
 		icon = [[Interface\Icons\INV_Misc_Book_09]],
 		names = { "SpellbookMicroButton", "PlayerSpellsMicroButton" },
 	},
 	{
 		id = "professions",
-		label = "Profissões",
-		sub = "Ofícios e receitas",
+		label = U.L("Professions", "Profissões"),
+		sub = U.L("Crafts and recipes", "Ofícios e receitas"),
 		icon = [[Interface\Icons\Trade_BlackSmithing]],
 		names = { "ProfessionMicroButton", "ForeverGoDsToggleProfessions" },
 	},
 	{
 		id = "achievements",
-		label = "Conquistas",
-		sub = "Progresso e títulos",
+		label = U.L("Achievements", "Conquistas"),
+		sub = U.L("Progress and titles", "Progresso e títulos"),
 		icon = [[Interface\Icons\Achievement_Level_60]],
 		names = { "AchievementMicroButton" },
 	},
 	{
 		id = "lfg",
-		label = "Masmorras",
-		sub = "Localizador de grupos",
+		label = U.L("Dungeons", "Masmorras"),
+		sub = U.L("Group finder", "Localizador de grupos"),
 		icon = [[Interface\Icons\INV_Misc_GroupLooking]],
 		names = { "LFDMicroButton", "LFGMicroButton" },
 	},
 	{
 		id = "social",
 		label = "Social",
-		sub = "Amigos e guilda",
+		sub = U.L("Friends and guild", "Amigos e guilda"),
 		icon = [[Interface\Icons\INV_Letter_15]],
 		names = { "SocialsMicroButton", "QuickJoinToastButton", "GuildMicroButton" },
 	},
 	{
 		id = "settings",
-		label = "Menu / Opções",
-		sub = "Menu ESC e configurações",
+		label = U.L("Menu / Options", "Menu / Opções"),
+		sub = U.L("ESC menu and settings", "Menu ESC e configurações"),
 		icon = [[Interface\Icons\Trade_Engineering]],
 		names = { "ForeverGoDsGameMenu" },
 	},
@@ -104,7 +104,7 @@ end
 local function updateHintsLabel()
 	if not hintsBtn then return end
 	local hidden = Ds.AreHintsHidden and Ds.AreHintsHidden()
-	hintsBtn._label:SetText(hidden and "Dicas: Off" or "Dicas: On")
+	hintsBtn._label:SetText(hidden and U.L("Hints: Off", "Dicas: Off") or U.L("Hints: On", "Dicas: On"))
 	if hidden then
 		hintsBtn._bg:SetColorTexture(0.15, 0.13, 0.10, 0.98)
 		hintsBtn._label:SetTextColor(0.76, 0.72, 0.64)
@@ -199,7 +199,7 @@ local function build()
 
 	headerTitle = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	headerTitle:SetPoint("LEFT", 0, 0)
-	headerTitle:SetText("Menu 3DS")
+	headerTitle:SetText(U.L("3DS Menu", "Menu 3DS"))
 	headerTitle:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
 
 	-- Quick access to ForeverGo app Quick Menu (clearly labeled ForeverGo!)
@@ -212,7 +212,7 @@ local function build()
 	fgoBtn:SetPoint("RIGHT", header, "RIGHT", 0, 0)
 
 	-- 1-tap toggle for Blizzard's top-left Gamepad Hint box (hidden by default for a clean 3D top screen)
-	hintsBtn = U.makePill(header, "Dicas: Off", 76, 28, function()
+	hintsBtn = U.makePill(header, U.L("Hints: Off", "Dicas: Off"), 76, 28, function()
 		U.playClick()
 		if Ds.SetHintsHidden and Ds.AreHintsHidden then
 			Ds.SetHintsHidden(not Ds.AreHintsHidden())
@@ -223,7 +223,7 @@ local function build()
 
 	combatNote = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	combatNote:SetPoint("RIGHT", hintsBtn, "LEFT", -8, 0)
-	combatNote:SetText("Em combate")
+	combatNote:SetText(U.L("In combat", "Em combate"))
 	combatNote:SetTextColor(0.95, 0.40, 0.35)
 	combatNote:Hide()
 
