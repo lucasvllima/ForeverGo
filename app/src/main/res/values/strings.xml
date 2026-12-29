@@ -721,6 +721,9 @@
     <string name="fw_vpad_show_rstick">Right stick (camera)</string>
     <string name="fw_vpad_show_clicks">L3 and R3 buttons</string>
     <string name="fw_vpad_overlay_opacity">Overlay opacity</string>
+    <string name="fw_vpad_ds_mode">Nintendo DS mode (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Controls on the left/right edges with WoW\'s live Controller bar framed in the bottom center</string>
+    <string name="fw_vpad_ds_center">Center bar width</string>
     <string name="fw_vpad_reset">Reset to defaults</string>
     <string name="fw_qm_pad_keyboard">On-screen keyboard</string>
     <string name="fw_qm_pad_voice">Voice button</string>

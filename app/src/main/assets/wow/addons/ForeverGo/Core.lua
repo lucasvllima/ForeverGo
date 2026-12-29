@@ -442,7 +442,9 @@ function ns.ScreenChanged()
 
 	UpdateWindow()
 	C_Timer.After(1.5, function()
-		if fitScreen() then return ns.Fire("FWT_SCREEN") end
+		local dsConfigured = (ns.DsLayout and ns.DsLayout.IsActive and ns.DsLayout.IsActive())
+			or (type(app.appValues) == "table" and (tonumber(app.appValues.dsTop) or 0) > 0)
+		if fitScreen() or dsConfigured then return ns.Fire("FWT_SCREEN") end
 
 		-- The first fold ever: only the file has this screen, and only a reload reads it.
 		ns.AfterCombat("screen", function()

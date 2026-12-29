@@ -384,6 +384,26 @@ internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int
 }
 
 /**
+ * Reshapes the GPU's pixel budget to the surface's aspect ratio. When [allowPortrait] is true
+ * (3DS full-screen dual-screen mode on a portrait foldable/tablet) and the surface is portrait,
+ * returns a 1:1 square resolution (`width == height`, since Wine/WoW rejects `width < height`)
+ * so portrait 3DS minimizes top/bottom letterboxing while staying accepted by Wine.
+ */
+internal fun fitScreenSizeForSurface(
+    baseSize: String,
+    windowWidth: Int,
+    windowHeight: Int,
+    allowPortrait: Boolean,
+): String {
+    if (!allowPortrait || windowWidth <= 0 || windowHeight <= 0 || windowWidth >= windowHeight) {
+        return fitScreenSize(baseSize, windowWidth, windowHeight)
+    }
+    val (baseWidth, baseHeight) = baseSize.split("x").map { it.toInt() }
+    val side = ((sqrt(baseWidth.toFloat() * baseHeight) / 2f).roundToInt() * 2).coerceAtLeast(320)
+    return "${side}x${side}"
+}
+
+/**
  * The most the game may draw. It never goes past the resolution in its config, even when its window grows, so this has
  * room for any shape of the same pixel count from square to 2.5:1 (a foldable opened or closed while playing).
  */

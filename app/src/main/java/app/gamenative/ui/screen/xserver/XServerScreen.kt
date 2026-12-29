@@ -2120,7 +2120,8 @@ fun XServerScreen(
 
             val initialVpadHeight = if (container.isTouchscreenMode && app.gamenative.wow.touch.TouchSettings.uiMode(context) == app.gamenative.wow.touch.UiMode.VIRTUAL_PAD) {
                 val cfg = app.gamenative.wow.touch.VirtualPadPrefs.load(context)
-                val b = app.gamenative.wow.touch.VirtualPadLayout.computeBounds(dm.widthPixels, dm.heightPixels, dm.density, config = cfg)
+                // Always start in clean top-half split on login/character select (inWorld = false) before addons load.
+                val b = app.gamenative.wow.touch.VirtualPadLayout.computeBounds(dm.widthPixels, dm.heightPixels, dm.density, config = cfg, inWorld = false)
                 if (b.split && b.gameBottom > 0) b.gameBottom else ViewGroup.LayoutParams.MATCH_PARENT
             } else {
                 ViewGroup.LayoutParams.MATCH_PARENT

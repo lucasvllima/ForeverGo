@@ -6,8 +6,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -27,14 +29,14 @@ internal enum class PadButton(val index: Int, val label: String) {
     B(1, "B"),
     X(2, "X"),
     Y(3, "Y"),
-    L1(4, "L1"),
-    R1(5, "R1"),
+    L1(4, "LB"),
+    R1(5, "RB"),
     VIEW(6, ""),
     MENU(7, ""),
     L3(8, "L3"),
     R3(9, "R3"),
-    L2(10, "L2"),
-    R2(11, "R2"),
+    L2(10, "LT"),
+    R2(11, "RT"),
 }
 
 /**
@@ -217,6 +219,14 @@ internal class VirtualGamepadDeckView(
             invalidate()
         }
 
+    var dsMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            computeGeometry(width, height)
+            invalidate()
+        }
+
     var config: VirtualPadConfig = VirtualPadConfig()
         set(value) {
             val clamped = value.clamped()
@@ -246,6 +256,7 @@ internal class VirtualGamepadDeckView(
     private val qmRect = RectF()
     private val kbRect = RectF()
     private val micSlot = RectF()
+    private val dsCenterRect = RectF()
 
     // Multi-touch pointer tracking.
     private sealed class PointerTarget {
@@ -262,6 +273,7 @@ internal class VirtualGamepadDeckView(
 
     // Paints — OLED handheld aesthetic inspired by crisp outlined retro-modern controls + ForeverGo gold active state.
     private val bgPaint = Paint().apply { color = COLOR_OLED_BG }
+    private val dsBgPaint = Paint().apply { color = Color.BLACK }
     private val dividerPaint = Paint().apply { color = COLOR_DIVIDER; strokeWidth = 1f * density }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -340,6 +352,74 @@ internal class VirtualGamepadDeckView(
 
         boxRects.clear()
         faceCenters.clear()
+        dsCenterRect.setEmpty()
+
+        if (dsMode) {
+            // Nintendo DS dual-screen layout: opaque OLED controller wings on left & right,
+            // open transparent center window framing WoW's live native Controller Crossbar.
+            val centerFrac = c.dsCenterWidth.coerceIn(VirtualPadConfig.MIN_DS_CENTER_WIDTH, VirtualPadConfig.MAX_DS_CENTER_WIDTH)
+            val wingW = wf * (1f - centerFrac) * 0.5f
+            val centerLeft = wingW
+            val centerRight = wf - wingW
+            dsCenterRect.set(centerLeft, 0f, centerRight, hf)
+
+            val minU = if (previewMode) 0.22f * dp else 0.62f * dp
+            val u = min(wingW / 185f, hf / 330f).coerceIn(minU, 1.30f * dp)
+
+            // Left Wing (0 .. centerLeft)
+            val lx = wingW * 0.5f
+            val topY = hf * 0.085f
+            val bw = (62f * u * bs).coerceAtMost(wingW * 0.44f)
+            val bh = (28f * u * bs).coerceAtMost(hf * 0.13f)
+            setBox(PadButton.L2, wingW * 0.27f, topY, bw, bh)
+            setBox(PadButton.L1, wingW * 0.73f, topY, bw, bh)
+
+            // Compact ergonomic vertical travel (~21% shorter thumb reach on unfolded Fold) with generous stick room.
+            val upperY = hf * 0.35f
+            val lowerY = hf * 0.65f
+            val maxWingR = min(wingW * 0.41f, hf * 0.125f)
+            dpadRadius = (48f * u * bs).coerceAtMost(maxWingR)
+            leftStickRadius = (44f * u * ss).coerceAtMost(maxWingR)
+            if (xbox) {
+                leftStickCenter[0] = lx; leftStickCenter[1] = upperY
+                dpadCenter[0] = lx; dpadCenter[1] = lowerY
+            } else {
+                dpadCenter[0] = lx; dpadCenter[1] = upperY
+                leftStickCenter[0] = lx; leftStickCenter[1] = lowerY
+            }
+
+            val botY = hf * 0.92f
+            val utilR = (14f * u * bs.coerceAtMost(1.15f)).coerceAtMost(wingW * 0.12f)
+            val sysW = (36f * u * bs).coerceAtMost(wingW * 0.26f)
+            val sysH = (22f * u * bs).coerceAtMost(hf * 0.10f)
+            setCircle(kbRect, wingW * 0.20f, botY, utilR)
+            if (c.showStickClicks) {
+                setBox(PadButton.L3, wingW * 0.50f, botY, sysW, sysH)
+            }
+            setBox(PadButton.VIEW, wingW * 0.80f, botY, sysW, sysH)
+
+            // Right Wing (centerRight .. wf)
+            val rx = centerRight + wingW * 0.5f
+            setBox(PadButton.R1, centerRight + wingW * 0.27f, topY, bw, bh)
+            setBox(PadButton.R2, centerRight + wingW * 0.73f, topY, bw, bh)
+
+            val abxySpread = (34f * u * bs).coerceAtMost(maxWingR * 0.68f)
+            faceRadius = (18f * u * bs).coerceAtMost(maxWingR * 0.36f)
+            setFace(rx, upperY, abxySpread)
+
+            rightStickRadius = if (c.showRightStick) (44f * u * ss).coerceAtMost(maxWingR) else 0f
+            rightStickCenter[0] = rx
+            rightStickCenter[1] = lowerY
+
+            setBox(PadButton.MENU, centerRight + wingW * 0.20f, botY, sysW, sysH)
+            if (c.showStickClicks) {
+                setBox(PadButton.R3, centerRight + wingW * 0.50f, botY, sysW, sysH)
+            }
+            setCircle(qmRect, centerRight + wingW * 0.80f, botY, utilR)
+            setCircle(micSlot, centerRight + wingW * 0.84f, hf * 0.50f, (15f * u).coerceAtMost(wingW * 0.11f))
+            updateEdgeGestureExclusion(w, h)
+            return
+        }
 
         if (overlayMode) {
             // Wide landscape translucent overlay: push controls cleanly to left and right thumb zones, center stays open.
@@ -510,6 +590,16 @@ internal class VirtualGamepadDeckView(
         }
     }
 
+    private fun updateEdgeGestureExclusion(w: Int, h: Int) {
+        if (previewMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || w <= 0 || h <= 0) return
+        val stripW = (28f * density).roundToInt().coerceAtMost(w / 6)
+        val bandH = (200f * density).roundToInt().coerceAtMost(h) // Android caps gesture exclusion per edge at 200dp.
+        systemGestureExclusionRects = listOf(
+            Rect(0, 0, stripW, bandH),
+            Rect(w - stripW, 0, w, bandH),
+        )
+    }
+
     private fun setBox(button: PadButton, cx: Float, cy: Float, w: Float, h: Float) {
         boxRects[button] = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
     }
@@ -525,6 +615,14 @@ internal class VirtualGamepadDeckView(
         faceCenters[PadButton.A] = floatArrayOf(cx, cy + spread)
     }
 
+    /** True if `(x, y)` in deck-local coordinates lies inside the transparent 3DS bottom-center screen window. */
+    fun isInDsCenter(x: Float, y: Float): Boolean = dsMode && dsCenterRect.contains(x, y)
+
+    /** Copies the current DS center screen rectangle (deck-local coordinates) into [out]. */
+    fun dsCenterBounds(out: RectF) {
+        if (dsMode) out.set(dsCenterRect) else out.setEmpty()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val now = SystemClock.uptimeMillis()
@@ -534,11 +632,12 @@ internal class VirtualGamepadDeckView(
                 val pid = event.getPointerId(idx)
                 val x = event.getX(idx)
                 val y = event.getY(idx)
+                // Touch isolation: inside the 3DS bottom-center screen window, NEVER let wing button hitSlop steal taps!
+                if (dsMode && dsCenterRect.contains(x, y)) return false
                 val target = hitTest(x, y)
                 if (target == null) {
-                    // In overlay mode, let empty-space touches pass through to the game cursor underneath.
-                    // In split deck mode, swallow dead-zone taps on the black panel so they never trigger phantom game clicks.
-                    return !overlayMode
+                    if (overlayMode) return false
+                    return true
                 }
                 pointers[pid] = target
                 applyDown(target, x, y, now)
@@ -633,7 +732,12 @@ internal class VirtualGamepadDeckView(
 
     private fun applyUp(target: PointerTarget, x: Float, y: Float, now: Long, cancelled: Boolean) {
         when (target) {
-            is PointerTarget.Button -> model.onButtonUp(target.button, now)
+            is PointerTarget.Button -> {
+                val prevL2 = model.l2Latched
+                val prevR2 = model.r2Latched
+                model.onButtonUp(target.button, now)
+                if (model.l2Latched != prevL2 || model.r2Latched != prevR2) hapticLatch()
+            }
             is PointerTarget.Dpad -> {
                 if (pointers.values.none { it is PointerTarget.Dpad }) model.clearDpad()
             }
@@ -674,7 +778,7 @@ internal class VirtualGamepadDeckView(
             return PointerTarget.Dpad
         }
 
-        // 5. Left & Right Analog Sticks (touch anywhere inside the stick ring)
+        // 5. Left & Right Analog Sticks (touch anywhere inside the stick ring, or lower wing zone in DS mode)
         if (hypot(x - leftStickCenter[0], y - leftStickCenter[1]) <= leftStickRadius + slop * 1.5f) {
             // Origin slightly follows initial landing so thumb deflection feels natural immediately.
             val ox = (leftStickCenter[0] + x) * 0.5f
@@ -685,6 +789,23 @@ internal class VirtualGamepadDeckView(
             val ox = (rightStickCenter[0] + x) * 0.5f
             val oy = (rightStickCenter[1] + y) * 0.5f
             return PointerTarget.Stick(right = true, originX = ox, originY = oy)
+        }
+        // Forgiving lower-wing stick capture in 3DS mode: empty OLED space around each stick engages it naturally.
+        if (dsMode && height > 0) {
+            val stickBandTop = height * 0.48f
+            val stickBandBot = height * 0.84f
+            if (y in stickBandTop..stickBandBot) {
+                if (x < dsCenterRect.left && config.stickLayout != VirtualPadStickLayout.XBOX) {
+                    val ox = (leftStickCenter[0] * 0.65f + x * 0.35f)
+                    val oy = (leftStickCenter[1] * 0.65f + y * 0.35f)
+                    return PointerTarget.Stick(right = false, originX = ox, originY = oy)
+                }
+                if (rightStickRadius > 0f && x > dsCenterRect.right) {
+                    val ox = (rightStickCenter[0] * 0.65f + x * 0.35f)
+                    val oy = (rightStickCenter[1] * 0.65f + y * 0.35f)
+                    return PointerTarget.Stick(right = true, originX = ox, originY = oy)
+                }
+            }
         }
         return null
     }
@@ -758,12 +879,39 @@ internal class VirtualGamepadDeckView(
         }
     }
 
+    private fun hapticLatch() {
+        if (!previewMode && TouchSettings.bool(context, TouchOption.HAPTICS)) {
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
+            performHapticFeedback(code)
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
         val dp = density
-        val strokeW = (if (previewMode) 1.15f else 1.75f) * dp
+        val strokeW = (if (previewMode) 1.05f else 1.45f) * dp
 
-        if (!overlayMode) {
+        if (dsMode) {
+            // Seamless pure-black OLED wings matching WoW's pure-black void behind the bottom-center 3DS screen.
+            canvas.drawRect(0f, 0f, dsCenterRect.left, height.toFloat(), dsBgPaint)
+            canvas.drawRect(dsCenterRect.right, 0f, width.toFloat(), height.toFloat(), dsBgPaint)
+            // Draw the top hinge divider ONLY over the left & right wings — never across the center 3DS tab bar!
+            canvas.drawLine(0f, 0.5f * dp, dsCenterRect.left, 0.5f * dp, dividerPaint)
+            canvas.drawLine(dsCenterRect.right, 0.5f * dp, width.toFloat(), 0.5f * dp, dividerPaint)
+            if (!dsCenterRect.isEmpty) {
+                // Subtle warm obsidian-bronze 3DS bezel separating the OLED controller wings from the center screen.
+                strokePaint.color = if (previewMode) COLOR_DS_BEZEL else Color.argb(128, 120, 98, 66)
+                strokePaint.strokeWidth = 1f * dp
+                canvas.drawLine(dsCenterRect.left, 0f, dsCenterRect.left, height.toFloat(), strokePaint)
+                canvas.drawLine(dsCenterRect.right, 0f, dsCenterRect.right, height.toFloat(), strokePaint)
+                if (previewMode) {
+                    labelPaint.color = COLOR_RING_STROKE
+                    labelPaint.textSize = min(dsCenterRect.width() * 0.11f, 11f * dp)
+                    val ty = dsCenterRect.centerY() - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
+                    canvas.drawText("WoW 3DS Screen", dsCenterRect.centerX(), ty, labelPaint)
+                }
+            }
+        } else if (!overlayMode) {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
             canvas.drawLine(0f, 0.5f * dp, width.toFloat(), 0.5f * dp, dividerPaint)
         }
@@ -771,6 +919,7 @@ internal class VirtualGamepadDeckView(
         val overlayAlpha = (config.overlayOpacity * 255f).roundToInt().coerceIn(40, 255)
         val idleFill = if (overlayMode) Color.argb((overlayAlpha * 0.52f).roundToInt(), 6, 10, 16) else COLOR_DECK_FILL
         val idleStroke = if (overlayMode) Color.argb(overlayAlpha, 220, 228, 240) else COLOR_DECK_STROKE
+        val utilStroke = if (overlayMode) Color.argb((overlayAlpha * 0.72f).roundToInt(), 200, 208, 220) else COLOR_UTIL_STROKE
         val activeFill = COLOR_GOLD_FILL
         val activeStroke = COLOR_GOLD
 
@@ -792,14 +941,16 @@ internal class VirtualGamepadDeckView(
             canvas.drawText(btn.label, c[0], textY, labelPaint)
         }
 
-        // 3. Box Buttons (L2, L1, R1, R2, L3, R3, View [□], Menu [▷])
+        // 3. Box Buttons (LT, LB, RB, RT primary; L3, R3, View, Menu quieter utility styling)
         for ((btn, rect) in boxRects) {
             val active = model.isPressed(btn)
             val latched = (btn == PadButton.L2 && model.l2Latched) || (btn == PadButton.R2 && model.r2Latched)
+            val isUtil = btn == PadButton.L3 || btn == PadButton.R3 || btn == PadButton.VIEW || btn == PadButton.MENU
+            val restStroke = if (isUtil) utilStroke else idleStroke
             when (btn) {
-                PadButton.VIEW -> drawViewButton(canvas, rect, active, idleFill, idleStroke, activeFill, activeStroke, strokeW)
-                PadButton.MENU -> drawMenuButton(canvas, rect, active, idleFill, idleStroke, activeFill, activeStroke, strokeW)
-                else -> drawLabeledBox(canvas, rect, btn.label, active, latched, idleFill, idleStroke, activeFill, activeStroke, strokeW)
+                PadButton.VIEW -> drawViewButton(canvas, rect, active, idleFill, restStroke, activeFill, activeStroke, strokeW)
+                PadButton.MENU -> drawMenuButton(canvas, rect, active, idleFill, restStroke, activeFill, activeStroke, strokeW)
+                else -> drawLabeledBox(canvas, rect, btn.label, active, latched, idleFill, restStroke, activeFill, activeStroke, strokeW)
             }
         }
 
@@ -809,9 +960,9 @@ internal class VirtualGamepadDeckView(
             drawStick(canvas, rightStickCenter[0], rightStickCenter[1], rightStickRadius, model.rx, model.ry, "R", idleFill, idleStroke, activeFill, activeStroke, strokeW)
         }
 
-        // 5. Quick Menu & Keyboard Utility Circles
-        drawQuickMenuButton(canvas, qmRect, qmPressed, idleFill, idleStroke, activeFill, activeStroke, strokeW)
-        drawKeyboardButton(canvas, kbRect, kbPressed, idleFill, idleStroke, activeFill, activeStroke, strokeW)
+        // 5. ForeverGo Quick Menu & Keyboard Utility Circles (quieter until pressed)
+        drawQuickMenuButton(canvas, qmRect, qmPressed, idleFill, utilStroke, activeFill, activeStroke, strokeW)
+        drawKeyboardButton(canvas, kbRect, kbPressed, idleFill, utilStroke, activeFill, activeStroke, strokeW)
     }
 
     private fun drawDpad(
@@ -881,22 +1032,26 @@ internal class VirtualGamepadDeckView(
         strokeW: Float,
     ) {
         val corner = 6f * density
-        fillPaint.color = if (active) activeFill else idleFill
-        strokePaint.color = if (active) activeStroke else idleStroke
-        strokePaint.strokeWidth = strokeW
+        // Tap-latched LT/RT gets an unmistakable solid warm-gold badge so players see active modifier state in peripheral vision!
+        fillPaint.color = when {
+            latched -> COLOR_LATCH_FILL
+            active -> activeFill
+            else -> idleFill
+        }
+        strokePaint.color = if (active || latched) activeStroke else idleStroke
+        strokePaint.strokeWidth = if (latched) strokeW * 1.25f else strokeW
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
         canvas.drawRoundRect(rect, corner, corner, strokePaint)
 
-        labelPaint.color = if (active) activeStroke else idleStroke
-        labelPaint.textSize = min(rect.height() * 0.56f, rect.width() * 0.42f)
-        val ty = rect.centerY() - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
-        canvas.drawText(label, rect.centerX(), ty, labelPaint)
-
-        // Small gold indicator dot in top-right corner when L2/R2 is tap-latched ON.
-        if (latched) {
-            fillPaint.color = activeStroke
-            canvas.drawCircle(rect.right - 6f * density, rect.top + 6f * density, 2.8f * density, fillPaint)
+        labelPaint.color = when {
+            latched -> COLOR_LATCH_TEXT
+            active -> activeStroke
+            else -> idleStroke
         }
+        val display = if (latched) "$label •" else label
+        labelPaint.textSize = min(rect.height() * 0.56f, rect.width() * 0.40f)
+        val ty = rect.centerY() - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
+        canvas.drawText(display, rect.centerX(), ty, labelPaint)
     }
 
     private fun drawViewButton(
@@ -909,12 +1064,23 @@ internal class VirtualGamepadDeckView(
         activeStroke: Int,
         strokeW: Float,
     ) {
-        val corner = 3f * density
+        val corner = 5f * density
         fillPaint.color = if (active) activeFill else idleFill
         strokePaint.color = if (active) activeStroke else idleStroke
-        strokePaint.strokeWidth = strokeW
+        strokePaint.strokeWidth = strokeW * 0.9f
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
         canvas.drawRoundRect(rect, corner, corner, strokePaint)
+
+        // Standard Xbox View icon: two overlapping rounded squares.
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val s = min(rect.width(), rect.height()) * 0.34f
+        val off = s * 0.34f
+        val r = 1.5f * density
+        glyphPaint.color = if (active) activeStroke else idleStroke
+        glyphPaint.strokeWidth = 1.3f * density
+        canvas.drawRoundRect(cx - s - off * 0.4f, cy - s - off * 0.4f, cx + s * 0.4f - off * 0.4f, cy + s * 0.4f - off * 0.4f, r, r, glyphPaint)
+        canvas.drawRoundRect(cx - s * 0.4f + off * 0.4f, cy - s * 0.4f + off * 0.4f, cx + s + off * 0.4f, cy + s + off * 0.4f, r, r, glyphPaint)
     }
 
     private fun drawMenuButton(
@@ -927,16 +1093,23 @@ internal class VirtualGamepadDeckView(
         activeStroke: Int,
         strokeW: Float,
     ) {
-        arrowPath.reset()
-        arrowPath.moveTo(rect.left + rect.width() * 0.14f, rect.top + rect.height() * 0.10f)
-        arrowPath.lineTo(rect.right - rect.width() * 0.10f, rect.centerY())
-        arrowPath.lineTo(rect.left + rect.width() * 0.14f, rect.bottom - rect.height() * 0.10f)
-        arrowPath.close()
+        val corner = 5f * density
         fillPaint.color = if (active) activeFill else idleFill
         strokePaint.color = if (active) activeStroke else idleStroke
-        strokePaint.strokeWidth = strokeW
-        canvas.drawPath(arrowPath, fillPaint)
-        canvas.drawPath(arrowPath, strokePaint)
+        strokePaint.strokeWidth = strokeW * 0.9f
+        canvas.drawRoundRect(rect, corner, corner, fillPaint)
+        canvas.drawRoundRect(rect, corner, corner, strokePaint)
+
+        // Standard Xbox Menu (≡) icon: three horizontal lines inside the rounded button.
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val hw = rect.width() * 0.24f
+        val dy = rect.height() * 0.20f
+        glyphPaint.color = if (active) activeStroke else idleStroke
+        glyphPaint.strokeWidth = 1.4f * density
+        canvas.drawLine(cx - hw, cy - dy, cx + hw, cy - dy, glyphPaint)
+        canvas.drawLine(cx - hw, cy, cx + hw, cy, glyphPaint)
+        canvas.drawLine(cx - hw, cy + dy, cx + hw, cy + dy, glyphPaint)
     }
 
     private fun drawStick(
@@ -1003,18 +1176,16 @@ internal class VirtualGamepadDeckView(
         val cy = rect.centerY()
         val r = min(rect.width(), rect.height()) * 0.5f
         fillPaint.color = if (active) activeFill else idleFill
-        strokePaint.color = if (active) activeStroke else idleStroke
+        strokePaint.color = if (active) activeStroke else COLOR_BRONZE_RING
         strokePaint.strokeWidth = strokeW * 0.9f
         canvas.drawCircle(cx, cy, r, fillPaint)
         canvas.drawCircle(cx, cy, r, strokePaint)
 
-        glyphPaint.color = if (active) activeStroke else idleStroke
-        glyphPaint.strokeWidth = 1.5f * density
-        val hw = r * 0.44f
-        val dy = r * 0.30f
-        canvas.drawLine(cx - hw, cy - dy, cx + hw, cy - dy, glyphPaint)
-        canvas.drawLine(cx - hw, cy, cx + hw, cy, glyphPaint)
-        canvas.drawLine(cx - hw, cy + dy, cx + hw, cy + dy, glyphPaint)
+        // Distinct ForeverGo "FG" monogram so it is never confused with Xbox Menu (≡).
+        labelPaint.color = if (active) activeStroke else COLOR_GOLD_DIM
+        labelPaint.textSize = r * 0.88f
+        val ty = cy - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
+        canvas.drawText("FG", cx, ty, labelPaint)
     }
 
     private fun drawKeyboardButton(
@@ -1049,16 +1220,21 @@ internal class VirtualGamepadDeckView(
         private val FACE_BUTTONS = setOf(PadButton.A, PadButton.B, PadButton.X, PadButton.Y)
 
         private const val COLOR_OLED_BG = 0xFF050608.toInt()
-        private const val COLOR_DIVIDER = 0xFF1F2633.toInt()
-        private const val COLOR_DECK_FILL = 0xFF0E121A.toInt()
-        private const val COLOR_DECK_STROKE = 0xFFDCE4F0.toInt()
+        private const val COLOR_DIVIDER = 0xFF28221A.toInt()
+        private const val COLOR_DS_BEZEL = 0xFF564734.toInt()
+        private const val COLOR_DECK_FILL = 0xFF0C0D12.toInt()
+        private const val COLOR_DECK_STROKE = 0xB8DCE4F0.toInt()
+        private const val COLOR_UTIL_STROKE = 0x7EC0CAD8.toInt()
+        private const val COLOR_BRONZE_RING = 0x99B49154.toInt()
         private const val COLOR_OVERLAY_FILL = 0x66060A10.toInt()
         private const val COLOR_OVERLAY_STROKE = 0xB8DCE4F0.toInt()
-        private const val COLOR_RING_STROKE = 0x80B8C4D8.toInt()
-        private const val COLOR_TICK = 0x88B8C4D8.toInt()
-        private const val COLOR_KNOB_FILL = 0xFF161C28.toInt()
+        private const val COLOR_RING_STROKE = 0x66B8C4D8.toInt()
+        private const val COLOR_TICK = 0x70B8C4D8.toInt()
+        private const val COLOR_KNOB_FILL = 0xFF141822.toInt()
         private const val COLOR_GOLD = 0xFFFFD100.toInt()
         private const val COLOR_GOLD_DIM = 0xAAFFD100.toInt()
-        private const val COLOR_GOLD_FILL = 0x38FFD100.toInt()
+        private const val COLOR_GOLD_FILL = 0x42FFD100.toInt()
+        private const val COLOR_LATCH_FILL = 0xE6E0B422.toInt()
+        private const val COLOR_LATCH_TEXT = 0xFF141008.toInt()
     }
 }

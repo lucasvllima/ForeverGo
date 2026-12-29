@@ -19,6 +19,7 @@ import androidx.core.view.children
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.events.AndroidEvent
+import app.gamenative.wow.GameScreen
 import app.gamenative.wow.debug.DebugStrip
 import app.gamenative.wow.debug.DebugTimeline
 import com.winlator.widget.TouchpadView
@@ -37,6 +38,9 @@ object WowTouchLayer {
     private val ORDER = listOf("stick", "key:JUMP", "key:USE", "key:CHAT", "latch", "mic")
     private const val PAN_POLL_MS = 100L
     private const val PAN_MARGIN_DP = 8f
+    // Hold DS inWorld across screen resizes, fold/rotate, /reload, and slow loading screens; only drop on real logout/char-select.
+    private const val WORLD_EXIT_GRACE_MS = 20_000L
+    private const val DS_GEOM_DEBOUNCE_MS = 150L
 
     var root: View? = null
         private set
@@ -122,7 +126,9 @@ object WowTouchLayer {
                     layer.xWidth = width
                     layer.xHeight = height
                     BeaconReader.resized(width)
+                    sync.onScreenResized()
                     layer.requestLayout()
+                    TouchSession.refresh()
                 }
             }
         }
@@ -243,10 +249,20 @@ object WowTouchLayer {
         private var following = true
         private var virtualPadOn = false
         private var lastVpadConfig: VirtualPadConfig? = null
+        private var lastDsSent: Triple<Boolean, Int, Int>? = null
+        private var pendingDsTask: Runnable? = null
+        private var worldExitScheduled = false
         private val handler = Handler(Looper.getMainLooper())
+        private val worldExitTask = Runnable {
+            worldExitScheduled = false
+            if (TouchSession.beacon != null || TouchSession.ui != null || !layer.inWorld) return@Runnable
+            layer.inWorld = false
+            if (virtualPadOn && layer.vpadConfig.dsMode) layer.requestLayout()
+        }
         private val hingeTracker = VirtualPadHingeTracker(context) { hinge ->
             layer.hinge = hinge
             layer.requestLayout()
+            run()
         }
         private val keyboard = KeyboardFollower(sink::showKeyboard, sink::hideKeyboard) { delay, task ->
             val run = Runnable(task)
@@ -264,12 +280,26 @@ object WowTouchLayer {
             }
         }
 
+        fun onScreenResized() {
+            // A screen resize temporarily drops the beacon until WoW runs UpdateWindow(); extend the grace timer.
+            if (worldExitScheduled) {
+                handler.removeCallbacks(worldExitTask)
+                handler.postDelayed(worldExitTask, WORLD_EXIT_GRACE_MS)
+            }
+        }
+
         fun release() {
             keyboard.forceHide()
             handler.removeCallbacks(panPoll)
+            handler.removeCallbacks(worldExitTask)
+            pendingDsTask?.let(handler::removeCallbacks)
+            pendingDsTask = null
+            worldExitScheduled = false
             hingeTracker.stop()
             deck.releaseAll()
             if (virtualPadOn) {
+                if (lastDsSent?.first == true) TouchSession.dsViewport(false)
+                lastDsSent = null
                 virtualPadOn = false
                 layer.virtualPadActive = false
                 xServer.winHandler?.setVirtualDeckActive(false)
@@ -282,6 +312,8 @@ object WowTouchLayer {
         private fun pan() {
             val ime = ViewCompat.getRootWindowInsets(layer)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
             val at = IntArray(2).also(layer::getLocationInWindow)
+            // Use gameBottom (the full XServer game height — full screen in DS mode, top half in split mode)
+            // because Beacon.lua publishes edit-box coordinates as fractions of the game frame.
             val viewH = if (layer.virtualPadActive && layer.gameBottom > 0) layer.gameBottom else layer.height
             val covered = at[1] + layer.pan + viewH - (layer.rootView.height - ime)
             val box = TouchSession.ui?.edit.takeIf { following }
@@ -323,7 +355,61 @@ object WowTouchLayer {
                 if (orientationChanged) {
                     PluviaApp.events.emit(AndroidEvent.SetAllowedOrientation(VirtualPadLayout.allowedOrientations(uiMode, vpadConfig)))
                 }
+                GameScreen.recheck()
                 layer.requestLayout()
+            }
+            val inMovie = TouchSession.ui?.movie == true
+            if (vpad) {
+                // During cinematics/movies, temporarily hide OLED wings cleanly so cutscenes play full-screen unobstructed.
+                val wantDeckVis = if (inMovie) View.INVISIBLE else View.VISIBLE
+                if (deck.visibility != wantDeckVis) {
+                    if (inMovie) deck.releaseAll()
+                    deck.visibility = wantDeckVis
+                }
+            }
+            val hasBeacon = beacon != null || TouchSession.ui != null
+            if (hasBeacon || inMovie) {
+                if (worldExitScheduled) {
+                    handler.removeCallbacks(worldExitTask)
+                    worldExitScheduled = false
+                }
+                if (hasBeacon && !layer.inWorld) {
+                    layer.inWorld = true
+                    if (vpad && vpadConfig.dsMode) layer.requestLayout()
+                }
+            } else {
+                // Beacon disappeared (resize, /reload, loading, or logout): clear lastDsSent so DS_ON/OFF resyncs on return,
+                // and hold layer.inWorld through the 20s grace window so DS <-> split doesn't ping-pong mid-resize or loading.
+                lastDsSent = null
+                pendingDsTask?.let(handler::removeCallbacks)
+                pendingDsTask = null
+                if (layer.inWorld && !worldExitScheduled) {
+                    worldExitScheduled = true
+                    handler.postDelayed(worldExitTask, WORLD_EXIT_GRACE_MS)
+                }
+            }
+            // Keep WoW's 3DS viewport & exact effective geometry (sliders, hinge, orientation) pixel-locked live!
+            if (hasBeacon && !inMovie) {
+                val wantDs = vpad && layer.willUseDs(vpadConfig, inWorld = true)
+                val (topFrac, centerFrac) = layer.effectiveDsGeometry(vpadConfig)
+                val (topCode, centerCode) = if (wantDs) TouchSession.dsGeometryCodes(topFrac, centerFrac) else (0 to 0)
+                val key = Triple(wantDs, topCode, centerCode)
+                if (lastDsSent != key) {
+                    val onlyGeomMoved = lastDsSent?.first == true && wantDs
+                    lastDsSent = key
+                    pendingDsTask?.let(handler::removeCallbacks)
+                    pendingDsTask = null
+                    if (onlyGeomMoved) {
+                        val task = Runnable {
+                            pendingDsTask = null
+                            TouchSession.dsViewport(true, topFrac, centerFrac)
+                        }
+                        pendingDsTask = task
+                        handler.postDelayed(task, DS_GEOM_DEBOUNCE_MS)
+                    } else {
+                        TouchSession.dsViewport(wantDs, if (wantDs) topFrac else null, if (wantDs) centerFrac else null)
+                    }
+                }
             }
             val config = context.resources.configuration
             val hardware = hardwareKeyboardConnected(config.keyboard, config.hardKeyboardHidden)
@@ -355,9 +441,12 @@ object WowTouchLayer {
         var gameHost: View? = null
         var touchpadView: TouchpadView? = null
         var virtualPadActive = false
+        var dsActive = false
+        var inWorld = false
         var vpadConfig = VirtualPadConfig()
         var hinge: HingeBand? = null
         var gameBottom = 0
+        var viewportBottom = 0
         private var pendingViewportHeight: Int? = null
         private val applyViewportTask = Runnable {
             val targetH = pendingViewportHeight ?: return@Runnable
@@ -401,14 +490,60 @@ object WowTouchLayer {
             }
         }
 
+        fun willUseDs(cfg: VirtualPadConfig, inWorld: Boolean): Boolean {
+            if (!cfg.dsMode || !inWorld) return false
+            if (width <= 0 || height <= 0) return dsActive
+            return VirtualPadLayout.computeBounds(width, height, density, hinge, cfg, inWorld).dsMode
+        }
+
+        /** Rendered game rect `(topBar, gameH)` inside `(width, height)` — accounts for aspect-fit bars in portrait 960x960. */
+        private fun renderedGameVertical(w: Int, h: Int): Pair<Float, Float> {
+            if (xWidth <= 0 || xHeight <= 0 || w <= 0 || h <= 0) return 0f to h.toFloat()
+            val scale = minOf(w.toFloat() / xWidth, h.toFloat() / xHeight)
+            val gh = (xHeight * scale).coerceIn(1f, h.toFloat())
+            val topBar = ((h - gh) * 0.5f).coerceAtLeast(0f)
+            return topBar to gh
+        }
+
+        /** Snaps [rawDeckTop] to the exact 2% WoW geometry step inside the rendered game rect so wing bezel == WoW tab bar to 0px. */
+        private fun alignedDsDeckTop(w: Int, h: Int, rawDeckTop: Int): Pair<Int, Float> {
+            val (topBar, gh) = renderedGameVertical(w, h)
+            val rawFrac = ((rawDeckTop - topBar) / gh).coerceIn(0.34f, 0.64f)
+            val snappedFrac = 0.34f + ((rawFrac - 0.34f) / 0.02f).roundToInt().coerceIn(0, 15) * 0.02f
+            val alignedPx = (topBar + gh * snappedFrac).roundToInt().coerceIn(0, h)
+            return alignedPx to snappedFrac
+        }
+
+        /** Effective (topFrac, centerFrac) computed by Android as single geometry authority (includes hinge, letterbox & clamps). */
+        fun effectiveDsGeometry(cfg: VirtualPadConfig): Pair<Float, Float> {
+            val c = cfg.clamped()
+            if (width <= 0 || height <= 0) return c.gameHeightFraction to c.dsCenterWidth
+            val b = VirtualPadLayout.computeBounds(width, height, density, hinge, c, inWorld = true)
+            if (!b.dsMode || b.deckTop <= 0) return c.gameHeightFraction to c.dsCenterWidth
+            val (_, topFrac) = alignedDsDeckTop(width, height, b.deckTop)
+            return topFrac to c.dsCenterWidth
+        }
+
         private fun applyGameViewportNow(targetH: Int) {
             listOfNotNull(gameHost, touchpadView).forEach { v ->
-                val lp = (v.layoutParams as? FrameLayout.LayoutParams)
-                    ?: FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, targetH, Gravity.TOP)
-                if (lp.height != targetH || lp.gravity != Gravity.TOP) {
-                    lp.height = targetH
-                    lp.gravity = Gravity.TOP
-                    v.layoutParams = lp
+                val cur = v.layoutParams as? FrameLayout.LayoutParams
+                val parentView = v.parent as? ViewGroup
+                val actualH = if (targetH == ViewGroup.LayoutParams.MATCH_PARENT) (parentView?.height ?: 0) else targetH
+                val needsLp = cur == null || cur.height != targetH || cur.gravity != Gravity.TOP
+                val needsSize = parentView != null && parentView.width > 0 && actualH > 0 && v.height != actualH
+                if (needsLp) {
+                    v.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, targetH, Gravity.TOP)
+                }
+                if (needsSize) {
+                    val host = parentView ?: return@forEach
+                    // Compose AndroidViewHolder can defer re-measuring unchanged-constraint children; measure & lay out immediately.
+                    val wSpec = MeasureSpec.makeMeasureSpec(host.width, MeasureSpec.EXACTLY)
+                    val hSpec = MeasureSpec.makeMeasureSpec(actualH, MeasureSpec.EXACTLY)
+                    v.measure(wSpec, hSpec)
+                    v.layout(0, 0, host.width, actualH)
+                }
+                if (needsLp || needsSize) {
+                    parentView?.requestLayout()
                 }
             }
         }
@@ -440,10 +575,72 @@ object WowTouchLayer {
             }
         }
 
+        // Simultaneous multi-touch routing for Nintendo 3DS mode: when thumb #0 holds a controller wing
+        // (left stick / trigger) and thumb #1 taps or drags inside the bottom-center 3DS screen, route
+        // thumb #1 directly to cursorView so walking and tapping the 3DS screen work simultaneously!
+        private var centerPointerId = MotionEvent.INVALID_POINTER_ID
+        private var centerDownTime = 0L
+
+        private fun isPointInDsCenter(x: Float, y: Float): Boolean {
+            val deck = virtualDeck ?: return false
+            if (!dsActive || deck.visibility != VISIBLE) return false
+            return y >= deck.top && deck.isInDsCenter(x - deck.left, y - deck.top)
+        }
+
+        private fun sendCenterPointer(action: Int, eventTime: Long, x: Float, y: Float) {
+            val cursor = cursorView ?: return
+            val syn = MotionEvent.obtain(centerDownTime, eventTime, action, x - cursor.left, y - cursor.top, 0)
+            try {
+                cursor.dispatchTouchEvent(syn)
+            } finally {
+                syn.recycle()
+            }
+        }
+
         // The swallow view joins the hit test only for a finger landing in a shield. It stays that finger's target until lift
         // while invisible; visible, it would also take every later finger landing anywhere, being full screen.
         private fun dispatchShielded(ev: MotionEvent): Boolean {
-            val (action, shield) = ev.actionMasked to shield
+            val action = ev.actionMasked
+            if (virtualPadActive && dsActive) {
+                when (action) {
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        val idx = ev.actionIndex
+                        val pid = ev.getPointerId(idx)
+                        val x = ev.getX(idx)
+                        val y = ev.getY(idx)
+                        if (centerPointerId == MotionEvent.INVALID_POINTER_ID && isPointInDsCenter(x, y)) {
+                            centerPointerId = pid
+                            centerDownTime = ev.eventTime
+                            sendCenterPointer(MotionEvent.ACTION_DOWN, ev.eventTime, x, y)
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (centerPointerId != MotionEvent.INVALID_POINTER_ID) {
+                            val idx = ev.findPointerIndex(centerPointerId)
+                            if (idx >= 0) sendCenterPointer(MotionEvent.ACTION_MOVE, ev.eventTime, ev.getX(idx), ev.getY(idx))
+                        }
+                    }
+                    MotionEvent.ACTION_POINTER_UP -> {
+                        val idx = ev.actionIndex
+                        if (ev.getPointerId(idx) == centerPointerId) {
+                            sendCenterPointer(MotionEvent.ACTION_UP, ev.eventTime, ev.getX(idx), ev.getY(idx))
+                            centerPointerId = MotionEvent.INVALID_POINTER_ID
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (centerPointerId != MotionEvent.INVALID_POINTER_ID) {
+                            val idx = ev.findPointerIndex(centerPointerId).coerceAtLeast(0)
+                            val synAction = if (action == MotionEvent.ACTION_CANCEL) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
+                            sendCenterPointer(synAction, ev.eventTime, ev.getX(idx), ev.getY(idx))
+                            centerPointerId = MotionEvent.INVALID_POINTER_ID
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+            val shield = shield
             if (virtualPadActive || shield == null || (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN)) return super.dispatchTouchEvent(ev)
 
             val i = ev.actionIndex
@@ -457,7 +654,12 @@ object WowTouchLayer {
             val (w, h) = MeasureSpec.getSize(widthMeasureSpec) to MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
             fun exactly(px: Float) = MeasureSpec.makeMeasureSpec(px.toInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
-            val vpadBounds = if (virtualPadActive) VirtualPadLayout.computeBounds(w, h, density, hinge, vpadConfig) else null
+            val rawBounds = if (virtualPadActive) VirtualPadLayout.computeBounds(w, h, density, hinge, vpadConfig, inWorld) else null
+            val vpadBounds = if (rawBounds != null && rawBounds.dsMode) {
+                rawBounds.copy(deckTop = alignedDsDeckTop(w, h, rawBounds.deckTop).first)
+            } else {
+                rawBounds
+            }
             gameBottom = vpadBounds?.gameBottom ?: h
             children.forEach { child ->
                 if (child === virtualDeck) {
@@ -478,8 +680,19 @@ object WowTouchLayer {
             val (w, h) = right - left to bottom - top
             val safe = TouchLayoutStore.safeArea(context)
             bars = letterboxed()
-            val vpadBounds = if (virtualPadActive) VirtualPadLayout.computeBounds(w, h, density, hinge, vpadConfig) else null
+            val rawBounds = if (virtualPadActive) VirtualPadLayout.computeBounds(w, h, density, hinge, vpadConfig, inWorld) else null
+            val vpadBounds = if (rawBounds != null && rawBounds.dsMode) {
+                rawBounds.copy(deckTop = alignedDsDeckTop(w, h, rawBounds.deckTop).first)
+            } else {
+                rawBounds
+            }
             gameBottom = vpadBounds?.gameBottom ?: h
+            viewportBottom = if (vpadBounds != null && vpadBounds.dsMode) vpadBounds.deckTop else gameBottom
+            val nextDs = vpadBounds?.dsMode == true
+            if (nextDs != dsActive) {
+                dsActive = nextDs
+                post { TouchSession.refresh() }
+            }
             if (vpadBounds != null) {
                 scheduleGameViewport(vpadBounds.split, vpadBounds.gameBottom)
             } else {
@@ -488,9 +701,11 @@ object WowTouchLayer {
             val deck = virtualDeck
             if (deck != null) {
                 if (vpadBounds != null) {
-                    deck.overlayMode = !vpadBounds.split
+                    deck.dsMode = vpadBounds.dsMode
+                    deck.overlayMode = !vpadBounds.split && !vpadBounds.dsMode
                     deck.layout(0, vpadBounds.deckTop, w, h)
                 } else {
+                    deck.dsMode = false
                     deck.layout(0, 0, 0, 0)
                 }
             }

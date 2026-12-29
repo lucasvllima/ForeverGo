@@ -240,6 +240,8 @@ object TouchSession {
     private var screenToldAt = 0L
     private const val SCREEN_TRIES = 5
     private const val SCREEN_RESEND_MS = 3000L
+    private const val DS_STEP_MS = 75L
+    private val dsPending = mutableListOf<Runnable>()
     private var play = SustainedPlay()
 
     private val ticker = object : Runnable {
@@ -274,6 +276,7 @@ object TouchSession {
     /** Ends the touch layer, not the launch: XServerScreen tells GraphicsRecovery about that. */
     fun detach() {
         handler.removeCallbacks(ticker)
+        cancelDsQueue()
         listeners.clear()
         beacon = null
         ui = null
@@ -320,6 +323,52 @@ object TouchSession {
 
     /** Quick menu Action bars switch (wheel or grid): the addon applies it live (Settings.lua only updates on the next launch). */
     fun wheel(on: Boolean) = sink?.control(if (on) Control.WHEEL_ON else Control.WHEEL_OFF)
+
+    private fun cancelDsQueue() {
+        dsPending.forEach { handler.removeCallbacks(it) }
+        dsPending.clear()
+    }
+
+    /** Encodes effective DS top/center fractions into 4-bit codes (2% steps) matching Control.lua's consumeDsGeom. */
+    internal fun dsGeometryCodes(topFrac: Float, centerFrac: Float): Pair<Int, Int> {
+        val topPct = (topFrac * 100f).toInt()
+        val centerPct = (centerFrac * 100f).toInt()
+        val topCode = ((topPct - 34 + 1) / 2).coerceIn(0, 15)
+        val centerCode = ((centerPct - 42 + 1) / 2).coerceIn(0, 15)
+        return topCode to centerCode
+    }
+
+    /** Nintendo DS dual-screen viewport + live geometry sync (paces base-4 digit chords + DS_ON commit). */
+    fun dsViewport(on: Boolean, topFrac: Float? = null, centerFrac: Float? = null) {
+        cancelDsQueue()
+        val target = sink ?: return
+        if (!on) {
+            target.control(Control.DS_OFF)
+            return
+        }
+        if (topFrac == null || centerFrac == null) {
+            target.control(Control.DS_ON)
+            return
+        }
+        val (topCode, centerCode) = dsGeometryCodes(topFrac, centerFrac)
+        val digits = arrayOf(Control.DS_G0, Control.DS_G1, Control.DS_G2, Control.DS_G3)
+        val seq = listOf(
+            digits[topCode / 4],
+            digits[topCode % 4],
+            digits[centerCode / 4],
+            digits[centerCode % 4],
+            Control.DS_ON,
+        )
+        seq.forEachIndexed { idx, ctrl ->
+            if (idx == 0) {
+                target.control(ctrl)
+            } else {
+                val r = Runnable { sink?.control(ctrl) }
+                dsPending += r
+                handler.postDelayed(r, idx * DS_STEP_MS)
+            }
+        }
+    }
 
     /** Quick menu row: opens the ForeverGo settings hub in game (the addon refuses in combat). */
     fun openHub() = sink?.control(Control.OPEN_HUB)

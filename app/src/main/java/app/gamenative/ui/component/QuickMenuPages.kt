@@ -533,6 +533,26 @@ internal fun ControlsPage(nav: QuickMenuNav) = QuickMenuPageFrame(stringResource
             VirtualPadPrefs.save(context, next)
         }
         FwGroup {
+            FwSwitchRow(
+                stringResource(R.string.fw_vpad_ds_mode),
+                vpad.dsMode,
+                { on -> updateVpad { copy(dsMode = on) } },
+                icon = FwIcons.Layout,
+            )
+            if (vpad.dsMode) {
+                val centerPct = (vpad.dsCenterWidth * 100f).roundToInt()
+                QuickMenuLine(stringResource(R.string.fw_vpad_ds_center)) {
+                    QuickMenuSlider(
+                        label = stringResource(R.string.fw_vpad_ds_center),
+                        value = centerPct.toFloat(),
+                        range = (VirtualPadConfig.MIN_DS_CENTER_WIDTH * 100f)..(VirtualPadConfig.MAX_DS_CENTER_WIDTH * 100f),
+                        step = 2f,
+                        onChange = { v -> updateVpad { copy(dsCenterWidth = v.roundToInt() / 100f) } },
+                        valueLabel = "$centerPct%",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             QuickMenuChoice(
                 label = stringResource(R.string.fw_vpad_orientation),
                 icon = FwIcons.Phone,

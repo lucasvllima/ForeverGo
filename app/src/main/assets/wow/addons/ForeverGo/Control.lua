@@ -7,7 +7,22 @@ local KEYS = {
 	SESSION_TOUCH = "CTRL-SHIFT-;", SESSION_PAD = "CTRL-SHIFT-'", SESSION_DESKTOP = "CTRL-SHIFT-,", RESYNC = "CTRL-SHIFT-.", RELOAD = "CTRL-SHIFT-/",
 	WHEEL_ON = "CTRL-SHIFT-[", WHEEL_OFF = "CTRL-SHIFT-]", OPEN_HUB = "CTRL-SHIFT-\\",
 	DEBUG_ON = "CTRL-SHIFT-=", DEBUG_OFF = "CTRL-SHIFT--", DEBUG_MARK = "CTRL-SHIFT-`", SCREEN = "CTRL-SHIFT-F5",
+	DS_ON = "CTRL-SHIFT-F6", DS_OFF = "CTRL-SHIFT-F7",
+	DS_G0 = "CTRL-SHIFT-F8", DS_G1 = "CTRL-SHIFT-F9", DS_G2 = "CTRL-SHIFT-F10", DS_G3 = "CTRL-SHIFT-F11",
 }
+-- Live 2-bit base-4 geometry packet from Android (4 digits before DS_ON: topCode 0..15, centerCode 0..15).
+local dsGeomBuf = {}
+local function pushDsDigit(d)
+	dsGeomBuf[#dsGeomBuf + 1] = d
+	if #dsGeomBuf > 4 then table.remove(dsGeomBuf, 1) end
+end
+local function consumeDsGeom()
+	if #dsGeomBuf < 4 then dsGeomBuf = {}; return nil, nil end
+	local topCode = dsGeomBuf[1] * 4 + dsGeomBuf[2]
+	local centerCode = dsGeomBuf[3] * 4 + dsGeomBuf[4]
+	dsGeomBuf = {}
+	return (34 + topCode * 2) / 100, (42 + centerCode * 2) / 100
+end
 -- Desktop = session off like the pad, but mouse+keyboard interface style. Kind is already restored (Core) before this file runs.
 local function mkb() return ns.Session() or ns.SessionKind() == "desktop" end
 local COMMANDS = {
@@ -29,6 +44,19 @@ local COMMANDS = {
 	DEBUG_MARK = function() ns.DebugDump("problem marked") end,
 	-- The game's window has the size of the phone's other screen.
 	SCREEN = function() ns.ScreenChanged() end,
+	-- Nintendo DS dual-screen viewport toggle + live Android geometry sync (handled by ForeverGo_Controller).
+	DS_G0 = function() pushDsDigit(0) end,
+	DS_G1 = function() pushDsDigit(1) end,
+	DS_G2 = function() pushDsDigit(2) end,
+	DS_G3 = function() pushDsDigit(3) end,
+	DS_ON = function()
+		local topFrac, centerFrac = consumeDsGeom()
+		if ns.SetDsViewport then ns.SetDsViewport(true, topFrac, centerFrac) end
+	end,
+	DS_OFF = function()
+		dsGeomBuf = {}
+		if ns.SetDsViewport then ns.SetDsViewport(false) end
+	end,
 }
 
 -- Reload. C_UI.Reload is forbidden to addon code on this client (ADDON_ACTION_FORBIDDEN "Reload()", 2026-12-11), from a key or a

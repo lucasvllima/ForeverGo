@@ -43,6 +43,10 @@ data class VirtualPadConfig(
     val showStickClicks: Boolean = true,
     /** Alpha (0.30..1.00) when drawn in wide-screen translucent overlay mode. */
     val overlayOpacity: Float = DEFAULT_OVERLAY_OPACITY,
+    /** Nintendo DS dual-screen mode (foldables/wide screens): controls on left/right wings, live WoW crossbar in bottom center. */
+    val dsMode: Boolean = false,
+    /** Fraction of bottom deck width left open in the center for WoW's Controller UI in DS mode (0.40..0.62). */
+    val dsCenterWidth: Float = DEFAULT_DS_CENTER_WIDTH,
 ) {
     fun clamped() = copy(
         gameHeightFraction = gameHeightFraction.coerceIn(MIN_GAME_HEIGHT, MAX_GAME_HEIGHT),
@@ -51,6 +55,7 @@ data class VirtualPadConfig(
         cameraSensitivity = cameraSensitivity.coerceIn(MIN_CAMERA_SENS, MAX_CAMERA_SENS),
         stickDeadzone = stickDeadzone.coerceIn(0f, MAX_DEADZONE),
         overlayOpacity = overlayOpacity.coerceIn(MIN_OVERLAY_OPACITY, 1f),
+        dsCenterWidth = dsCenterWidth.coerceIn(MIN_DS_CENTER_WIDTH, MAX_DS_CENTER_WIDTH),
     )
 
     companion object {
@@ -72,6 +77,10 @@ data class VirtualPadConfig(
 
         const val DEFAULT_OVERLAY_OPACITY = 0.78f
         const val MIN_OVERLAY_OPACITY = 0.30f
+
+        const val DEFAULT_DS_CENTER_WIDTH = 0.56f
+        const val MIN_DS_CENTER_WIDTH = 0.44f
+        const val MAX_DS_CENTER_WIDTH = 0.68f
     }
 }
 
@@ -90,6 +99,8 @@ object VirtualPadPrefs {
     private const val K_SHOW_RSTICK = "vpad_showRightStick"
     private const val K_SHOW_CLICKS = "vpad_showStickClicks"
     private const val K_OVERLAY_OPACITY = "vpad_overlayOpacity"
+    private const val K_DS_MODE = "vpad_dsMode"
+    private const val K_DS_CENTER_WIDTH = "vpad_dsCenterWidth"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -118,6 +129,8 @@ object VirtualPadPrefs {
             showRightStick = p.getBoolean(K_SHOW_RSTICK, true),
             showStickClicks = p.getBoolean(K_SHOW_CLICKS, true),
             overlayOpacity = p.getFloat(K_OVERLAY_OPACITY, VirtualPadConfig.DEFAULT_OVERLAY_OPACITY),
+            dsMode = p.getBoolean(K_DS_MODE, false),
+            dsCenterWidth = p.getFloat(K_DS_CENTER_WIDTH, VirtualPadConfig.DEFAULT_DS_CENTER_WIDTH),
         ).clamped()
     }
 
@@ -137,6 +150,8 @@ object VirtualPadPrefs {
             .putBoolean(K_SHOW_RSTICK, c.showRightStick)
             .putBoolean(K_SHOW_CLICKS, c.showStickClicks)
             .putFloat(K_OVERLAY_OPACITY, (c.overlayOpacity * 100f).roundToInt() / 100f)
+            .putBoolean(K_DS_MODE, c.dsMode)
+            .putFloat(K_DS_CENTER_WIDTH, (c.dsCenterWidth * 100f).roundToInt() / 100f)
             .apply()
         TouchSession.refresh()
     }

@@ -95,6 +95,38 @@ class VirtualPadTest {
     }
 
     @Test
+    fun `nintendo ds mode keeps game full screen on foldables and falls back on narrow cover portrait`() {
+        val dsConfig = VirtualPadConfig(dsMode = true, gameHeightFraction = 0.50f)
+
+        // Unfolded Galaxy Z Fold landscape (728dp wide) -> DS dual-screen mode!
+        val foldLand = VirtualPadLayout.computeBounds(w = 2184, h = 1968, density = 3f, config = dsConfig)
+        assertTrue(foldLand.dsMode)
+        assertFalse(foldLand.split)
+        assertEquals(1968, foldLand.gameBottom)
+        assertEquals(984, foldLand.deckTop)
+
+        // Unfolded Galaxy Z Fold Flex hinge -> DS mode snaps deck below crease!
+        val foldFlex = VirtualPadLayout.computeBounds(w = 2184, h = 1968, density = 3f, hinge = HingeBand(960, 1008), config = dsConfig)
+        assertTrue(foldFlex.dsMode)
+        assertFalse(foldFlex.split)
+        assertEquals(1968, foldFlex.gameBottom)
+        assertEquals(1008, foldFlex.deckTop)
+
+        // Narrow cover screen portrait (360dp wide < 520dp) -> automatically falls back to normal handheld split!
+        val coverPortrait = VirtualPadLayout.computeBounds(w = 1080, h = 2520, density = 3f, config = dsConfig)
+        assertFalse(coverPortrait.dsMode)
+        assertTrue(coverPortrait.split)
+        assertEquals(coverPortrait.gameBottom, coverPortrait.deckTop)
+
+        // Login / Character Select (inWorld = false) -> stays in clean top-half split until in world!
+        val loginScreen = VirtualPadLayout.computeBounds(w = 2184, h = 1968, density = 3f, config = dsConfig, inWorld = false)
+        assertFalse(loginScreen.dsMode)
+        assertTrue(loginScreen.split)
+        assertEquals(984, loginScreen.gameBottom)
+        assertEquals(984, loginScreen.deckTop)
+    }
+
+    @Test
     fun `disabling trigger latch clears active latch and prevents tap lock`() {
         val model = VirtualPadModel()
         model.onButtonDown(PadButton.L2, 1000L)

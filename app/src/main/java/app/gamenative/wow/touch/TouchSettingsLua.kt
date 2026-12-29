@@ -39,6 +39,8 @@ data class AppSettingsFile(
     val sessionAt: Long = 0,
     val debug: Boolean = false,
     val others: List<OtherScreen> = emptyList(),
+    val dsTop: Float = 0f,
+    val dsCenter: Float = 0f,
 )
 
 /** Renders the addon's Settings.lua (v = 4, hub design 3.3) exactly as Core.lua reads it. Pure text, so it is unit tested without Android. */
@@ -59,16 +61,22 @@ object TouchSettingsLua {
         val keys = runCatching { TouchLayoutStore.load(context, profile).elements.filter { it.id in TouchLayoutStore.SYNCED.values && TouchLayoutStore.enabled(context, it.id) } }.getOrNull() ?: emptyList()
         val beat = TouchHeartbeat.now()
         val pads = InputDevice.getDeviceIds().count { ExternalController.isGameController(InputDevice.getDevice(it)) }
+        val uiMode = TouchSettings.uiMode(context)
+        val vpadCfg = if (uiMode == UiMode.VIRTUAL_PAD) VirtualPadPrefs.load(context) else null
+        val dsTop = if (vpadCfg != null && vpadCfg.dsMode) vpadCfg.gameHeightFraction else 0f
+        val dsCenter = if (vpadCfg != null && vpadCfg.dsMode) vpadCfg.dsCenterWidth else 0f
         return render(
             AppSettingsFile(
-                TouchSettings.stamp(context), touch, screen, TouchKeySync.applied(context, profile), TouchSettings.uiMode(context),
+                TouchSettings.stamp(context), touch, screen, TouchKeySync.applied(context, profile), uiMode,
                 at = at, values = values, import = import, keys = keys.associateBy { it.id }, rects = lists,
                 cvarRestore = if (touch) TouchCVars.originals(TouchCVars.load(context)) else emptyMap(),
                 heartbeat = beat,
-                session = sessionMode(TouchSettings.uiMode(context), TouchSettings.bool(context, TouchOption.PAD_HANDOFF), pads),
+                session = sessionMode(uiMode, TouchSettings.bool(context, TouchOption.PAD_HANDOFF), pads),
                 sessionAt = beat,
                 debug = DebugLog.isEnabled(context),
                 others = if (screen.follows) TouchScreens.others(context, screen).map { OtherScreen(it, rectsOf(context, it)) } else emptyList(),
+                dsTop = dsTop,
+                dsCenter = dsCenter,
             ),
         )
     }
@@ -93,6 +101,8 @@ object TouchSettingsLua {
         sb.appendLine("\tappValues = {")
         sb.appendLine("\t\ttouch = $touch,")
         sb.appendLine("\t\tuiMode = \"${uiMode.key}\",")
+        if (dsTop > 0f) sb.appendLine("\t\tdsTop = ${num(dsTop)},")
+        if (dsCenter > 0f) sb.appendLine("\t\tdsCenter = ${num(dsCenter)},")
         values.filterKeys { it.owner == TouchOwner.APP }.forEach { (option, value) -> sb.appendLine("\t\t${option.key} = ${lua(value)},") }
         sb.appendLine("\t},")
         sb.appendLine("\tshared = {")

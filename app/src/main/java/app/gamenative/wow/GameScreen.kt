@@ -10,12 +10,14 @@ import android.view.SurfaceHolder
 import app.gamenative.BuildConfig
 import app.gamenative.PluviaApp
 import app.gamenative.ui.screen.wow.fitScreenSize
+import app.gamenative.ui.screen.wow.fitScreenSizeForSurface
 import app.gamenative.ui.screen.wow.largestScreenSize
 import app.gamenative.wow.debug.DevLog
 import app.gamenative.wow.touch.TouchAddonInstaller
 import app.gamenative.wow.touch.TouchSession
 import app.gamenative.wow.touch.TouchSettings
 import app.gamenative.wow.touch.UiMode
+import app.gamenative.wow.touch.VirtualPadPrefs
 import com.winlator.core.WineRegistryEditor
 import com.winlator.xenvironment.components.BionicProgramLauncherComponent
 import com.winlator.xserver.Window
@@ -27,29 +29,40 @@ import java.util.concurrent.Executors
 import timber.log.Timber
 
 /** What to do next with the game's screen size, pure. Every call is on the main thread. */
-class ScreenPlan(private val fitted: String) {
+class ScreenPlan(
+    private val fitted: String,
+    private val allowPortrait: () -> Boolean = { false },
+) {
     private var surface: Pair<Int, Int>? = null
     private var started = false
-    private var failed: String? = null
+    private val failed = mutableSetOf<String>()
 
     fun onSurface(width: Int, height: Int) {
         if (width <= 0 || height <= 0 || surface == width to height) return
         surface = width to height
-        failed = null
+        failed.clear()
+    }
+
+    /** Clears prior failures when mode changes (e.g. toggling 3DS mode in portrait) may yield a new target size. */
+    fun onModeChanged() {
+        failed.clear()
     }
 
     /** The game's window is there. True the first time. */
     fun onGameWindow(): Boolean = !started.also { started = true }
 
     /** The size for the surface so far, for a game that is about to start. */
-    fun first(): String = surface?.let { (w, h) -> fitScreenSize(fitted, w, h) } ?: fitted
+    fun first(): String = surface?.let { (w, h) ->
+        val primary = fitScreenSizeForSurface(fitted, w, h, allowPortrait())
+        if (primary in failed) fitScreenSize(fitted, w, h) else primary
+    } ?: fitted
 
-    fun onFailed(size: String) { failed = size }
+    fun onFailed(size: String) { failed += size }
 
-    /** The size to ask for, or null when [current] is right, the game isn't up yet, or that size was refused for this surface. */
+    /** The size to ask for, or null when [current] is right, the game isn't up yet, or every candidate was refused. */
     fun next(current: String): String? {
         if (!started) return null
-        return first().takeIf { it != current && it != failed }
+        return first().takeIf { it != current && it !in failed }
     }
 }
 
@@ -69,7 +82,9 @@ class GameScreen internal constructor(
     private val program: ((String, Int) -> Unit)? = null,
 ) : WindowManager.OnWindowModificationListener {
     private val main = Handler(Looper.getMainLooper())
-    private val plan = ScreenPlan(fitted)
+    private val plan = ScreenPlan(fitted) {
+        TouchSettings.uiMode(context) == UiMode.VIRTUAL_PAD && VirtualPadPrefs.load(context).dsMode
+    }
     // The size the addon knows: Settings.lua was written for the one of the launch.
     private var told = fitted
     private var running = false
@@ -126,7 +141,13 @@ class GameScreen internal constructor(
             main.post {
                 running = false
                 log("screen $size ${if (done) "set" else "refused, stays ${xServer.screenInfo}"}")
-                if (done) tell(size) else plan.onFailed(size)
+                if (done) {
+                    // The game's window just moved to `size`, so any previously told size is stale even if plan.first() moved back.
+                    told = ""
+                    tell(size)
+                } else {
+                    plan.onFailed(size)
+                }
                 // The phone may have been folded again meanwhile.
                 schedule(SETTLE_MS)
             }
@@ -190,6 +211,15 @@ class GameScreen internal constructor(
         /** Before Wine starts: the size asked for in the last run must not be this one's. */
         fun forget(context: Context, userReg: File) {
             if (follows(context) && userReg.isFile) WineRegistryEditor(userReg).use { it.removeValue("Software\\Wine\\Explorer\\Desktops", "Default") }
+        }
+
+        /** Re-evaluates the target game resolution after a UI mode / 3DS toggle while running. */
+        fun recheck() {
+            val screen = current ?: return
+            screen.main.post {
+                screen.plan.onModeChanged()
+                screen.schedule(SETTLE_MS)
+            }
         }
 
         /** Main thread. [holder] is the view the game is drawn in; the activity can bring a new one for a game that runs already. */

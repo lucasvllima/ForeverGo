@@ -7,3 +7,9 @@
 ## LoadOnDemand: 1
 
 Controller.lua
+DsLayout.lua
+DsMap.lua
+DsBags.lua
+DsQuests.lua
+DsChat.lua
+DsMenu.lua

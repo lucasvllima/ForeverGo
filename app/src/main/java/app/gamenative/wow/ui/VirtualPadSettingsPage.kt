@@ -104,6 +104,32 @@ internal fun VirtualPadSettingsPage(onClose: () -> Unit) {
                 )
 
                 FwSwitchRow(
+                    title = stringResource(R.string.fw_vpad_ds_mode),
+                    checked = config.dsMode,
+                    onCheckedChange = { on -> update { copy(dsMode = on) } },
+                    subtitle = stringResource(R.string.fw_vpad_ds_mode_sub),
+                    icon = FwIcons.Layout,
+                )
+
+                FwSettingRow(
+                    title = stringResource(R.string.fw_vpad_ds_center),
+                    modifier = Modifier
+                        .alpha(if (config.dsMode) 1f else 0.5f)
+                        .semantics(mergeDescendants = true) {},
+                    icon = FwIcons.Resolution,
+                ) {
+                    val pct = (config.dsCenterWidth * 100f).roundToInt()
+                    FwSlider(
+                        value = pct.toFloat(),
+                        range = (VirtualPadConfig.MIN_DS_CENTER_WIDTH * 100f)..(VirtualPadConfig.MAX_DS_CENTER_WIDTH * 100f),
+                        step = 2f,
+                        onChange = { v -> update { copy(dsCenterWidth = v.roundToInt() / 100f) } },
+                        valueLabel = "$pct%",
+                        modifier = Modifier.width(200.dp),
+                    )
+                }
+
+                FwSwitchRow(
                     title = stringResource(R.string.fw_vpad_follow_hinge),
                     checked = config.followHinge,
                     onCheckedChange = { on -> update { copy(followHinge = on) } },
@@ -300,12 +326,14 @@ private fun VirtualPadLivePreview(config: VirtualPadConfig) {
                 factory = { ctx ->
                     VirtualGamepadDeckView(ctx, onState = {}, onQuickMenu = {}, onToggleKeyboard = {}).apply {
                         previewMode = true
+                        dsMode = config.dsMode
                         overlayMode = false
                         this.config = config
                     }
                 },
                 update = { view ->
                     view.previewMode = true
+                    view.dsMode = config.dsMode
                     view.overlayMode = false
                     view.config = config
                 },

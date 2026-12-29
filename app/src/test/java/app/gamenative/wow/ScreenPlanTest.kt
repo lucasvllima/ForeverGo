@@ -58,4 +58,18 @@ class ScreenPlanTest {
             assertTrue("$width x $height in $largest", width <= maxWidth && height <= maxHeight)
         }
     }
+
+    @Test
+    fun portraitDsMode_triesSquareThenFallsBackToLandscapeWithinLargest() {
+        val (maxWidth, maxHeight) = largest.split("x").map { it.toInt() }
+        val plan = ScreenPlan(fitted, allowPortrait = { true }).apply { onGameWindow(); onSurface(1968, 2184) }
+        val square = plan.next("1306x706")!!
+        val (sw, sh) = square.split("x").map { it.toInt() }
+        assertEquals("Expected 1:1 square for portrait DS, got $square", sw, sh)
+        assertTrue("$square must fit in $largest", sw <= maxWidth && sh <= maxHeight)
+        // If Wine refuses the square mode, fall back immediately to landscape fitScreenSize instead of staying stuck on 1306x706!
+        plan.onFailed(square)
+        val fallback = plan.next("1306x706")!!
+        assertEquals("1010x910", fallback)
+    }
 }

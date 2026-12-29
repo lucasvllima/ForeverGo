@@ -539,6 +539,9 @@
     <string name="fw_vpad_show_rstick">Analógico direito (câmera)</string>
     <string name="fw_vpad_show_clicks">Botões L3 e R3</string>
     <string name="fw_vpad_overlay_opacity">Opacidade no modo por cima</string>
+    <string name="fw_vpad_ds_mode">Modo Nintendo DS (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Controles nas laterais e a barra de controle do WoW ao vivo no centro inferior</string>
+    <string name="fw_vpad_ds_center">Largura da barra central</string>
     <string name="fw_vpad_reset">Restaurar padrões</string>
     <string name="fw_reading_build">Lendo a build %1$s...</string>
     <string name="fw_reading_the_build_manifest">Lendo o manifesto da build…</string>

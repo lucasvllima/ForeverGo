@@ -17,14 +17,16 @@ import kotlin.math.roundToInt
 
 /**
  * Viewport split geometry for Virtual pad mode.
- * When [split] is true, the game occupies `(0, 0, w, gameBottom)` and the OLED virtual controller sits in `(0, deckTop, w, h)`.
- * When [split] is false (wide landscape phone without a horizontal hinge), the game fills `(0, 0, w, h)` and the controller
- * draws as a translucent edge overlay on top.
+ * - Normal split (`split = true, dsMode = false`): game occupies `(0, 0, w, gameBottom)`, OLED pad fills `(0, deckTop, w, h)`.
+ * - Nintendo DS (`split = false, dsMode = true`): game stays full-screen `(0, 0, w, h)` while WoW's `WorldFrame` renders
+ *   in `(0, 0, w, deckTop)` and the pad draws left/right OLED wings around a transparent center window in `(0, deckTop, w, h)`.
+ * - Overlay (`split = false, dsMode = false`): full-screen game with translucent edge controls over `(0, 0, w, h)`.
  */
 data class VirtualPadBounds(
     val split: Boolean,
     val gameBottom: Int,
     val deckTop: Int,
+    val dsMode: Boolean = false,
 )
 
 /** Horizontal half-open hinge coordinates in window pixels (null when flat or non-foldable). */
@@ -44,6 +46,8 @@ object VirtualPadLayout {
     private const val SQUARE_TARGET_FRACTION = 0.49f
     private const val MIN_DECK_DP = 200f
     private const val MIN_GAME_DP = 140f
+    /** Minimum screen width (dp) for Nintendo DS side-wing mode (unfolded Fold, tablet, or wide landscape). */
+    const val MIN_DS_WIDTH_DP = 520f
 
     fun computeBounds(
         w: Int,
@@ -51,23 +55,41 @@ object VirtualPadLayout {
         density: Float,
         hinge: HingeBand? = null,
         config: VirtualPadConfig = VirtualPadConfig(),
+        inWorld: Boolean = true,
     ): VirtualPadBounds {
         if (w <= 0 || h <= 0) return VirtualPadBounds(split = false, gameBottom = h.coerceAtLeast(0), deckTop = 0)
         val c = config.clamped()
         val safeDensity = density.coerceAtLeast(1f)
         val minDeckPx = (MIN_DECK_DP * safeDensity).roundToInt().coerceAtMost((h * 0.52f).roundToInt())
         val minGamePx = minOf((MIN_GAME_DP * safeDensity).roundToInt(), (h * 0.35f).roundToInt())
+        // On login / character select / loading screens (inWorld = false), addons haven't clipped WorldFrame yet,
+        // so stay in clean top-half split mode until the character is actually in the world.
+        val canDs = c.dsMode && inWorld && (w / safeDensity) >= MIN_DS_WIDTH_DP
 
         // 1. Half-folded horizontal tabletop hinge: align game above and controller below the fold.
         if (c.followHinge && hinge != null && hinge.bottom >= hinge.top) {
             val topSpace = hinge.top
             val bottomSpace = h - hinge.bottom
             if (topSpace >= minGamePx && bottomSpace >= minDeckPx) {
-                return VirtualPadBounds(split = true, gameBottom = hinge.top, deckTop = hinge.bottom)
+                return if (canDs) {
+                    VirtualPadBounds(split = false, gameBottom = h, deckTop = hinge.bottom, dsMode = true)
+                } else {
+                    VirtualPadBounds(split = true, gameBottom = hinge.top, deckTop = hinge.bottom)
+                }
             }
         }
 
-        // 2. Portrait (regular phones and unfolded foldables held vertically): handheld top-screen / bottom-pad split.
+        // 2. Nintendo DS dual-screen mode on wide/unfolded screens: full-screen XServer + bottom-half side wings around live WoW bar.
+        if (canDs) {
+            val maxByDeck = (h - minDeckPx).coerceAtLeast(minGamePx)
+            // Snap to the exact 2% geometry step transmitted to WoW (TouchSession.dsGeometryCodes) so the Android wing
+            // bezel and WoW's 3DS tab bar align pixel-for-pixel at every slider setting.
+            val snappedFrac = (0.34f + ((c.gameHeightFraction - 0.34f) / 0.02f).roundToInt().coerceIn(0, 15) * 0.02f)
+            val deckTop = (h * snappedFrac).roundToInt().coerceIn(minGamePx, maxByDeck)
+            return VirtualPadBounds(split = false, gameBottom = h, deckTop = deckTop, dsMode = true)
+        }
+
+        // 3. Portrait (regular phones and unfolded foldables held vertically): handheld top-screen / bottom-pad split.
         if (h > w) {
             val target = (h * c.gameHeightFraction).roundToInt()
             val maxByAspect = (w * PORTRAIT_MAX_HEIGHT_RATIO).roundToInt()
@@ -79,12 +101,12 @@ object VirtualPadLayout {
             return VirtualPadBounds(split = true, gameBottom = gameBottom, deckTop = gameBottom)
         }
 
-        // 3. Wide landscape without a horizontal hinge: respect the player's wideMode (Split vs Overlay).
+        // 4. Wide landscape without a horizontal hinge: respect the player's wideMode (Split vs Overlay).
         if (w.toFloat() / h >= WIDE_OVERLAY_ASPECT && c.wideMode == VirtualPadWideMode.OVERLAY) {
             return VirtualPadBounds(split = false, gameBottom = h, deckTop = 0)
         }
 
-        // 4. Landscape split (Fold unfolded or wide landscape in Split mode): game on top, OLED controller below.
+        // 5. Landscape split (Fold unfolded or wide landscape in Split mode): game on top, OLED controller below.
         val maxByDeck = (h - minDeckPx).coerceAtLeast(minGamePx)
         val gameBottom = (h * c.gameHeightFraction)
             .roundToInt()
