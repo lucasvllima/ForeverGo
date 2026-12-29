@@ -557,6 +557,9 @@
     <string name="fw_qm_tab_lsfg">フレーム生成</string>
     <string name="fw_qm_ui_mode_auto">自動</string>
     <string name="fw_qm_ui_mode_desktop">デスクトップ</string>
+    <string name="fw_vpad_ds_mode">ニンテンドーDSモード (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">左右の端にコントローラーを配置し、下部中央にWoWのライブコントローラーバーを表示</string>
+    <string name="fw_vpad_ds_center">中央バーの幅</string>
     <string name="fw_qm_ui_mode_pad">コントローラー</string>
     <string name="fw_qm_ui_mode_touch">タッチ</string>
     <string name="fw_reading_build">ビルド %1$s を読み取り中...</string>

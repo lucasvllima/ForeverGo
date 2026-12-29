@@ -560,6 +560,9 @@
     <string name="fw_qm_tab_lsfg">프레임 생성</string>
     <string name="fw_qm_ui_mode_auto">자동</string>
     <string name="fw_qm_ui_mode_desktop">데스크톱</string>
+    <string name="fw_vpad_ds_mode">닌텐도 DS 모드 (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">좌우 가장자리에 컨트롤러를 배치하고 하단 중앙에 WoW 실시간 컨트롤러 바를 표시합니다</string>
+    <string name="fw_vpad_ds_center">중앙 바 너비</string>
     <string name="fw_qm_ui_mode_pad">컨트롤러</string>
     <string name="fw_qm_ui_mode_touch">터치</string>
     <string name="fw_reading_build">빌드 %1$s 읽는 중...</string>

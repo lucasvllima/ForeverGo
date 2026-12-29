@@ -231,7 +231,7 @@ local function refreshPinsAndRoute()
 					local qid = q.questID
 					local isSuper = (superID and qid == superID)
 					local isComplete = qid and C_QuestLog.IsComplete and U.call(C_QuestLog.IsComplete, qid) == true
-					local title = (qid and C_QuestLog.GetTitleForQuestID and U.safeStr(U.call(C_QuestLog.GetTitleForQuestID, qid))) or U.L("Quest", "Missão")
+					local title = (qid and C_QuestLog.GetTitleForQuestID and U.safeStr(U.call(C_QuestLog.GetTitleForQuestID, qid))) or U.L("quest")
 
 					if isSuper or not targetX then
 						targetX, targetY = qx, qy
@@ -314,7 +314,7 @@ local function refreshPinsAndRoute()
 						pin._txt:SetText("*")
 						pin._txt:SetTextColor(1, 1, 1)
 					end
-					pin._label = (U.L("Waypoint", "Marcador") .. " (%.1f, %.1f)"):format(wx * 100, wy * 100)
+					pin._label = (U.L("waypoint") .. " (%.1f, %.1f)"):format(wx * 100, wy * 100)
 					pin:Show()
 				end
 			end
@@ -350,7 +350,7 @@ local function refreshPinsAndRoute()
 							pin._icon:SetTexture(nil)
 							pin._txt:SetText("")
 						end
-						local name = U.safeStr(info.name) or U.L("Point of Interest", "Ponto de Interesse")
+						local name = U.safeStr(info.name) or U.L("poi")
 						pin._label = ("%s (%.0f, %.0f)"):format(name, ax * 100, ay * 100)
 						pin:Show()
 					end
@@ -615,7 +615,7 @@ end
 local function applyActiveMapMode(z)
 	if not z then return end
 	local isRadar = (mapMode == "radar")
-	if modeBtn then modeBtn._label:SetText(isRadar and U.L("Zone", "Zona") or "Radar") end
+	if modeBtn then modeBtn._label:SetText(isRadar and U.L("zone") or U.L("radar")) end
 	if zoomInBtn then zoomInBtn:SetShown(isRadar) end
 	if zoomOutBtn then zoomOutBtn:SetShown(isRadar) end
 	if zoneText then
@@ -684,10 +684,10 @@ local function build()
 		if e[4] > 0 then line:SetHeight(e[4]) end
 	end
 	local compass = {
-		{ "N", "TOP", 0, -4, 0.98, 0.83, 0.34 },
-		{ "S", "BOTTOM", 0, 4, 0.74, 0.68, 0.58 },
-		{ U.L("W", "O"), "LEFT", 5, 0, 0.74, 0.68, 0.58 },
-		{ U.L("E", "L"), "RIGHT", -5, 0, 0.74, 0.68, 0.58 },
+		{ U.L("dirN"), "TOP", 0, -4, 0.98, 0.83, 0.34 },
+		{ U.L("dirS"), "BOTTOM", 0, 4, 0.74, 0.68, 0.58 },
+		{ U.L("dirW"), "LEFT", 5, 0, 0.74, 0.68, 0.58 },
+		{ U.L("dirE"), "RIGHT", -5, 0, 0.74, 0.68, 0.58 },
 	}
 	for i = 1, #compass do
 		local c = compass[i]
@@ -719,7 +719,7 @@ local function build()
 	worldMapHolder:SetPoint("RIGHT", footer, "RIGHT", -5, 0)
 
 	-- 1-tap toggle between [Radar] (sleek square live Minimap with ALL Questie/NPC icons!) and [Zona] (full zone map + pins)
-	modeBtn = U.makePill(footer, "Radar", 64, 30, function()
+	modeBtn = U.makePill(footer, U.L("radar"), 64, 30, function()
 		if InCombatLockdown and InCombatLockdown() then return end
 		U.playClick()
 		mapMode = (mapMode == "zone") and "radar" or "zone"
@@ -759,7 +759,7 @@ local function build()
 		hl:SetColorTexture(1.0, 0.88, 0.48, 0.14)
 		local fs = secureWorldMapBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		fs:SetPoint("CENTER", 0, 0)
-		fs:SetText(U.L("World", "Mundi"))
+		fs:SetText(U.L("world"))
 		fs:SetTextColor(T.gold[1], T.gold[2], T.gold[3])
 		secureWorldMapBtn:SetScript("PostClick", function() U.playClick() end)
 		secureWorldMapBtn:Hide()

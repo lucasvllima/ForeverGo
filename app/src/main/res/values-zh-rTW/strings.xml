@@ -654,6 +654,9 @@
     <string name="fw_qm_tab_lsfg">幀生成</string>
     <string name="fw_qm_ui_mode_auto">自動</string>
     <string name="fw_qm_ui_mode_desktop">桌面</string>
+    <string name="fw_vpad_ds_mode">任天堂 DS 模式 (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">左右兩側放置手把按鍵，底部中央顯示魔獸世界即時手把介面</string>
+    <string name="fw_vpad_ds_center">中央面板寬度</string>
     <string name="fw_qm_ui_mode_pad">手把</string>
     <string name="fw_qm_ui_mode_touch">觸控</string>
     <string name="fw_recommended">建議</string>

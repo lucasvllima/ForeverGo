@@ -559,6 +559,9 @@
     <string name="fw_qm_tab_lsfg">Gen. cadre</string>
     <string name="fw_qm_ui_mode_auto">Auto</string>
     <string name="fw_qm_ui_mode_desktop">Desktop</string>
+    <string name="fw_vpad_ds_mode">Mod Nintendo DS (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Controale pe marginile stânga/dreapta cu bara de controler WoW live încadrată în centrul de jos</string>
+    <string name="fw_vpad_ds_center">Lățimea barei centrale</string>
     <string name="fw_qm_ui_mode_pad">Controler</string>
     <string name="fw_qm_ui_mode_touch">Touch</string>
     <string name="fw_reading_build">Se citește versiunea %1$s...</string>

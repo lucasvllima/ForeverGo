@@ -560,6 +560,9 @@
     <string name="fw_qm_tab_lsfg">Кадри</string>
     <string name="fw_qm_ui_mode_auto">Авто</string>
     <string name="fw_qm_ui_mode_desktop">ПК</string>
+    <string name="fw_vpad_ds_mode">Режим Nintendo DS (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Елементи керування по лівому/правому краю та жива панель контролера WoW внизу по центру</string>
+    <string name="fw_vpad_ds_center">Ширина центральної панелі</string>
     <string name="fw_qm_ui_mode_pad">Контролер</string>
     <string name="fw_qm_ui_mode_touch">Сенсорний</string>
     <string name="fw_reading_build">Читання збірки %1$s...</string>

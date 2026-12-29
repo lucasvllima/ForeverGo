@@ -204,9 +204,9 @@ local function updateDetailBar()
 
 	if not selected then
 		detailIcon:SetTexture(nil)
-		detailName:SetText(atMerchant and U.L("Tap an item to sell", "Toque em um item para vender") or U.L("Tap an item for details", "Toque em um item para ver detalhes"))
+		detailName:SetText(atMerchant and U.L("tapSell") or U.L("tapDetails"))
 		detailName:SetTextColor(0.62, 0.66, 0.74)
-		detailSub:SetText(atMerchant and U.L("Or use Junk in the header", "Ou use Vender Lixo no topo") or U.L("Drag to scroll | Tap Use to equip", "Arraste para rolar | Toque em Usar para equipar"))
+		detailSub:SetText(atMerchant and U.L("useJunkTip") or U.L("dragScrollTip"))
 		useHolder:Hide()
 		sellBtn:Hide()
 		pickupBtn:Hide()
@@ -232,7 +232,7 @@ local function updateDetailBar()
 	local r, g, b = qualityRGB(info.quality)
 	detailName:SetText(name or (info.link and info.link:match("%[(.-)%]")) or "Item")
 	detailName:SetTextColor(r, g, b)
-	local sub = itemSubType or itemType or (U.L("Bag ", "Bolsa ") .. selected.bag .. " #" .. selected.slot)
+	local sub = itemSubType or itemType or (U.L("bagPrefix") .. selected.bag .. " #" .. selected.slot)
 	if info.count > 1 then sub = sub .. "  x" .. info.count end
 	detailSub:SetText(sub)
 
@@ -338,14 +338,14 @@ local function refresh()
 	if not (built and root and root:IsShown()) then return end
 
 	local items, freeSlots, totalSlots, junkCount = scanInventory()
-	headerSlots:SetText((U.L("Bags %d/%d", "Bolsas %d/%d")):format(freeSlots, totalSlots))
+	headerSlots:SetText(U.L("bagsCount"):format(freeSlots, totalSlots))
 	headerGold:SetText(formatGold(U.call(GetMoney) or 0))
 
 	local atMerchant = U.isShown(_G.MerchantFrame)
 	local inCombat = InCombatLockdown and InCombatLockdown()
 	if junkBtn then
 		junkBtn:SetShown(atMerchant and junkCount > 0 and not inCombat)
-		if junkCount > 0 then junkBtn._label:SetText((U.L("Junk (%d)", "Lixo (%d)")):format(junkCount)) end
+		if junkCount > 0 then junkBtn._label:SetText(U.L("junkCount"):format(junkCount)) end
 	end
 
 	local w = (lastZones and lastZones.contentW or 440) - 20
@@ -437,7 +437,7 @@ local function build()
 	blizzHolder:SetSize(48, 28)
 	blizzHolder:SetPoint("RIGHT", header, "RIGHT", 0, 0)
 
-	sortBtn = U.makePill(header, U.L("Sort", "Org"), 46, 28, function()
+	sortBtn = U.makePill(header, U.L("sort"), 46, 28, function()
 		if not (InCombatLockdown and InCombatLockdown()) and C_Container and C_Container.SortBags then
 			U.playClick()
 			pcall(C_Container.SortBags)
@@ -445,7 +445,7 @@ local function build()
 	end)
 	sortBtn:SetPoint("RIGHT", blizzHolder, "LEFT", -6, 0)
 
-	junkBtn = U.makePill(header, U.L("Junk", "Lixo"), 68, 28, sellAllJunk)
+	junkBtn = U.makePill(header, U.L("junk"), 68, 28, sellAllJunk)
 	junkBtn._bg:SetColorTexture(0.42, 0.24, 0.08, 0.98)
 	junkBtn._label:SetTextColor(1.0, 0.86, 0.42)
 	junkBtn:SetPoint("RIGHT", sortBtn, "LEFT", -8, 0)
@@ -500,7 +500,7 @@ local function build()
 	useHolder:SetPoint("RIGHT", detailBar, "RIGHT", -6, 0)
 	useHolder:Hide()
 
-	sellBtn = U.makePill(detailBar, U.L("Sell", "Vender"), 60, 34, function()
+	sellBtn = U.makePill(detailBar, U.L("sell"), 60, 34, function()
 		if selected and U.isShown(_G.MerchantFrame) then
 			U.playClick()
 			useContainerSlot(selected.bag, selected.slot)
@@ -510,7 +510,7 @@ local function build()
 	sellBtn:SetPoint("RIGHT", detailBar, "RIGHT", -6, 0)
 	sellBtn:Hide()
 
-	pickupBtn = U.makePill(detailBar, U.L("Pick", "Pegar"), 52, 34, function()
+	pickupBtn = U.makePill(detailBar, U.L("pick"), 52, 34, function()
 		if selected then
 			U.playClick()
 			pickupContainerSlot(selected.bag, selected.slot)
@@ -521,7 +521,7 @@ local function build()
 
 	-- Build the two UIParent-hosted secure buttons out of combat
 	if not (InCombatLockdown and InCombatLockdown()) then
-		secureUseBtn = makeSecureOverlayButton("ForeverGoDsBagsUseBtn", U.L("Use", "Usar"), 0.16, 0.34, 0.18)
+		secureUseBtn = makeSecureOverlayButton("ForeverGoDsBagsUseBtn", U.L("use"), 0.16, 0.34, 0.18)
 		secureBlizzBtn = makeSecureOverlayButton("ForeverGoDsBagsBlizzBtn", "Blizz", T.pill[1], T.pill[2], T.pill[3])
 	end
 

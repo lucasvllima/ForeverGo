@@ -560,6 +560,9 @@
     <string name="fw_qm_tab_lsfg">Gén. images</string>
     <string name="fw_qm_ui_mode_auto">Auto</string>
     <string name="fw_qm_ui_mode_desktop">Bureau</string>
+    <string name="fw_vpad_ds_mode">Mode Nintendo DS (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Commandes sur les bords gauche/droit avec la barre manette de WoW en direct au centre inférieur</string>
+    <string name="fw_vpad_ds_center">Largeur de la barre centrale</string>
     <string name="fw_qm_ui_mode_pad">Manette</string>
     <string name="fw_qm_ui_mode_touch">Tactile</string>
     <string name="fw_reading_build">Lecture de la version %1$s...</string>

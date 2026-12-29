@@ -509,6 +509,9 @@
     <string name="fw_qm_tab_lsfg">Billedgen.</string>
     <string name="fw_qm_ui_mode_auto">Auto</string>
     <string name="fw_qm_ui_mode_desktop">Computer</string>
+    <string name="fw_vpad_ds_mode">Nintendo DS-tilstand (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Kontroller i venstre/højre side med WoW\'s live controller-bjælke nederst i midten</string>
+    <string name="fw_vpad_ds_center">Bredde på midterbjælke</string>
     <string name="fw_qm_ui_mode_pad">Controller</string>
     <string name="fw_qm_ui_mode_touch">Touch</string>
     <string name="fw_reading_build">Læser build %1$s...</string>

@@ -674,6 +674,9 @@
     <string name="fw_qm_tab_lsfg">帧生成</string>
     <string name="fw_qm_ui_mode_auto">自动</string>
     <string name="fw_qm_ui_mode_desktop">桌面</string>
+    <string name="fw_vpad_ds_mode">任天堂 DS 模式 (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">左右两侧放置手柄按键，底部中央显示魔兽世界实时手柄界面</string>
+    <string name="fw_vpad_ds_center">中央面板宽度</string>
     <string name="fw_qm_ui_mode_pad">手柄</string>
     <string name="fw_qm_ui_mode_touch">触控</string>
     <string name="fw_recommended">推荐</string>

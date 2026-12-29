@@ -44,8 +44,178 @@ if dsCenter < 0.40 or dsCenter > 0.72 then dsCenter = 0.56 end
 local U = {}
 ns.DsUtil = U
 
-local IS_PT = (GetLocale and GetLocale() == "ptBR") == true
-function U.L(en, pt) return IS_PT and pt or en end
+-- Strings. The client reports one of these 10 locales (enGB uses enUS, esMX esES); same pattern as ForeverGo_Touch/Spellbook.lua.
+local STRINGS = {
+	enUS = {
+		tabActions = "Actions", tabMap = "Map", tabBags = "Bags", tabQuests = "Quests", tabChat = "Chat", tabMenu = "Menu", top = "Top",
+		quest = "Quest", waypoint = "Waypoint", poi = "Point of Interest", zone = "Zone", radar = "Radar", world = "World",
+		dirN = "N", dirS = "S", dirW = "W", dirE = "E",
+		tapSell = "Tap an item to sell", tapDetails = "Tap an item for details", useJunkTip = "Or use Junk in the header",
+		dragScrollTip = "Drag to scroll | Tap Use to equip", bagPrefix = "Bag ", bagsCount = "Bags %d/%d", junkCount = "Junk (%d)",
+		sort = "Sort", junk = "Junk", sell = "Sell", pick = "Pick", use = "Use",
+		tapQuest = "Tap a quest for details", pinned = "Pinned", pin = "Pin", confirm = "Confirm?", abandon = "Abandon",
+		readyCount = " ready", tracked = "Tracked", all = "All", readyTag = "READY",
+		say = "Say", party = "Party", guild = "Guild", general = "General", type = "Type", endBtn = "End", chatHint = "Tap here to type in chat...",
+		character = "Character", characterSub = "Gear and stats", talents = "Talents", talentsSub = "Tree and spec",
+		spellbook = "Spellbook", spellbookSub = "Spells and abilities", professions = "Professions", professionsSub = "Crafts and recipes",
+		achievements = "Achievements", achievementsSub = "Progress and titles", dungeons = "Dungeons", dungeonsSub = "Group finder",
+		social = "Social", socialSub = "Friends and guild", menuOptions = "Menu / Options", menuOptionsSub = "ESC menu and settings",
+		menuTitle = "3DS Menu", hintsOff = "Hints: Off", hintsOn = "Hints: On", inCombat = "In combat",
+	},
+	deDE = {
+		tabActions = "Aktionen", tabMap = "Karte", tabBags = "Taschen", tabQuests = "Quests", tabChat = "Chat", tabMenu = "Menü", top = "Oben",
+		quest = "Quest", waypoint = "Wegpunkt", poi = "Sehenswürdigkeit", zone = "Zone", radar = "Radar", world = "Welt",
+		dirN = "N", dirS = "S", dirW = "W", dirE = "O",
+		tapSell = "Item zum Verkaufen antippen", tapDetails = "Item für Details antippen", useJunkTip = "Oder nutze Müll oben",
+		dragScrollTip = "Ziehen: scrollen | Nutzen: anlegen", bagPrefix = "Tasche ", bagsCount = "Taschen %d/%d", junkCount = "Müll (%d)",
+		sort = "Sort.", junk = "Müll", sell = "Verk.", pick = "Nehm.", use = "Nutz.",
+		tapQuest = "Quest für Details antippen", pinned = "Fixiert", pin = "Fixier.", confirm = "Sicher?", abandon = "Abbrech.",
+		readyCount = " fertig", tracked = "Verfolgt", all = "Alle", readyTag = "FERTIG",
+		say = "Sagen", party = "Gruppe", guild = "Gilde", general = "Allg.", type = "Tippen", endBtn = "Ende", chatHint = "Hier tippen für den Chat...",
+		character = "Charakter", characterSub = "Ausrüstung & Werte", talents = "Talente", talentsSub = "Baum & Spezial.",
+		spellbook = "Zauberbuch", spellbookSub = "Zauber & Fähigkeiten", professions = "Berufe", professionsSub = "Handwerk & Rezepte",
+		achievements = "Erfolge", achievementsSub = "Fortschritt & Titel", dungeons = "Dungeons", dungeonsSub = "Gruppensuche",
+		social = "Soziales", socialSub = "Freunde & Gilde", menuOptions = "Menü / Optionen", menuOptionsSub = "ESC-Menü & Einstell.",
+		menuTitle = "3DS-Menü", hintsOff = "Tipps: Aus", hintsOn = "Tipps: An", inCombat = "Im Kampf",
+	},
+	frFR = {
+		tabActions = "Actions", tabMap = "Carte", tabBags = "Sacs", tabQuests = "Quêtes", tabChat = "Chat", tabMenu = "Menu", top = "Haut",
+		quest = "Quête", waypoint = "Repère", poi = "Point d'intérêt", zone = "Zone", radar = "Radar", world = "Monde",
+		dirN = "N", dirS = "S", dirW = "O", dirE = "E",
+		tapSell = "Touchez un objet pour vendre", tapDetails = "Touchez un objet pour les détails", useJunkTip = "Ou utilisez Gris en haut",
+		dragScrollTip = "Glisser: défiler | Utiliser: équiper", bagPrefix = "Sac ", bagsCount = "Sacs %d/%d", junkCount = "Gris (%d)",
+		sort = "Trier", junk = "Gris", sell = "Vendre", pick = "Prend.", use = "Util.",
+		tapQuest = "Touchez une quête pour les détails", pinned = "Suivie", pin = "Suivre", confirm = "Confirmer ?", abandon = "Aband.",
+		readyCount = " prête(s)", tracked = "Suivies", all = "Toutes", readyTag = "PRÊTE",
+		say = "Dire", party = "Groupe", guild = "Guilde", general = "Général", type = "Écrire", endBtn = "Fin", chatHint = "Touchez ici pour écrire...",
+		character = "Personnage", characterSub = "Équipement et stats", talents = "Talents", talentsSub = "Arbre et spé",
+		spellbook = "Grimoire", spellbookSub = "Sorts et techniques", professions = "Métiers", professionsSub = "Artisanat et recettes",
+		achievements = "Hauts faits", achievementsSub = "Progrès et titres", dungeons = "Donjons", dungeonsSub = "Recherche de groupe",
+		social = "Social", socialSub = "Amis et guilde", menuOptions = "Menu / Options", menuOptionsSub = "Menu Échap et réglages",
+		menuTitle = "Menu 3DS", hintsOff = "Aide: Off", hintsOn = "Aide: On", inCombat = "En combat",
+	},
+	esES = {
+		tabActions = "Acciones", tabMap = "Mapa", tabBags = "Bolsas", tabQuests = "Misiones", tabChat = "Chat", tabMenu = "Menú", top = "Arriba",
+		quest = "Misión", waypoint = "Marcador", poi = "Punto de interés", zone = "Zona", radar = "Radar", world = "Mundo",
+		dirN = "N", dirS = "S", dirW = "O", dirE = "E",
+		tapSell = "Toca un objeto para vender", tapDetails = "Toca un objeto para ver detalles", useJunkTip = "O usa Basura arriba",
+		dragScrollTip = "Arrastra: desplaz. | Usar: equipar", bagPrefix = "Bolsa ", bagsCount = "Bolsas %d/%d", junkCount = "Basura (%d)",
+		sort = "Ord.", junk = "Basura", sell = "Vender", pick = "Coger", use = "Usar",
+		tapQuest = "Toca una misión para ver detalles", pinned = "Fijada", pin = "Fijar", confirm = "¿Confirmar?", abandon = "Abandonar",
+		readyCount = " lista(s)", tracked = "Fijadas", all = "Todas", readyTag = "LISTA",
+		say = "Decir", party = "Grupo", guild = "Herm.", general = "General", type = "Escribir", endBtn = "Fin", chatHint = "Toca aquí para escribir...",
+		character = "Personaje", characterSub = "Equipo y atributos", talents = "Talentos", talentsSub = "Árbol y espec.",
+		spellbook = "Libro hechizos", spellbookSub = "Hechizos y facultades", professions = "Profesiones", professionsSub = "Oficios y recetas",
+		achievements = "Logros", achievementsSub = "Progreso y títulos", dungeons = "Mazmorras", dungeonsSub = "Buscador de grupos",
+		social = "Social", socialSub = "Amigos y hermandad", menuOptions = "Menú / Opciones", menuOptionsSub = "Menú ESC y ajustes",
+		menuTitle = "Menú 3DS", hintsOff = "Guías: Off", hintsOn = "Guías: On", inCombat = "En combate",
+	},
+	itIT = {
+		tabActions = "Azioni", tabMap = "Mappa", tabBags = "Borse", tabQuests = "Missioni", tabChat = "Chat", tabMenu = "Menu", top = "Alto",
+		quest = "Missione", waypoint = "Segnalino", poi = "Punto di interesse", zone = "Zona", radar = "Radar", world = "Mondo",
+		dirN = "N", dirS = "S", dirW = "O", dirE = "E",
+		tapSell = "Tocca un oggetto per vendere", tapDetails = "Tocca un oggetto per i dettagli", useJunkTip = "Oppure usa Scarti in alto",
+		dragScrollTip = "Trascina: scorri | Usa: equipaggia", bagPrefix = "Borsa ", bagsCount = "Borse %d/%d", junkCount = "Scarti (%d)",
+		sort = "Ord.", junk = "Scarti", sell = "Vendi", pick = "Prendi", use = "Usa",
+		tapQuest = "Tocca una missione per i dettagli", pinned = "Fissata", pin = "Fissa", confirm = "Confermi?", abandon = "Abband.",
+		readyCount = " pronte", tracked = "Seguite", all = "Tutte", readyTag = "PRONTA",
+		say = "Parla", party = "Gruppo", guild = "Gilda", general = "Gen.", type = "Scrivi", endBtn = "Fine", chatHint = "Tocca qui per scrivere in chat...",
+		character = "Personaggio", characterSub = "Equip. e statistiche", talents = "Talenti", talentsSub = "Albero e spec.",
+		spellbook = "Grimorio", spellbookSub = "Incantesimi e abilità", professions = "Professioni", professionsSub = "Artigianato e ricette",
+		achievements = "Imprese", achievementsSub = "Progressi e titoli", dungeons = "Spedizioni", dungeonsSub = "Ricerca gruppi",
+		social = "Sociale", socialSub = "Amici e gilda", menuOptions = "Menu / Opzioni", menuOptionsSub = "Menu ESC e impost.",
+		menuTitle = "Menu 3DS", hintsOff = "Aiuti: Off", hintsOn = "Aiuti: On", inCombat = "In combatt.",
+	},
+	ptBR = {
+		tabActions = "Ações", tabMap = "Mapa", tabBags = "Bolsas", tabQuests = "Missões", tabChat = "Chat", tabMenu = "Menu", top = "Topo",
+		quest = "Missão", waypoint = "Marcador", poi = "Ponto de Interesse", zone = "Zona", radar = "Radar", world = "Mundi",
+		dirN = "N", dirS = "S", dirW = "O", dirE = "L",
+		tapSell = "Toque em um item para vender", tapDetails = "Toque em um item para ver detalhes", useJunkTip = "Ou use Vender Lixo no topo",
+		dragScrollTip = "Arraste para rolar | Toque em Usar para equipar", bagPrefix = "Bolsa ", bagsCount = "Bolsas %d/%d", junkCount = "Lixo (%d)",
+		sort = "Org", junk = "Lixo", sell = "Vender", pick = "Pegar", use = "Usar",
+		tapQuest = "Toque em uma missão para detalhes", pinned = "Fixada", pin = "Fixar", confirm = "Confirmar?", abandon = "Abandonar",
+		readyCount = " pronta(s)", tracked = "Fixadas", all = "Todas", readyTag = "PRONTA",
+		say = "Falar", party = "Grupo", guild = "Guilda", general = "Geral", type = "Digitar", endBtn = "Fim", chatHint = "Toque aqui para digitar no chat...",
+		character = "Personagem", characterSub = "Equipamento e atributos", talents = "Talentos", talentsSub = "Árvore e especialização",
+		spellbook = "Grimório", spellbookSub = "Magias e habilidades", professions = "Profissões", professionsSub = "Ofícios e receitas",
+		achievements = "Conquistas", achievementsSub = "Progresso e títulos", dungeons = "Masmorras", dungeonsSub = "Localizador de grupos",
+		social = "Social", socialSub = "Amigos e guilda", menuOptions = "Menu / Opções", menuOptionsSub = "Menu ESC e configurações",
+		menuTitle = "Menu 3DS", hintsOff = "Dicas: Off", hintsOn = "Dicas: On", inCombat = "Em combate",
+	},
+	ruRU = {
+		tabActions = "Действ.", tabMap = "Карта", tabBags = "Сумки", tabQuests = "Задания", tabChat = "Чат", tabMenu = "Меню", top = "Верх",
+		quest = "Задание", waypoint = "Метка", poi = "Ориентир", zone = "Зона", radar = "Радар", world = "Мир",
+		dirN = "С", dirS = "Ю", dirW = "З", dirE = "В",
+		tapSell = "Нажмите на предмет для продажи", tapDetails = "Нажмите на предмет для описания", useJunkTip = "Или нажмите Хлам вверху",
+		dragScrollTip = "Тяните: прокрутка | Исп.: надеть", bagPrefix = "Сумка ", bagsCount = "Сумки %d/%d", junkCount = "Хлам (%d)",
+		sort = "Сорт.", junk = "Хлам", sell = "Прод.", pick = "Взять", use = "Исп.",
+		tapQuest = "Нажмите на задание для описания", pinned = "Отсл.", pin = "Отсл.", confirm = "Точно?", abandon = "Отмен.",
+		readyCount = " готово", tracked = "Отслеж.", all = "Все", readyTag = "ГОТОВО",
+		say = "Сказать", party = "Группа", guild = "Гильдия", general = "Общий", type = "Ввод", endBtn = "Вниз", chatHint = "Нажмите, чтобы написать в чат...",
+		character = "Персонаж", characterSub = "Снаряжение и статы", talents = "Таланты", talentsSub = "Древо и спец.",
+		spellbook = "Заклинания", spellbookSub = "Заклинания и умения", professions = "Профессии", professionsSub = "Ремесла и рецепты",
+		achievements = "Достижения", achievementsSub = "Прогресс и звания", dungeons = "Подземелья", dungeonsSub = "Поиск группы",
+		social = "Общение", socialSub = "Друзья и гильдия", menuOptions = "Меню / Опции", menuOptionsSub = "Меню ESC и настройки",
+		menuTitle = "Меню 3DS", hintsOff = "Подск.: Выкл", hintsOn = "Подск.: Вкл", inCombat = "В бою",
+	},
+	koKR = {
+		tabActions = "행동", tabMap = "지도", tabBags = "가방", tabQuests = "퀘스트", tabChat = "대화", tabMenu = "메뉴", top = "상단",
+		quest = "퀘스트", waypoint = "경유지", poi = "주요 지점", zone = "지역", radar = "레이더", world = "세계",
+		dirN = "북", dirS = "남", dirW = "서", dirE = "동",
+		tapSell = "판매할 아이템을 누르세요", tapDetails = "자세히 보려면 아이템을 누르세요", useJunkTip = "또는 상단의 잡템 버튼을 누르세요",
+		dragScrollTip = "드래그: 스크롤 | 사용: 장착", bagPrefix = "가방 ", bagsCount = "가방 %d/%d", junkCount = "잡템 (%d)",
+		sort = "정렬", junk = "잡템", sell = "판매", pick = "집기", use = "사용",
+		tapQuest = "자세히 보려면 퀘스트를 누르세요", pinned = "추적 중", pin = "추적", confirm = "확인?", abandon = "포기",
+		readyCount = " 완료", tracked = "추적 중", all = "전체", readyTag = "완료",
+		say = "일반", party = "파티", guild = "길드", general = "공개", type = "입력", endBtn = "끝", chatHint = "여기를 눌러 대화 입력...",
+		character = "캐릭터", characterSub = "장비 및 능력치", talents = "특성", talentsSub = "트리 및 전문화",
+		spellbook = "마법책", spellbookSub = "주문 및 기술", professions = "전문 기술", professionsSub = "제작 및 도안",
+		achievements = "업적", achievementsSub = "진행도 및 칭호", dungeons = "던전", dungeonsSub = "파티 찾기",
+		social = "커뮤니티", socialSub = "친구 및 길드", menuOptions = "메뉴 / 설정", menuOptionsSub = "ESC 메뉴 및 설정",
+		menuTitle = "3DS 메뉴", hintsOff = "도움말: 끔", hintsOn = "도움말: 켬", inCombat = "전투 중",
+	},
+	zhCN = {
+		tabActions = "动作", tabMap = "地图", tabBags = "背包", tabQuests = "任务", tabChat = "聊天", tabMenu = "菜单", top = "上屏",
+		quest = "任务", waypoint = "路径点", poi = "兴趣点", zone = "区域", radar = "雷达", world = "世界",
+		dirN = "北", dirS = "南", dirW = "西", dirE = "东",
+		tapSell = "点击物品出售", tapDetails = "点击物品查看详情", useJunkTip = "或点击顶部出售垃圾",
+		dragScrollTip = "拖动滚动 | 点击使用装备", bagPrefix = "背包 ", bagsCount = "背包 %d/%d", junkCount = "垃圾 (%d)",
+		sort = "整理", junk = "垃圾", sell = "出售", pick = "拾取", use = "使用",
+		tapQuest = "点击任务查看详情", pinned = "已追踪", pin = "追踪", confirm = "确认?", abandon = "放弃",
+		readyCount = " 已完成", tracked = "已追踪", all = "全部", readyTag = "完成",
+		say = "说", party = "队伍", guild = "公会", general = "综合", type = "输入", endBtn = "底部", chatHint = "点击此处输入聊天内容...",
+		character = "角色", characterSub = "装备与属性", talents = "天赋", talentsSub = "天赋树与专精",
+		spellbook = "法术书", spellbookSub = "法术与技能", professions = "专业技能", professionsSub = "制造与配方",
+		achievements = "成就", achievementsSub = "进度与头衔", dungeons = "地下城", dungeonsSub = "地下城查找器",
+		social = "社交", socialSub = "好友与公会", menuOptions = "菜单 / 选项", menuOptionsSub = "ESC 菜单与设置",
+		menuTitle = "3DS 菜单", hintsOff = "提示: 关", hintsOn = "提示: 开", inCombat = "战斗中",
+	},
+	zhTW = {
+		tabActions = "動作", tabMap = "地圖", tabBags = "背包", tabQuests = "任務", tabChat = "聊天", tabMenu = "選單", top = "上螢幕",
+		quest = "任務", waypoint = "路徑點", poi = "興趣點", zone = "區域", radar = "雷達", world = "世界",
+		dirN = "北", dirS = "南", dirW = "西", dirE = "東",
+		tapSell = "點擊物品出售", tapDetails = "點擊物品檢視詳情", useJunkTip = "或點擊頂部出售垃圾",
+		dragScrollTip = "拖動捲動 | 點擊使用裝備", bagPrefix = "背包 ", bagsCount = "背包 %d/%d", junkCount = "垃圾 (%d)",
+		sort = "整理", junk = "垃圾", sell = "出售", pick = "拿起", use = "使用",
+		tapQuest = "點擊任務檢視詳情", pinned = "已追蹤", pin = "追蹤", confirm = "確認?", abandon = "放棄",
+		readyCount = " 已完成", tracked = "已追蹤", all = "全部", readyTag = "完成",
+		say = "說", party = "隊伍", guild = "公會", general = "綜合", type = "輸入", endBtn = "底部", chatHint = "點擊此處輸入聊天內容...",
+		character = "角色", characterSub = "裝備與屬性", talents = "天賦", talentsSub = "天賦樹與專精",
+		spellbook = "法術書", spellbookSub = "法術與技能", professions = "專業技能", professionsSub = "製造與配方",
+		achievements = "成就", achievementsSub = "進度與頭銜", dungeons = "地城", dungeonsSub = "地城搜尋器",
+		social = "社交", socialSub = "好友與公會", menuOptions = "選單 / 選項", menuOptionsSub = "ESC 選單與設定",
+		menuTitle = "3DS 選單", hintsOff = "提示: 關", hintsOn = "提示: 開", inCombat = "戰鬥中",
+	},
+}
+local LOCALE_ALIASES = { enGB = "enUS", esMX = "esES" }
+
+U.STRINGS = STRINGS
+function U.Strings(locale)
+	local code = locale or (GetLocale and GetLocale()) or "enUS"
+	return STRINGS[LOCALE_ALIASES[code] or code] or STRINGS.enUS
+end
+local LOC = U.Strings()
+function U.L(key) return LOC[key] or STRINGS.enUS[key] or key end
 
 function U.safeNum(v)
 	if issecretvalue and issecretvalue(v) then return nil end
@@ -755,12 +925,12 @@ end
 -- 3DS Bottom-Screen Dock & Cover (independent sibling roots on UIParent) ------------------
 
 local TABS = {
-	{ id = "actions", label = U.L("Actions", "Ações") },
-	{ id = "map",     label = U.L("Map", "Mapa") },
-	{ id = "bags",    label = U.L("Bags", "Bolsas") },
-	{ id = "quests",  label = U.L("Quests", "Missões") },
-	{ id = "chat",    label = "Chat" },
-	{ id = "menu",    label = "Menu" },
+	{ id = "actions", label = U.L("tabActions") },
+	{ id = "map",     label = U.L("tabMap") },
+	{ id = "bags",    label = U.L("tabBags") },
+	{ id = "quests",  label = U.L("tabQuests") },
+	{ id = "chat",    label = U.L("tabChat") },
+	{ id = "menu",    label = U.L("tabMenu") },
 }
 
 local function updateTabVisuals()
@@ -977,7 +1147,7 @@ local function ensureDockFrames()
 	end
 
 	-- Generous thumb-friendly Expand-to-Top / Return-to-DS and [X] close controls with 8u separation
-	expandBtn = U.makePill(dockBar, U.L("Top", "Topo"), 50, TAB_H - 8, function()
+	expandBtn = U.makePill(dockBar, U.L("top"), 50, TAB_H - 8, function()
 		local target = activeExpandTarget or activeBlizzPanel
 		if not target then return end
 		U.playClick()
@@ -1088,13 +1258,13 @@ layoutDockFrames = function(z)
 		closePanelHolder:Show()
 		expandBtn:ClearAllPoints()
 		expandBtn:SetPoint("RIGHT", closePanelHolder, "LEFT", -8, 0)
-		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or U.L("Top", "Topo"))
+		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or U.L("top"))
 		expandBtn:Show()
 	elseif hasExpand then
 		closePanelHolder:Hide()
 		expandBtn:ClearAllPoints()
 		expandBtn:SetPoint("RIGHT", dockBar, "RIGHT", -4, 0)
-		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or U.L("Top", "Topo"))
+		expandBtn._label:SetText(expandedPanels[activeExpandTarget] and "DS" or U.L("top"))
 		expandBtn:Show()
 	else
 		expandBtn:Hide()

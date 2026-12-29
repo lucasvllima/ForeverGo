@@ -560,6 +560,9 @@
     <string name="fw_qm_tab_lsfg">Gen. frame</string>
     <string name="fw_qm_ui_mode_auto">Auto</string>
     <string name="fw_qm_ui_mode_desktop">Desktop</string>
+    <string name="fw_vpad_ds_mode">Modalità Nintendo DS (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Controlli sui bordi sinistro/destro con la barra controller live di WoW al centro in basso</string>
+    <string name="fw_vpad_ds_center">Larghezza barra centrale</string>
     <string name="fw_qm_ui_mode_pad">Controller</string>
     <string name="fw_qm_ui_mode_touch">Touch</string>
     <string name="fw_reading_build">Lettura della build %1$s...</string>

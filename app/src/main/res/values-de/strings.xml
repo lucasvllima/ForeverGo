@@ -508,6 +508,9 @@
     <string name="fw_qm_tab_lsfg">Frame-Gen.</string>
     <string name="fw_qm_ui_mode_auto">Auto</string>
     <string name="fw_qm_ui_mode_desktop">Desktop</string>
+    <string name="fw_vpad_ds_mode">Nintendo-DS-Modus (Fold)</string>
+    <string name="fw_vpad_ds_mode_sub">Steuerung an den linken/rechten Rändern mit der Live-Controller-Leiste von WoW unten in der Mitte</string>
+    <string name="fw_vpad_ds_center">Breite der Mittelleiste</string>
     <string name="fw_qm_ui_mode_pad">Controller</string>
     <string name="fw_qm_ui_mode_touch">Touch</string>
     <string name="fw_reading_build">Build %1$s wird gelesen...</string>
